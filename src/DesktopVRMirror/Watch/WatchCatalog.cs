@@ -1,0 +1,82 @@
+using DesktopVRMirror.Contracts;
+
+namespace DesktopVRMirror.Watch;
+
+public enum WidgetGroup { Info, Button }
+
+// catalog entry, Type is the stable id
+public sealed record WidgetKind(string Type, string Title, WidgetGroup Group, int DefaultW, int DefaultH, string? ActionId = null);
+
+public static class WatchCatalog
+{
+    public const string Time = "time";
+    public const string Date = "date";
+    public const string Fps = "fps";
+    public const string FrameTime = "frametime";
+    public const string Reproj = "reproj";
+    public const string Batteries = "batteries";
+    public const string BatteryHmd = "battery.hmd";
+    public const string BatteryLeft = "battery.left";
+    public const string BatteryRight = "battery.right";
+    public const string Selected = "selected";
+    public const string AddWindow = "addwindow";
+    public const string ButtonPrefix = "btn:";
+
+    // time widget options
+    public const string OptFormat12 = "format12";
+    public const string OptSeconds = "seconds";
+
+    static readonly (string Id, string Title)[] Buttons =
+    {
+        (ActionIds.ToggleGridView, "Все окна"),
+        (ActionIds.HideAll, "Скрыть все окна"),
+        (ActionIds.Recenter, "Перецентровать"),
+        (ActionIds.ResetSelected, "Сбросить позицию окна"),
+        (ActionIds.ResetAll, "Сбросить позиции всех"),
+        (ActionIds.ToggleAllLocked, "Заблокировать все"),
+        (ActionIds.ToggleAllClickThrough, "Клик сквозь все"),
+        (ActionIds.ToggleInteract, "Режим взаимодействия"),
+        (ActionIds.ToggleKeyboard, "Клавиатура"),
+        (ActionIds.NextLayout, "Раскладка окон"),
+        (ActionIds.OpenSettings, "Настройки"),
+    };
+
+    public static readonly IReadOnlyList<WidgetKind> All = Build();
+
+    static IReadOnlyList<WidgetKind> Build()
+    {
+        var list = new List<WidgetKind>
+        {
+            new(Time, "Время", WidgetGroup.Info, 2, 1),
+            new(Date, "Дата", WidgetGroup.Info, 2, 1),
+            new(Fps, "FPS", WidgetGroup.Info, 1, 1),
+            new(FrameTime, "Время кадра", WidgetGroup.Info, 1, 1),
+            new(Reproj, "Репроекция", WidgetGroup.Info, 1, 1),
+            new(Batteries, "Батареи", WidgetGroup.Info, 2, 1),
+            new(BatteryHmd, "Батарея шлема", WidgetGroup.Info, 1, 1),
+            new(BatteryLeft, "Батарея левого", WidgetGroup.Info, 1, 1),
+            new(BatteryRight, "Батарея правого", WidgetGroup.Info, 1, 1),
+            new(AddWindow, "Добавить окно", WidgetGroup.Button, 1, 1),
+            new(Selected, "Выбранное окно", WidgetGroup.Button, 2, 2),
+        };
+        foreach (var (id, title) in Buttons) list.Add(new WidgetKind(ButtonType(id), title, WidgetGroup.Button, 1, 1, id));
+        return list;
+    }
+
+    public static string ButtonType(string actionId) => ButtonPrefix + actionId;
+
+    public static WidgetKind? Find(string type) => All.FirstOrDefault(k => k.Type == type);
+
+    public static bool IsButton(string type) => Find(type)?.Group == WidgetGroup.Button;
+
+    public static string? ActionOf(string type) => type.StartsWith(ButtonPrefix, StringComparison.Ordinal) ? type[ButtonPrefix.Length..] : null;
+
+    // registry title wins
+    public static string Title(string type, ActionRegistry? actions)
+    {
+        var kind = Find(type);
+        var actionId = kind?.ActionId ?? ActionOf(type);
+        if (actionId != null && actions?.Get(actionId) is { } a && !string.IsNullOrWhiteSpace(a.Title)) return a.Title;
+        return kind?.Title ?? type;
+    }
+}

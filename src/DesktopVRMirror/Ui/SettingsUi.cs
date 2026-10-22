@@ -8,17 +8,21 @@ namespace DesktopVRMirror.Ui;
 // settings shell: nav + pages
 public sealed class SettingsUi : IUiFrontend
 {
-    enum Page { Overlays, Input, Appearance, Status }
+    enum Page { Active, Add, Watch, Input, Appearance, Status }
 
     static readonly (Page Page, string Title)[] Nav =
     {
-        (Page.Overlays, "Оверлеи"),
+        (Page.Active, "Активные"),
+        (Page.Add, "Добавить"),
+        (Page.Watch, "Часы"),
         (Page.Input, "Ввод"),
         (Page.Appearance, "Оформление"),
         (Page.Status, "Состояние"),
     };
 
-    readonly OverlaysPage _overlays = new();
+    readonly ActivePage _active = new();
+    readonly AddPage _add = new();
+    readonly WatchSettingsPage _watch = new();
     readonly InputPage _input = new();
     readonly AppearancePage _appearance = new();
     readonly StatusPage _status = new();
@@ -28,7 +32,7 @@ public sealed class SettingsUi : IUiFrontend
     UiTheme _theme = UiTheme.Fallback;
     string _appliedTheme = "";
     int _appliedVersion = -1;
-    Page _page = Page.Overlays;
+    Page _page = Page.Active;
 
     public void Setup(UiSurfaceKind kind)
     {
@@ -50,7 +54,7 @@ public sealed class SettingsUi : IUiFrontend
         style.IndentSpacing = _m.Pad;
         ApplyTheme(AppState.Empty.ThemeId);
 
-        // screenshots: DVRM_UI_PAGE=input|appearance|status
+        // screenshots: DVRM_UI_PAGE=active|add|watch|input|appearance|status
         if (Enum.TryParse<Page>(Environment.GetEnvironmentVariable("DVRM_UI_PAGE"), true, out var page)) _page = page;
     }
 
@@ -165,7 +169,15 @@ public sealed class SettingsUi : IUiFrontend
 
         switch (_page)
         {
-            case Page.Overlays: _overlays.Draw(c); break;
+            case Page.Active: _active.Draw(c, () => _page = Page.Add); break;
+            case Page.Add:
+                _add.Draw(c, (kind, id) =>
+                {
+                    _active.Select(kind, id);
+                    _page = Page.Active;
+                });
+                break;
+            case Page.Watch: _watch.Draw(c); break;
             case Page.Input: _input.Draw(c); break;
             case Page.Appearance: _appearance.Draw(c); break;
             case Page.Status: _status.Draw(c); break;

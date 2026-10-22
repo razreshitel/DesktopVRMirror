@@ -1,0 +1,71 @@
+using DesktopVRMirror.Contracts;
+
+namespace DesktopVRMirror.Watch;
+
+public sealed record WatchPreset(string Id, string Name, string Description, int Cols, int Rows, bool Clickable, IReadOnlyList<WatchPage> Pages);
+
+// compact layouts, no empty cells
+public static class WatchPresets
+{
+    public const string DefaultId = "standard";
+
+    static WatchWidget W(string type, int x, int y, int w = 1, int h = 1) => new(type, x, y, w, h);
+
+    static WatchPage P(params WatchWidget[] widgets) => new(widgets);
+
+    static string Btn(string actionId) => WatchCatalog.ButtonType(actionId);
+
+    public static readonly IReadOnlyList<WatchPreset> All = new[]
+    {
+        new WatchPreset("clock", "Только часы", "Крупное время и дата.", 2, 2, false, new[]
+        {
+            P(W(WatchCatalog.Time, 0, 0, 2, 1), W(WatchCatalog.Date, 0, 1, 2, 1)),
+        }),
+        new WatchPreset("fps", "FPS", "FPS игры, время кадра, репроекция.", 3, 1, false, new[]
+        {
+            P(W(WatchCatalog.Fps, 0, 0), W(WatchCatalog.FrameTime, 1, 0), W(WatchCatalog.Reproj, 2, 0)),
+        }),
+        new WatchPreset("monitoring", "Мониторинг", "Показатели VR. CPU, GPU и RAM появятся на этапе M8.", 3, 1, false, new[]
+        {
+            P(W(WatchCatalog.Fps, 0, 0), W(WatchCatalog.FrameTime, 1, 0), W(WatchCatalog.Reproj, 2, 0)),
+        }),
+        new WatchPreset("batteries", "Батареи", "Шлем и оба контроллера, значок зарядки.", 3, 1, false, new[]
+        {
+            P(W(WatchCatalog.BatteryHmd, 0, 0), W(WatchCatalog.BatteryLeft, 1, 0), W(WatchCatalog.BatteryRight, 2, 0)),
+        }),
+        new WatchPreset("remote", "Пульт", "Только кнопки: добавить окно, сброс позиций, заблокировать все, клик сквозь все, клавиатура, настройки.", 3, 2, true, new[]
+        {
+            P(W(WatchCatalog.AddWindow, 0, 0), W(Btn(ActionIds.ResetAll), 1, 0), W(Btn(ActionIds.ToggleAllLocked), 2, 0),
+              W(Btn(ActionIds.ToggleAllClickThrough), 0, 1), W(Btn(ActionIds.ToggleKeyboard), 1, 1), W(Btn(ActionIds.OpenSettings), 2, 1)),
+        }),
+        new WatchPreset(DefaultId, "Стандарт", "Время, FPS, батареи и кнопки: добавить окно, все окна, сброс позиций, настройки.", 4, 2, true, new[]
+        {
+            P(W(WatchCatalog.Time, 0, 0, 2, 1), W(WatchCatalog.Fps, 2, 0), W(WatchCatalog.Batteries, 3, 0),
+              W(WatchCatalog.AddWindow, 0, 1), W(Btn(ActionIds.ToggleGridView), 1, 1), W(Btn(ActionIds.ResetAll), 2, 1), W(Btn(ActionIds.OpenSettings), 3, 1)),
+        }),
+        new WatchPreset("empty", "Пустой", "Ничего, собираешь сам в редакторе.", 4, 3, true, new[] { P() }),
+    };
+
+    public static WatchPreset Find(string? id) => All.FirstOrDefault(p => p.Id == id) ?? All.First(p => p.Id == DefaultId);
+
+    public static WatchSettings Apply(WatchSettings s, WatchPreset p) => s with
+    {
+        Cols = p.Cols,
+        Rows = p.Rows,
+        Clickable = p.Clickable,
+        PresetId = p.Id,
+        Pages = p.Pages,
+    };
+
+    static bool _initialized;
+
+    // first draw: empty pages -> preset
+    public static void EnsureInitialized(IBackend backend)
+    {
+        if (_initialized) return;
+        _initialized = true;
+        var w = backend.State.Watch;
+        if (w.Pages.Count > 0) return;
+        backend.SetWatch(Apply(w, Find(w.PresetId)));
+    }
+}

@@ -4,8 +4,8 @@ using Hexa.NET.ImGui;
 
 namespace DesktopVRMirror.Ui;
 
-// sources list + selected overlay settings
-public sealed class OverlaysPage
+// active overlays list + selected overlay settings
+public sealed class ActivePage
 {
     const float CropMax = 0.9f;
     const float CropMinSpan = 0.05f;
@@ -14,12 +14,12 @@ public sealed class OverlaysPage
     static readonly string[] PresetNames = { "Свой", "Часы", "Предплечье", "Над ладонью" };
     static readonly string[] Axes = { "X", "Y", "Z" };
 
-    SourceKind _selKind = SourceKind.Monitor;
-    string? _selSource;
     string? _selOverlay;
+    SourceKind _pendingKind;
+    string? _pendingSource;
     int _forceTab;
 
-    public OverlaysPage()
+    public ActivePage()
     {
         // screenshots: DVRM_UI_SEL=<overlay id>, DVRM_UI_TAB=0..3
         _selOverlay = Environment.GetEnvironmentVariable("DVRM_UI_SEL");
@@ -28,12 +28,20 @@ public sealed class OverlaysPage
 
     ImGuiTabItemFlags TabFlags(int index) => _forceTab == index + 1 ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None;
 
-    public void Draw(UiContext c)
+    // select once the overlay for this source appears
+    public void Select(SourceKind kind, string sourceId)
+    {
+        _pendingKind = kind;
+        _pendingSource = sourceId;
+        _selOverlay = null;
+    }
+
+    public void Draw(UiContext c, Action goAdd)
     {
         var s = c.State;
         var headTop = ImGui.GetCursorScreenPos();
         var headW = ImGui.GetContentRegionAvail().X;
-        Widgets.Heading(c, "Оверлеи");
+        Widgets.Heading(c, "Активные");
         var afterHead = ImGui.GetCursorScreenPos();
         var recenter = c.Backend.Actions.Get(ActionIds.Recenter);
         var btnW = c.IsDashboard ? 220f : 170f;
@@ -51,8 +59,8 @@ public sealed class OverlaysPage
         var listW = MathF.Round(MathF.Max(avail.X * 0.4f, c.IsDashboard ? 380 : 300));
         var right = avail.X - listW - c.M.Gap;
 
-        Widgets.BeginColumn(c, "##srclist", listW, avail.Y);
-        DrawSources(c);
+        Widgets.BeginColumn(c, "##ovlist", listW, avail.Y);
+        DrawList(c, goAdd);
         Widgets.EndColumn();
 
         ImGui.SameLine(0, c.M.Gap);
@@ -61,7 +69,7 @@ public sealed class OverlaysPage
         if (Widgets.BeginPanel(c, "##settings", 0, ImGui.GetContentRegionAvail().Y))
         {
             if (ov != null) DrawOverlay(c, ov);
-            else DrawNoOverlay(c);
+            else DrawNoOverlay(c, goAdd);
         }
         Widgets.EndPanel();
         Widgets.EndColumn();
@@ -70,34 +78,15 @@ public sealed class OverlaysPage
     OverlayView? Resolve(AppState s)
     {
         OverlayView? ov = null;
-        if (_selOverlay != null) ov = s.Overlays.FirstOrDefault(o => o.Id == _selOverlay);
-        if (ov == null && _selSource != null) ov = s.Overlays.FirstOrDefault(o => o.Source == _selKind && o.SourceId == _selSource);
-        if (ov == null && _selSource == null)
+        if (_pendingSource != null)
         {
-            ov = s.Overlays.FirstOrDefault();
-            if (ov == null && s.Monitors.Count > 0)
-            {
-                _selKind = SourceKind.Monitor;
-                _selSource = s.Monitors[0].Id;
-            }
+            ov = s.Overlays.FirstOrDefault(o => o.Source == _pendingKind && o.SourceId == _pendingSource);
+            if (ov != null) _pendingSource = null;
         }
-        if (ov != null) Select(ov);
-        else _selOverlay = null;
+        if (ov == null && _selOverlay != null) ov = s.Overlays.FirstOrDefault(o => o.Id == _selOverlay);
+        ov ??= s.Overlays.FirstOrDefault();
+        _selOverlay = ov?.Id;
         return ov;
-    }
-
-    void Select(OverlayView ov)
-    {
-        _selOverlay = ov.Id;
-        _selKind = ov.Source;
-        _selSource = ov.SourceId;
-    }
-
-    void Select(SourceKind kind, string sourceId)
-    {
-        _selOverlay = null;
-        _selKind = kind;
-        _selSource = sourceId;
     }
 
     // 3 + 2 grid of global controls
@@ -137,183 +126,62 @@ public sealed class OverlaysPage
         ImGui.EndGroup();
     }
 
-    void DrawSources(UiContext c)
+    static string Describe(OverlayView o)
+    {
+        var kind = o.Source == SourceKind.Monitor ? "Монитор" : "Окно";
+        var anchor = AnchorNames[(int)o.Anchor].ToLowerInvariant();
+        return $"{kind} {o.SourceWidth} x {o.SourceHeight}, {anchor}";
+    }
+
+    void DrawList(UiContext c, Action goAdd)
     {
         var s = c.State;
-        if (!Widgets.BeginPanel(c, "##srcpanel", 0, ImGui.GetContentRegionAvail().Y))
+        if (!Widgets.BeginPanel(c, "##listpanel", 0, ImGui.GetContentRegionAvail().Y))
         {
             Widgets.EndPanel();
             return;
         }
+        Widgets.SectionLabel(c, "В VR");
+        var mons = s.Overlays.Count(o => o.Source == SourceKind.Monitor);
+        var wins = s.Overlays.Count - mons;
+        Widgets.Small(c, s.Overlays.Count == 0 ? "Пока ничего нет" : $"Мониторов: {mons}, окон: {wins}");
+        Widgets.Space(c, 0.5f);
 
-        Widgets.Section(c, "МОНИТОРЫ");
-        if (s.Monitors.Count == 0) Widgets.MutedWrapped(c, "Мониторы не найдены. Проверьте подключение дисплея.");
-        else
+        var rowH = Widgets.RowHeight(c);
+        foreach (var o in s.Overlays)
         {
-            var on = s.Overlays.Count(o => o.Source == SourceKind.Monitor);
-            Widgets.Small(c, on == 0 ? "Ни один не включён" : $"Включено: {on} из {s.Monitors.Count}");
-            Widgets.Space(c, 0.5f);
-            foreach (var m in s.Monitors) DrawMonitorRow(c, m);
+            ImGui.PushID(o.Id);
+            var avail = ImGui.GetContentRegionAvail().X;
+            if (Widgets.RowBegin(c, _selOverlay == o.Id, true, rowH, out var start, out var after)) _selOverlay = o.Id;
+            string? badge = null;
+            Vector4? badgeCol = null;
+            if (!o.SourceAvailable)
+            {
+                badge = "закрыто";
+                badgeCol = c.T.Warn;
+            }
+            else if (!o.Visible)
+            {
+                badge = "скрыт";
+                badgeCol = c.T.TextMuted;
+            }
+            Widgets.RowText(c, start, rowH, avail - c.M.Gap * 2, o.Title, o.SourceAvailable, Describe(o), null, badge, badgeCol);
+            Widgets.EndOverlap(after);
+            ImGui.PopID();
         }
 
-        Widgets.Section(c, "ОКНА");
-        var closed = s.Overlays.Where(o => o.Source == SourceKind.Window && !o.SourceAvailable).ToList();
-        if (s.Windows.Count == 0 && closed.Count == 0) Widgets.MutedWrapped(c, "Нет открытых окон с заголовком.");
-        else
-        {
-            var added = s.Overlays.Count(o => o.Source == SourceKind.Window);
-            Widgets.Small(c, added == 0 ? "Ни одно не добавлено" : $"В VR: {added}");
-            Widgets.Space(c, 0.5f);
-            foreach (var w in s.Windows) DrawWindowRow(c, w);
-            foreach (var o in closed) DrawClosedRow(c, o);
-        }
+        Widgets.Space(c, 0.5f);
+        if (Widgets.BigButton(c, "Добавить", c.IsDashboard ? 220 : 170, accent: true)) goAdd();
         Widgets.EndPanel();
     }
 
-    static float RowHeight(UiContext c) => c.M.RowH + c.M.SmallSize + c.M.Gap * 0.5f;
-
-    // selectable row background
-    static bool RowBegin(UiContext c, bool selected, bool selectable, float rowH, out Vector2 start, out Vector2 after)
+    static void DrawNoOverlay(UiContext c, Action goAdd)
     {
-        start = ImGui.GetCursorScreenPos();
-        var avail = ImGui.GetContentRegionAvail().X;
-        var clicked = false;
-        if (selectable)
-        {
-            ImGui.PushStyleVar(ImGuiStyleVar.FrameRounding, c.T.Rounding * 0.75f);
-            clicked = ImGui.Selectable("##row", selected, ImGuiSelectableFlags.AllowOverlap, new Vector2(avail, rowH));
-            ImGui.PopStyleVar();
-        }
-        else ImGui.Dummy(new Vector2(avail, rowH));
-        after = ImGui.GetCursorScreenPos();
-        return clicked;
-    }
-
-    // title + sub line, optional badge
-    static void RowText(UiContext c, Vector2 start, float rowH, float maxW, string title, bool strong, string sub,
-        Vector4? subColor = null, string? badge = null, Vector4? badgeColor = null)
-    {
-        var textX = start.X + c.M.Gap;
-        var textY = start.Y + (rowH - (c.M.FontSize + c.M.SmallSize + 2)) / 2f;
-        var badgeW = 0f;
-        if (badge != null)
-        {
-            ImGui.PushFont(c.Fonts.Bold, c.M.SmallSize);
-            badgeW = ImGui.CalcTextSize(badge).X + c.M.Gap * 2.4f;
-            ImGui.PopFont();
-        }
-        ImGui.PushFont(c.Fonts.Bold, c.M.FontSize);
-        var t = Widgets.Ellipsis(title, maxW - badgeW);
-        ImGui.PopFont();
-        ImGui.SetCursorScreenPos(new Vector2(textX, textY));
-        if (strong) Widgets.Bold(c, t);
-        else Widgets.Muted(c, t);
-        if (badge != null)
-        {
-            ImGui.SameLine(0, c.M.Gap * 0.75f);
-            Widgets.Badge(c, badge, badgeColor ?? c.T.Accent);
-        }
-        ImGui.SetCursorScreenPos(new Vector2(textX, textY + c.M.FontSize + 2));
-        ImGui.PushFont(c.Fonts.Regular, c.M.SmallSize);
-        var subT = Widgets.Ellipsis(sub, maxW);
-        if (subColor.HasValue) Widgets.Colored(subColor.Value, subT);
-        else Widgets.Muted(c, subT);
-        ImGui.PopFont();
-    }
-
-    void DrawMonitorRow(UiContext c, MonitorInfo m)
-    {
-        var s = c.State;
-        ImGui.PushID(m.Id);
-        var ov = s.Overlays.FirstOrDefault(o => o.Source == SourceKind.Monitor && o.SourceId == m.Id);
-        var on = ov != null;
-        var selected = _selKind == SourceKind.Monitor && _selSource == m.Id;
-        var rowH = RowHeight(c);
-        var avail = ImGui.GetContentRegionAvail().X;
-        if (RowBegin(c, selected, true, rowH, out var start, out var after))
-        {
-            if (ov != null) Select(ov);
-            else Select(SourceKind.Monitor, m.Id);
-        }
-        RowText(c, start, rowH, avail - c.M.ToggleW - c.M.Gap * 3, m.Name, on, $"{m.Width} x {m.Height}" + (on ? ", в VR" : ""),
-            null, m.Primary ? "основной" : null);
-        ImGui.SetCursorScreenPos(new Vector2(start.X + avail - c.M.ToggleW - c.M.Gap, start.Y + (rowH - c.M.ToggleH) / 2f));
-        if (Widgets.Toggle(c, "##on", ref on))
-        {
-            c.Backend.SetMonitorEnabled(m.Id, on);
-            Select(SourceKind.Monitor, m.Id);
-        }
-        Widgets.EndOverlap(after);
-        ImGui.PopID();
-    }
-
-    void DrawWindowRow(UiContext c, WindowInfo w)
-    {
-        var s = c.State;
-        ImGui.PushID(w.Id);
-        var ov = s.Overlays.FirstOrDefault(o => o.Source == SourceKind.Window && o.SourceId == w.Id);
-        var added = ov != null;
-        var selected = added && _selOverlay == ov!.Id;
-        var rowH = RowHeight(c);
-        var avail = ImGui.GetContentRegionAvail().X;
-        var btnW = c.IsDashboard ? 150f : 110f;
-        if (RowBegin(c, selected, added, rowH, out var start, out var after) && ov != null) Select(ov);
-        var sub = $"{w.Process}, {w.Width} x {w.Height}";
-        var badge = w.Minimized ? "свёрнуто" : added ? "в VR" : null;
-        RowText(c, start, rowH, avail - (added ? c.M.Gap * 2 : btnW + c.M.Gap * 3), w.Title, added, sub, null,
-            badge, w.Minimized ? c.T.Warn : c.T.Accent);
-        if (!added)
-        {
-            ImGui.SetCursorScreenPos(new Vector2(start.X + avail - btnW - c.M.Gap, start.Y + (rowH - c.M.RowH * 0.85f) / 2f));
-            if (Widgets.BigButton(c, "Добавить", btnW))
-            {
-                c.Backend.AddWindow(w.Id);
-                Select(SourceKind.Window, w.Id);
-            }
-        }
-        Widgets.EndOverlap(after);
-        ImGui.PopID();
-    }
-
-    void DrawClosedRow(UiContext c, OverlayView o)
-    {
-        ImGui.PushID(o.Id);
-        var rowH = RowHeight(c);
-        var avail = ImGui.GetContentRegionAvail().X;
-        if (RowBegin(c, _selOverlay == o.Id, true, rowH, out var start, out var after)) Select(o);
-        RowText(c, start, rowH, avail - c.M.Gap * 2, o.Title, false, "Окно закрыто, ждёт повторного открытия", c.T.Warn);
-        Widgets.EndOverlap(after);
-        ImGui.PopID();
-    }
-
-    void DrawNoOverlay(UiContext c)
-    {
-        var s = c.State;
-        if (_selKind == SourceKind.Monitor && s.Monitors.FirstOrDefault(m => m.Id == _selSource) is { } mon)
-        {
-            Widgets.Bold(c, mon.Name);
-            Widgets.Small(c, $"{mon.Width} x {mon.Height}");
-            Widgets.Space(c);
-            Widgets.MutedWrapped(c, s.Overlays.Count > 0
-                ? "Этот монитор выключен. Включите его, чтобы настроить оверлей."
-                : "В VR пока ничего нет. Включите монитор или добавьте окно, и оно появится перед вами.");
-            Widgets.Space(c);
-            if (Widgets.BigButton(c, "Показать в VR", c.IsDashboard ? 320 : 240, accent: true))
-                c.Backend.SetMonitorEnabled(mon.Id, true);
-            return;
-        }
-        if (_selKind == SourceKind.Window && s.Windows.FirstOrDefault(w => w.Id == _selSource) is { } win)
-        {
-            Widgets.Bold(c, Widgets.Ellipsis(win.Title, ImGui.GetContentRegionAvail().X));
-            Widgets.Small(c, $"{win.Process}, {win.Width} x {win.Height}");
-            Widgets.Space(c);
-            Widgets.MutedWrapped(c, "Окно ещё не добавлено в VR.");
-            Widgets.Space(c);
-            if (Widgets.BigButton(c, "Добавить в VR", c.IsDashboard ? 320 : 240, accent: true))
-                c.Backend.AddWindow(win.Id);
-            return;
-        }
-        Widgets.MutedWrapped(c, "Выберите монитор или окно в списке слева.");
+        Widgets.Bold(c, "В VR пока ничего нет");
+        Widgets.Space(c, 0.5f);
+        Widgets.MutedWrapped(c, "Добавьте монитор или окно, и оно появится перед вами. Потом здесь настраиваются вид, якорь и положение.");
+        Widgets.Space(c);
+        if (Widgets.BigButton(c, "Добавить", c.IsDashboard ? 320 : 240, accent: true)) goAdd();
     }
 
     static bool IsHand(AnchorKind a) => a is AnchorKind.LeftHand or AnchorKind.RightHand;

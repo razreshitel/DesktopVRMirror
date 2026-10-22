@@ -124,7 +124,6 @@ public sealed class InputPage
             v = o.Haptics;
             if (Widgets.ToggleRow(c, "##haptics", "Вибрация", ref v, null, true, 0, rowH))
                 Set(c, o with { Haptics = v });
-            Widgets.Small(c, "Остановка лазера на окнах: на странице Оверлеи, сейчас " + (o.BlockGameWhenPointing ? "включена" : "выключена"));
         }
         Widgets.EndPanel();
     }
