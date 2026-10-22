@@ -4,6 +4,7 @@ using DesktopVRMirror.Capture;
 using DesktopVRMirror.Config;
 using DesktopVRMirror.Contracts;
 using DesktopVRMirror.Gfx;
+using DesktopVRMirror.Input;
 using DesktopVRMirror.Tray;
 using DesktopVRMirror.Vr;
 
@@ -24,6 +25,7 @@ sealed partial class App : IBackend, IDisposable
     Interaction? _interaction;
     readonly Dictionary<MirrorOverlay, DesktopTarget> _targets = new();
     WatchOverlay? _watch;
+    MouseWatcher? _mouse;
     readonly Monitor.VrStatsSampler _stats = new();
     readonly Monitor.BatterySampler _batteries = new();
     Thread? _thread;
@@ -165,6 +167,8 @@ sealed partial class App : IBackend, IDisposable
             _interaction = new Interaction(_vrInput) { Options = _settings.Value.Input, InteractMode = _settings.Value.InteractMode };
             _interaction.ToggleClickThroughAll += () => { _settings.Value.AllClickThrough = !_settings.Value.AllClickThrough; _settings.MarkDirty(); };
             _interaction.FaceRequested += id => FaceMeNow(id);
+            _mouse ??= new MouseWatcher();
+            _interaction.PhysicalMouseTicks = () => _mouse.LastPhysicalTicks;
             StartKeyboard();
             _watch = new WatchOverlay(_dev!, new Watch.WatchUi())
             {
@@ -276,6 +280,7 @@ sealed partial class App : IBackend, IDisposable
 
     public void Dispose()
     {
+        _mouse?.Dispose();
         Stop();
         _thread?.Join(3000);
     }

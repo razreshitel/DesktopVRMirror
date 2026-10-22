@@ -17,6 +17,9 @@ sealed class FocusGuard
         _foreground = GetForegroundWindow();
     }
 
+    // real mouse took over, keep its position
+    public void Cancel() => _active = false;
+
     public void End(bool returnCursor, bool keepFocus)
     {
         if (!_active) return;

@@ -229,9 +229,36 @@ sealed class Interaction : IDisposable
         _hover[h] = t;
     }
 
+    public Func<long>? PhysicalMouseTicks;
+    bool _mouseOwns;
+    readonly Vector2?[] _uvAtIdle = new Vector2?[2];
+
+    // real mouse wins until idle 2 s and the laser moves
+    bool MouseOwns(int h, Vector2 uv)
+    {
+        var last = PhysicalMouseTicks?.Invoke() ?? 0;
+        if (last != 0 && Environment.TickCount64 - last < 2000)
+        {
+            if (!_mouseOwns) _guard.Cancel();
+            _mouseOwns = true;
+            _uvAtIdle[0] = _uvAtIdle[1] = null;
+            return true;
+        }
+        if (!_mouseOwns) return false;
+        if (_uvAtIdle[h] is not { } start)
+        {
+            _uvAtIdle[h] = uv;
+            return true;
+        }
+        if (Vector2.Distance(uv, start) < 0.02f) return true;
+        _mouseOwns = false;
+        return false;
+    }
+
     void Pointer(int h, HandInput hi, Hit? hit)
     {
         var t = hit?.Target;
+        if (t is DesktopTarget && hit is { } hv && MouseOwns(h, hv.Uv)) t = null;
         // one real cursor: owner hand only
         if (t is DesktopTarget && _desktopOwner != h && _desktopOwner >= 0 && _hover[_desktopOwner] is DesktopTarget && !hi.Click.Pressed)
             t = null;
