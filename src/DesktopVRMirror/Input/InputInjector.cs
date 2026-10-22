@@ -13,10 +13,16 @@ static class InputInjector
     // last time we injected, for "click from VR"
     public static long LastInjectTicks { get; private set; }
 
-    public static void MoveTo(int x, int y) => SendMouse(MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK, x, y, 0);
-
-    public static void Button(MouseButton b, bool down, int x, int y)
+    public static void MoveTo(int x, int y, bool local = false)
     {
+        if (!local && ElevatedBridge.Connected && ElevatedBridge.PointElevated(x, y) && ElevatedBridge.TrySend($"M {x} {y}")) return;
+        SendMouse(MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK, x, y, 0);
+    }
+
+    public static void Button(MouseButton b, bool down, int x, int y, bool local = false)
+    {
+        if (!local && ElevatedBridge.Connected && ElevatedBridge.PointElevated(x, y)
+            && ElevatedBridge.TrySend($"B {(int)b} {(down ? 1 : 0)} {x} {y}")) return;
         uint f = b switch
         {
             MouseButton.Left => down ? MOUSEEVENTF_LEFTDOWN : MOUSEEVENTF_LEFTUP,
@@ -26,8 +32,12 @@ static class InputInjector
         SendMouse(f | MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK, x, y, 0);
     }
 
-    public static void Wheel(int delta, bool horizontal) =>
+    public static void Wheel(int delta, bool horizontal, bool local = false)
+    {
+        if (!local && ElevatedBridge.Connected && GetCursorPos(out var c) && ElevatedBridge.PointElevated(c.X, c.Y)
+            && ElevatedBridge.TrySend($"W {delta} {(horizontal ? 1 : 0)}")) return;
         SendMouse(horizontal ? MOUSEEVENTF_HWHEEL : MOUSEEVENTF_WHEEL, 0, 0, (uint)delta);
+    }
 
     static void SendMouse(uint flags, int x, int y, uint data)
     {

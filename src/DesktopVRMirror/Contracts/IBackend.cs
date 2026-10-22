@@ -88,6 +88,9 @@ public interface IBackend
 
     void SetQuality(QualitySettings quality);
 
+    // UAC prompt; input into admin windows
+    void StartElevatedHelper();
+
     // current overlays and placement under a name (overwrites)
     void SaveLayout(string name);
     void LoadLayout(string name);

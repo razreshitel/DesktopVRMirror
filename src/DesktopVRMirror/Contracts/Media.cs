@@ -11,6 +11,9 @@ public sealed record MediaInfo(
     public static readonly MediaInfo None = new(false, "", "", "", false);
 }
 
+// admin windows input helper
+public sealed record ElevatedStatus(bool Running, string? LastResult);
+
 public sealed record NotifyStatus(bool Listening, int Port, string? Error)
 {
     public static readonly NotifyStatus Off = new(false, 42069, null);

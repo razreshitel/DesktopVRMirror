@@ -454,6 +454,14 @@ sealed partial class App
         _settings.MarkDirty();
     });
 
+    string? _elevatedResult;
+
+    // off the VR thread: UAC blocks
+    public void StartElevatedHelper() => Task.Run(() =>
+    {
+        _elevatedResult = Input.ElevatedBridge.Start();
+    });
+
     public void SetQuality(QualitySettings quality) => Post(() =>
     {
         _settings.Value.Quality = quality with { CaptureFps = Math.Clamp(quality.CaptureFps, 0, 240) };
@@ -540,6 +548,7 @@ sealed partial class App
             Quality = s.Quality,
             Layouts = LayoutInfos(),
             Media = _media.Current,
+            Elevated = new ElevatedStatus(Input.ElevatedBridge.Connected, _elevatedResult),
             Notify = _udp == null ? NotifyStatus.Off : new NotifyStatus(_udp.Listening, Notify.XsoCompatUdpServer.Port, _udp.Error),
             ActiveLayout = s.ActiveLayout,
             CurrentApp = _currentApp,

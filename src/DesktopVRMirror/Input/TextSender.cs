@@ -46,8 +46,10 @@ static class TextSender
 
     public static bool IsKnown(string code) => Codes.ContainsKey(code) || VirtualOnly.ContainsKey(code);
 
-    public static void Key(string code, bool down)
+    public static void Key(string code, bool down, bool local = false)
     {
+        if (!local && ElevatedBridge.Connected && ElevatedBridge.WindowElevated(GetForegroundWindow())
+            && ElevatedBridge.TrySend($"K {code} {(down ? 1 : 0)}")) return;
         INPUT input;
         if (Codes.TryGetValue(code, out var sc))
         {
@@ -64,8 +66,10 @@ static class TextSender
         Send(input);
     }
 
-    public static void Text(string text)
+    public static void Text(string text, bool local = false)
     {
+        if (!local && ElevatedBridge.Connected && ElevatedBridge.WindowElevated(GetForegroundWindow())
+            && ElevatedBridge.TrySend("T " + Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(text)))) return;
         var list = new List<INPUT>(text.Length * 2);
         foreach (var ch in text)
         {

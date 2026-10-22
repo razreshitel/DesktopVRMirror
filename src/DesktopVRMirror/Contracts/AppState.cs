@@ -75,6 +75,7 @@ public sealed record AppState(
     public QualitySettings Quality { get; init; } = QualitySettings.Default;
     public MediaInfo Media { get; init; } = MediaInfo.None;
     public NotifyStatus Notify { get; init; } = NotifyStatus.Off;
+    public ElevatedStatus Elevated { get; init; } = new(false, null);
     public IReadOnlyList<LayoutInfo> Layouts { get; init; } = Array.Empty<LayoutInfo>();
     public string? ActiveLayout { get; init; }
     // running SteamVR scene app, null in the SteamVR home

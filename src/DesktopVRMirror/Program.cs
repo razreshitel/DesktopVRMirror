@@ -28,6 +28,13 @@ static class Program
             return 0;
         }
 
+        var helper = Array.IndexOf(args, "--elevated-helper");
+        if (helper >= 0 && helper + 2 < args.Length)
+        {
+            Log.Init("elevated");
+            return Input.ElevatedBridge.RunHelper(args[helper + 1], int.Parse(args[helper + 2]));
+        }
+
         if (args.Contains("--selftest"))
             return SelfTest.Run(Path.Combine(Config.Paths.LogDir, "selftest.txt"));
 

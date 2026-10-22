@@ -246,6 +246,11 @@ public sealed class FakeBackend : IBackend
         };
     }
 
+    public void StartElevatedHelper()
+    {
+        lock (_lock) _state = _state with { Elevated = new ElevatedStatus(true, "ok") };
+    }
+
     public void SetQuality(QualitySettings quality)
     {
         lock (_lock) _state = _state with { Quality = quality };
