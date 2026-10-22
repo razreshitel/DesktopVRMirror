@@ -343,7 +343,7 @@ public static class Widgets
     }
 
     // button row, one selected; returns clicked index or -1
-    public static int Segmented(UiContext c, string id, IReadOnlyList<string> labels, int selected, float width = 0)
+    public static int Segmented(UiContext c, string id, IReadOnlyList<string> labels, int selected, float width = 0, int maxCols = 0)
     {
         var avail = width > 0 ? width : ImGui.GetContentRegionAvail().X;
         var gap = c.M.Gap * 0.5f;
@@ -351,6 +351,7 @@ public static class Widgets
         var need = gap * (labels.Count - 1);
         foreach (var l in labels) need += ImGui.CalcTextSize(l).X + padX;
         var cols = need <= avail ? labels.Count : Math.Max(1, (labels.Count + 1) / 2);
+        if (maxCols > 0) cols = Math.Min(cols, maxCols);
         var w = (avail - gap * (cols - 1)) / cols;
         var h = c.M.RowH * 0.8f;
         var clicked = -1;
