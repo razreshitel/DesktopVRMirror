@@ -1,0 +1,19 @@
+{
+  "id": "75",
+  "name": "75%",
+  "rows": [
+    { "gapAfter": 0.25, "keys": [ {"code":"Escape"}, {"code":"F1"}, {"code":"F2"}, {"code":"F3"}, {"code":"F4"}, {"gap":0.25}, {"code":"F5"}, {"code":"F6"}, {"code":"F7"}, {"code":"F8"}, {"gap":0.25}, {"code":"F9"}, {"code":"F10"}, {"code":"F11"}, {"code":"F12"}, {"gap":0.75}, {"code":"Home"}, {"code":"End"} ] },
+    { "keys": [ {"code":"Backquote"}, {"code":"Digit1"}, {"code":"Digit2"}, {"code":"Digit3"}, {"code":"Digit4"}, {"code":"Digit5"}, {"code":"Digit6"}, {"code":"Digit7"}, {"code":"Digit8"}, {"code":"Digit9"}, {"code":"Digit0"}, {"code":"Minus"}, {"code":"Equal"}, {"code":"Backspace","w":2}, {"gap":0.25}, {"code":"Delete"} ] },
+    { "keys": [ {"code":"Tab","w":1.5}, {"code":"KeyQ"}, {"code":"KeyW"}, {"code":"KeyE"}, {"code":"KeyR"}, {"code":"KeyT"}, {"code":"KeyY"}, {"code":"KeyU"}, {"code":"KeyI"}, {"code":"KeyO"}, {"code":"KeyP"}, {"code":"BracketLeft"}, {"code":"BracketRight"}, {"code":"Backslash","w":1.5}, {"gap":0.25}, {"code":"PageUp"} ] },
+    { "keys": [ {"code":"CapsLock","w":1.75}, {"code":"KeyA"}, {"code":"KeyS"}, {"code":"KeyD"}, {"code":"KeyF"}, {"code":"KeyG"}, {"code":"KeyH"}, {"code":"KeyJ"}, {"code":"KeyK"}, {"code":"KeyL"}, {"code":"Semicolon"}, {"code":"Quote"}, {"code":"Enter","w":2.25}, {"gap":0.25}, {"code":"PageDown"} ] },
+    { "keys": [ {"code":"ShiftLeft","w":2.25}, {"code":"KeyZ"}, {"code":"KeyX"}, {"code":"KeyC"}, {"code":"KeyV"}, {"code":"KeyB"}, {"code":"KeyN"}, {"code":"KeyM"}, {"code":"Comma"}, {"code":"Period"}, {"code":"Slash"}, {"code":"ShiftRight","w":2.75}, {"gap":0.25}, {"code":"ArrowUp"} ] },
+    { "keys": [ {"code":"ControlLeft","w":1.25}, {"code":"MetaLeft","w":1.25}, {"code":"AltLeft","w":1.25}, {"code":"Space","w":6.25}, {"code":"AltRight"}, {"code":"Fn"}, {"code":"Lang"}, {"gap":0.25}, {"code":"ArrowLeft"}, {"code":"ArrowDown"}, {"code":"ArrowRight"} ] }
+  ],
+  "fn": {
+    "Escape": { "code": "Escape", "with": ["ControlLeft", "ShiftLeft"], "label": "Диспетчер" },
+    "Tab": "Insert", "KeyP": "PrintScreen", "KeyB": "Pause",
+    "KeyV": { "code": "KeyV", "with": ["MetaLeft"], "label": "Win+V" },
+    "Comma": "MediaTrackPrevious", "Period": "MediaTrackNext", "Slash": "MediaPlayPause",
+    "BracketLeft": "AudioVolumeDown", "BracketRight": "AudioVolumeUp", "Backslash": "AudioVolumeMute"
+  }
+}
