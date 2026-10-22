@@ -32,25 +32,44 @@ public sealed class KeyboardRenderer
 
     sealed record Sent(string Code, IReadOnlyList<string> With, bool Unicode, bool TempShift, bool TempAltGr);
 
-    // 0 off, 1 once, 2 lock
-    int _shift, _fn, _altGr;
-    double _lastShiftTap = -10, _lastFnTap = -10, _lastAltGrTap = -10;
+    // 0 off, 1 once, 2 lock (local layers)
+    int _fn, _altGr;
+    bool _capsLock;
+    double _lastFnTap = -10, _lastAltGrTap = -10;
+    // real modifiers held down: code -> press time
     readonly Dictionary<string, double> _latched = new();
+    readonly List<string> _latchOrder = new();
+    readonly HashSet<string> _locked = new();
+    readonly Dictionary<string, double> _lastModTap = new();
     readonly Dictionary<string, Sent> _sent = new();
     double _langPressStart = -1;
     bool _langLongFired;
 
     public bool LangListOpen { get; private set; }
-    public int Shift => _shift;
     public int Fn => _fn;
     public int AltGr => _altGr;
+    public bool CapsLock => _capsLock;
     public IReadOnlyCollection<string> Latched => _latched.Keys;
 
-    // screenshots and tests
+    bool ShiftDown => _capsLock || _latched.ContainsKey("ShiftLeft") || _latched.ContainsKey("ShiftRight");
+
+    // Ctrl, Alt or Win really down
+    bool OsCombo => _latched.Keys.Any(k => !KeyCodes.IsShift(k));
+
+    // screenshots and tests, no input sent
     public void SetLayers(int fn, int shift)
     {
         _fn = fn;
-        _shift = shift;
+        _capsLock = false;
+        _latched.Remove("ShiftLeft");
+        _latchOrder.Remove("ShiftLeft");
+        _locked.Remove("ShiftLeft");
+        if (shift > 0)
+        {
+            _latched["ShiftLeft"] = 0;
+            _latchOrder.Add("ShiftLeft");
+            if (shift == 2) _locked.Add("ShiftLeft");
+        }
     }
 
     public static float TotalHeightU(KeyboardFormat f) => StripU + PadBelowStripU + f.HeightU + PadBottomU;
@@ -152,12 +171,11 @@ public sealed class KeyboardRenderer
 
         // modifier chips, right to left
         var chips = new List<string>();
-        if (_shift == 2) chips.Add("Shift lock");
-        else if (_shift == 1) chips.Add("Shift");
+        if (_capsLock) chips.Add("Caps");
         if (_fn == 2) chips.Add("Fn lock");
         else if (_fn == 1) chips.Add("Fn");
         if (_altGr > 0) chips.Add("AltGr");
-        foreach (var m in _latched.Keys) chips.Add(KeyCodes.Label(m));
+        foreach (var m in _latchOrder) chips.Add(KeyCodes.Label(m) + (_locked.Contains(m) ? " lock" : ""));
         var cx = hideMin.X - pad;
         var chipSize = u * 0.24f;
         foreach (var chip in chips)
@@ -191,9 +209,7 @@ public sealed class KeyboardRenderer
         }
     }
 
-    int Layer => (_shift > 0 ? 1 : 0) + (_altGr > 0 ? 2 : 0);
-
-    bool IsCombo => _latched.Count > 0;
+    int Layer => (ShiftDown ? 1 : 0) + (_altGr > 0 ? 2 : 0);
 
     void DrawKey(Frame f, KeyItem item, float xU, float yU)
     {
@@ -220,10 +236,9 @@ public sealed class KeyboardRenderer
         var active = code switch
         {
             KeyCodes.Fn => _fn > 0,
-            "CapsLock" => _shift == 2,
-            _ when KeyCodes.IsShift(code) => _shift > 0,
+            "CapsLock" => _capsLock,
             _ when KeyCodes.IsAltGr(code) => _altGr > 0 || _latched.ContainsKey(code),
-            _ when KeyCodes.IsLatchable(code) => _latched.ContainsKey(code),
+            _ when KeyCodes.IsModifier(code) => _latched.ContainsKey(code),
             _ => false,
         };
         var fill = isMod ? f.T.KeyModBg : f.T.KeyBg;
@@ -294,6 +309,37 @@ public sealed class KeyboardRenderer
         return next;
     }
 
+    void LatchDown(IBackend b, string code, double now)
+    {
+        b.Key(code, true);
+        _latched[code] = now;
+        _latchOrder.Remove(code);
+        _latchOrder.Add(code);
+    }
+
+    void LatchUp(IBackend b, string code)
+    {
+        if (!_latched.Remove(code)) return;
+        b.Key(code, false);
+        _latchOrder.Remove(code);
+        _locked.Remove(code);
+    }
+
+    // release held modifiers, newest first, locked ones stay
+    void ReleaseLatched(IBackend b)
+    {
+        foreach (var m in _latchOrder.AsEnumerable().Reverse().ToList())
+            if (!_locked.Contains(m)) LatchUp(b, m);
+    }
+
+    static bool IsLayoutHotkey(IReadOnlyList<string> mods)
+    {
+        var shift = mods.Any(KeyCodes.IsShift);
+        var ctrl = mods.Any(m => m is "ControlLeft" or "ControlRight");
+        var alt = mods.Any(m => m is "AltLeft" or "AltRight");
+        return mods.Count == 2 && shift && (ctrl || alt);
+    }
+
     void OnPress(Frame f, string code)
     {
         var b = f.Backend;
@@ -311,28 +357,19 @@ public sealed class KeyboardRenderer
         }
         if (code == "CapsLock")
         {
-            _shift = _shift == 2 ? 0 : 2;
-            return;
-        }
-        if (KeyCodes.IsShift(code))
-        {
-            _shift = Tap(_shift, ref _lastShiftTap, now);
+            _capsLock = !_capsLock;
             return;
         }
         var unicodeLang = f.Lang != null && KeyboardPrefs.ModeOf(f.Lang) == TextMode.Unicode;
-        if (KeyCodes.IsAltGr(code) && unicodeLang && !IsCombo)
+        if (KeyCodes.IsAltGr(code) && unicodeLang && !OsCombo && !_latched.ContainsKey(code))
         {
+            // AltGr layer for Unicode languages
             _altGr = Tap(_altGr, ref _lastAltGrTap, now);
             return;
         }
-        if (KeyCodes.IsLatchable(code) || KeyCodes.IsAltGr(code))
+        if (KeyCodes.IsModifier(code))
         {
-            if (_latched.Remove(code)) b.Key(code, false);
-            else
-            {
-                b.Key(code, true);
-                _latched[code] = now;
-            }
+            OnModifierPress(b, code, now, f);
             return;
         }
 
@@ -344,8 +381,9 @@ public sealed class KeyboardRenderer
             with = target.With;
         }
         var fnUsed = sendCode != code || with.Count > 0;
-        if (!fnUsed && !IsCombo && unicodeLang && KeyCodes.IsCharacterKey(code))
+        if (!fnUsed && !OsCombo && unicodeLang && KeyCodes.IsCharacterKey(code))
         {
+            // shift layer char, real Shift may be down too
             var text = f.Lang!.Char(code, Layer);
             if (!string.IsNullOrEmpty(text))
             {
@@ -355,36 +393,53 @@ public sealed class KeyboardRenderer
             }
         }
         foreach (var m in with) b.Key(m, true);
-        var tempShift = !IsCombo && _shift > 0 && KeyCodes.IsCharacterKey(code) && !fnUsed;
-        var tempAltGr = !IsCombo && _altGr > 0 && KeyCodes.IsCharacterKey(code) && !fnUsed;
+        var realShift = _latched.ContainsKey("ShiftLeft") || _latched.ContainsKey("ShiftRight");
+        var tempShift = !OsCombo && !realShift && _capsLock && KeyCodes.IsCharacterKey(code) && !fnUsed;
+        var tempAltGr = !OsCombo && _altGr > 0 && !_latched.ContainsKey("AltRight") && KeyCodes.IsCharacterKey(code) && !fnUsed;
         if (tempShift) b.Key("ShiftLeft", true);
         if (tempAltGr) b.Key("AltRight", true);
         b.Key(sendCode, true);
         _sent[code] = new Sent(sendCode, with, false, tempShift, tempAltGr);
     }
 
+    void OnModifierPress(IBackend b, string code, double now, Frame f)
+    {
+        var lastTap = _lastModTap.TryGetValue(code, out var t) ? t : -10;
+        _lastModTap[code] = now;
+        if (_latched.ContainsKey(code))
+        {
+            // second tap: lock on quick double tap, else release
+            if (_locked.Contains(code)) LatchUp(b, code);
+            else if (now - lastTap < DoubleTap) _locked.Add(code);
+            else LatchUp(b, code);
+            return;
+        }
+        var others = _latchOrder.Where(m => !_locked.Contains(m)).ToList();
+        LatchDown(b, code, now);
+        if (others.Count == 0) return;
+        // modifier-only combo: press and release
+        var combo = others.Append(code).ToList();
+        ReleaseLatched(b);
+        if (IsLayoutHotkey(combo)) NextLanguage(f);
+    }
+
     void OnRelease(Frame f, string code)
     {
         var b = f.Backend;
         var now = f.Time;
-        if (code == KeyCodes.Fn || KeyCodes.IsShift(code) || code == "CapsLock") return;
+        if (code == KeyCodes.Fn || code == "CapsLock") return;
         if (code == KeyCodes.Lang)
         {
             if (!_langLongFired && !LangListOpen) NextLanguage(f);
             _langPressStart = -1;
             return;
         }
-        if (_latched.TryGetValue(code, out var since))
+        if (KeyCodes.IsModifier(code))
         {
             // held long: momentary
-            if (now - since > HoldMomentary)
-            {
-                b.Key(code, false);
-                _latched.Remove(code);
-            }
+            if (_latched.TryGetValue(code, out var since) && !_locked.Contains(code) && now - since > HoldMomentary) LatchUp(b, code);
             return;
         }
-        if (KeyCodes.IsAltGr(code) && _altGr > 0) return;
         if (!_sent.Remove(code, out var sent)) return;
         if (!sent.Unicode)
         {
@@ -393,9 +448,7 @@ public sealed class KeyboardRenderer
             if (sent.TempShift) b.Key("ShiftLeft", false);
             foreach (var m in sent.With.Reverse()) b.Key(m, false);
         }
-        foreach (var m in _latched.Keys.ToList()) b.Key(m, false);
-        _latched.Clear();
-        if (_shift == 1) _shift = 0;
+        ReleaseLatched(b);
         if (_fn == 1) _fn = 0;
         if (_altGr == 1) _altGr = 0;
     }
