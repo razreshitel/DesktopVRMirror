@@ -115,7 +115,8 @@ public sealed record InputOptions(
     bool Haptics,
     LaserMode LaserMode = LaserMode.Always,
     PointerPose PointerPose = PointerPose.Tip,
-    float PointerPitchDeg = 0f)
+    float PointerPitchDeg = 0f,
+    float PointerYawDeg = 0f)
 {
     public static readonly InputOptions Default = new(true, true, true, true, true, true);
 }

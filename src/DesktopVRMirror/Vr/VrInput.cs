@@ -73,7 +73,7 @@ sealed class VrInput
     }
 
     // blocking: window_grab set with overlay priority
-    public void Update(bool block, PointerPose poseSource, float pitchDeg)
+    public void Update(bool block, PointerPose poseSource, float pitchDeg, float yawDeg)
     {
         if (!Ready) return;
         Blocking = block;
@@ -88,7 +88,8 @@ sealed class VrInput
 
         var btns = block ? _grabBtn : _mainBtn;
         var pointer = _pointers[(int)poseSource];
-        var tilt = Matrix4x4.CreateRotationX(pitchDeg * MathF.PI / 180f);
+        // yaw then pitch, local
+        var tilt = Matrix4x4.CreateRotationX(pitchDeg * MathF.PI / 180f) * Matrix4x4.CreateRotationY(yawDeg * MathF.PI / 180f);
         for (int h = 0; h < 2; h++)
         {
             ref var hi = ref Hands[h];

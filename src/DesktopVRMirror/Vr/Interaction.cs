@@ -97,7 +97,7 @@ sealed class Interaction : IDisposable
         var block = _grab != null || (Options.BlockGameWhenPointing && (Live(_hits[0]) || Live(_hits[1])));
         // engage only with sticks centered, else the game keeps a stale stick
         if (block && !_input.Blocking && (_input.Hands[0].Stick.Length() > 0.2f || _input.Hands[1].Stick.Length() > 0.2f)) block = false;
-        _input.Update(block, Options.PointerPose, Options.PointerPitchDeg);
+        _input.Update(block, Options.PointerPose, Options.PointerPitchDeg, Options.PointerYawDeg);
         devices.TryHmd(out var hmd);
         var hmdPos = hmd.Translation;
         var dashboard = OpenVR.Overlay.IsDashboardVisible();

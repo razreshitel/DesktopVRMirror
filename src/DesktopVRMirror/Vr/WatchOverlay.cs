@@ -31,7 +31,8 @@ sealed class WatchOverlay : ILaserTarget, IDisposable
     {
         _dev = dev;
         _overlay = new Overlay("dvrm.watch", "DesktopVRMirror watch");
-        _overlay.SortOrder = 120;
+        // above every window
+        _overlay.SortOrder = OverlayManager.TopSortOrder + 20;
         _tex = new OverlayTexture(dev);
         _surface = new ImGuiSurface(dev, ui, UiSurfaceKind.Watch);
     }
