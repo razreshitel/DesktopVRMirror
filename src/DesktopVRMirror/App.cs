@@ -30,6 +30,8 @@ sealed partial class App : IBackend, IDisposable
     readonly Monitor.BatterySampler _batteries = new();
     Monitor.PcMonitor? _pc;
     ToastOverlay? _toastOverlay;
+    Notify.XsoCompatUdpServer? _udp;
+    readonly Media.SmtcController _media = new();
     readonly List<Toast> _toasts = new();
     long _toastId;
     Thread? _thread;
@@ -112,6 +114,7 @@ sealed partial class App : IBackend, IDisposable
                     _overlays.DisplayHz = _vr.DisplayHz;
                     _overlays.Update(_devices, dt, _settings.Value.AllClickThrough, _settings.Value.AllHidden);
                     CheckCurrentApp();
+                    _media.Tick();
                     _stats.Tick(_vr.DisplayHz);
                     _batteries.Tick();
                     _pc?.Tick(_stats.Current, _settings.Value.Monitor);
@@ -182,6 +185,8 @@ sealed partial class App : IBackend, IDisposable
             StartKeyboard();
             _pc ??= new Monitor.PcMonitor();
             _pc.Toast += t => AddToast(t);
+            _udp ??= new Notify.XsoCompatUdpServer();
+            _udp.Received += t => Post(() => AddToast(t));
             _toastOverlay = new ToastOverlay(_dev!, new Ui.ToastUi());
             _watch = new WatchOverlay(_dev!, new Watch.WatchUi())
             {
@@ -280,6 +285,8 @@ sealed partial class App : IBackend, IDisposable
         StopKeyboard();
         _toastOverlay?.Dispose();
         _toastOverlay = null;
+        _udp?.Dispose();
+        _udp = null;
         _pc?.Dispose();
         _pc = null;
         _watch?.Dispose();

@@ -78,6 +78,9 @@ sealed partial class App
             else _keyboard.Show(_devices, WindowInView());
             _autoShown = false;
         }), () => _keyboard?.Visible ?? false));
+        Actions.Register(new ActionInfo(ActionIds.MediaPlayPause, "Пауза / играть", "play", () => _media.PlayPause(), () => _media.Current.Playing));
+        Actions.Register(new ActionInfo(ActionIds.MediaNext, "Следующий трек", "next", () => _media.Next()));
+        Actions.Register(new ActionInfo(ActionIds.MediaPrevious, "Предыдущий трек", "previous", () => _media.Previous()));
         Actions.Register(new ActionInfo(ActionIds.NextLayout, "Следующая раскладка", "layouts", () => Post(NextLayout)));
         Actions.Register(new ActionInfo(ActionIds.ToggleWatch, "Показать часы", "watch", () => Post(() => _watch?.ToggleButtonVisibility())));
     }
@@ -536,6 +539,8 @@ sealed partial class App
             Keyboard = s.Keyboard,
             Quality = s.Quality,
             Layouts = LayoutInfos(),
+            Media = _media.Current,
+            Notify = _udp == null ? NotifyStatus.Off : new NotifyStatus(_udp.Listening, Notify.XsoCompatUdpServer.Port, _udp.Error),
             ActiveLayout = s.ActiveLayout,
             CurrentApp = _currentApp,
             KeyboardStatus = KeyboardStatusNow(),

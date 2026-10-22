@@ -40,6 +40,8 @@ public sealed class FakeBackend : IBackend
             (ActionIds.SelectedToHand, "На руку / снять", "hand"), (ActionIds.SelectedFaceMe, "К себе", "face"),
             (ActionIds.SelectedClose, "Закрыть окно", "close"), (ActionIds.ToggleWatch, "Показать часы", "watch"),
             (ActionIds.OpenSettings, "Настройки", "settings"),
+            (ActionIds.MediaPlayPause, "Пауза / играть", "play"), (ActionIds.MediaNext, "Следующий трек", "next"),
+            (ActionIds.MediaPrevious, "Предыдущий трек", "previous"),
         })
             Actions.Register(new ActionInfo(id, title, icon, () => { }));
         Actions.Register(new ActionInfo(ActionIds.ToggleInteract, "Режим взаимодействия", "pointer", () => Toggle(3), () => _state.Input.InteractMode));
@@ -276,6 +278,8 @@ public sealed class FakeBackend : IBackend
         GridView = _grid,
         Stats = new VrStats(71.6f, 72f, 8.4f, 5.1f, 3.2f, 0),
         CurrentApp = new VrAppInfo("steam.app.438100", "VRChat"),
+        Media = new MediaInfo(true, "Midnight City", "M83", "Spotify.exe", true),
+        Notify = new NotifyStatus(true, 42069, null),
         Layouts = _state.Layouts.Count > 0 ? _state.Layouts : new[]
         {
             new LayoutInfo("VRChat", 1, 2, DateTime.Now.AddDays(-1)) { AutoForApps = new[] { "steam.app.438100" } },

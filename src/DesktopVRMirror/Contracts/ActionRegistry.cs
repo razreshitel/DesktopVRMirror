@@ -50,6 +50,9 @@ public static class ActionIds
     public const string ToggleKeyboard = "keyboard.toggle";
     public const string NextLayout = "layouts.next";
     public const string ToggleWatch = "watch.toggle";
+    public const string MediaPlayPause = "media.playPause";
+    public const string MediaNext = "media.next";
+    public const string MediaPrevious = "media.previous";
     public const string OpenSettings = "app.settings";
     public const string Quit = "app.quit";
 }
