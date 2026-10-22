@@ -1,0 +1,327 @@
+using System.Diagnostics;
+using System.Numerics;
+using DesktopVRMirror.Capture;
+using DesktopVRMirror.Config;
+using DesktopVRMirror.Contracts;
+using DesktopVRMirror.Vr;
+
+namespace DesktopVRMirror;
+
+// IBackend, runs on VR thread
+sealed partial class App
+{
+    readonly Dictionary<string, (int frames, long ticks, float fps)> _fps = new();
+    bool _grid;
+
+    void RegisterActions()
+    {
+        Actions.Register(new ActionInfo(ActionIds.Quit, "Выход", "power", Stop));
+        Actions.Register(new ActionInfo(ActionIds.OpenSettings, "Настройки", "settings", () => SettingsRequested?.Invoke()));
+        Actions.Register(new ActionInfo(ActionIds.ToggleAllLocked, "Заблокировать все окна", "lock",
+            () => Post(() => { _settings.Value.AllLocked = !_settings.Value.AllLocked; _settings.MarkDirty(); }),
+            () => _settings.Value.AllLocked));
+        Actions.Register(new ActionInfo(ActionIds.ToggleAllClickThrough, "Клик сквозь все окна", "pointer-off",
+            () => Post(() => { _settings.Value.AllClickThrough = !_settings.Value.AllClickThrough; _settings.MarkDirty(); }),
+            () => _settings.Value.AllClickThrough));
+        Actions.Register(new ActionInfo(ActionIds.ToggleGridView, "Все окна", "grid", () => Post(ToggleGrid), () => _grid));
+        Actions.Register(new ActionInfo(ActionIds.Recenter, "Перецентровать", "target", () => Post(Recenter)));
+    }
+
+    IEnumerable<(string id, OverlaySettings s)> AllOverlaySettings()
+    {
+        foreach (var (k, v) in _settings.Value.Monitors) yield return (OverlayManager.MonitorOverlayId(k), v);
+        foreach (var (k, v) in _settings.Value.Windows) yield return (OverlayManager.WindowOverlayId(k), v);
+    }
+
+    OverlaySettings? Find(string overlayId)
+    {
+        if (overlayId.StartsWith("mon:")) return _settings.Value.Monitors.GetValueOrDefault(overlayId[4..]);
+        if (overlayId.StartsWith("win:")) return _settings.Value.Windows.GetValueOrDefault(overlayId[4..]);
+        return null;
+    }
+
+    void Changed(string overlayId)
+    {
+        _overlays?.MarkDirty(overlayId);
+        _settings.MarkDirty();
+    }
+
+    void EnableMonitor(string monitorId, bool enabled)
+    {
+        var s = _settings.Value;
+        if (!s.Monitors.TryGetValue(monitorId, out var os))
+        {
+            os = new OverlaySettings();
+            var mon = _monitors.FirstOrDefault(m => m.Info.Id == monitorId)?.Info;
+            var primary = _monitors.FirstOrDefault(m => m.Info.Primary)?.Info ?? mon;
+            if (mon != null && primary != null)
+            {
+                var (t, w) = Placement.ForMonitor(mon, primary, 2f);
+                os.Transform = t;
+                os.Width = w;
+            }
+            else os.Transform = Matrix4x4.CreateTranslation(Placement.Front);
+            s.Monitors[monitorId] = os;
+        }
+        os.Enabled = enabled;
+        _settings.MarkDirty();
+    }
+
+    public void SetMonitorEnabled(string monitorId, bool enabled) => Post(() => EnableMonitor(monitorId, enabled));
+
+    public void AddWindow(string windowId) => Post(() =>
+    {
+        RefreshSources(true);
+        var win = _windows.FirstOrDefault(w => w.Info.Id == windowId);
+        if (win == null)
+        {
+            Log.Warn($"AddWindow: {windowId} not found");
+            return;
+        }
+        var existing = _bound.FirstOrDefault(b => b.Value.Handle == win.Handle).Key;
+        if (existing != null)
+        {
+            _settings.Value.Windows[existing].Enabled = true;
+            Changed(OverlayManager.WindowOverlayId(existing));
+            return;
+        }
+        var key = Guid.NewGuid().ToString("N")[..8];
+        var aspect = win.Info.Height > 0 ? win.Info.Width / (float)win.Info.Height : 1.6f;
+        var ws = new WindowOverlaySettings
+        {
+            Enabled = true,
+            Process = win.Info.Process,
+            ClassName = win.ClassName,
+            Title = win.Info.Title,
+            Width = Math.Clamp(0.5f * MathF.Max(1f, aspect), 0.4f, 1.2f),
+            Transform = Placement.InFront(_devices, 1f),
+        };
+        _settings.Value.Windows[key] = ws;
+        _bound[key] = win;
+        _settings.MarkDirty();
+        Log.Info($"Window added {key}: {win.Info.Process} \"{win.Info.Title}\"");
+    });
+
+    // dev: process window to wrist
+    public void DevAttachWindow(string process, bool right) => Post(() =>
+    {
+        RefreshSources(true);
+        var win = _windows.FirstOrDefault(w => w.Info.Process.Equals(process, StringComparison.OrdinalIgnoreCase));
+        if (win == null)
+        {
+            Log.Warn($"dev-window: no window for {process}");
+            return;
+        }
+        AddWindow(win.Info.Id);
+        Post(() =>
+        {
+            var key = _bound.FirstOrDefault(b => b.Value.Handle == win.Handle).Key;
+            if (key != null) UpdateOverlay(new OverlayPatch(OverlayManager.WindowOverlayId(key), Anchor: right ? AnchorKind.RightHand : AnchorKind.LeftHand));
+        });
+    });
+
+    public void RemoveOverlay(string overlayId) => Post(() =>
+    {
+        if (overlayId.StartsWith("win:"))
+        {
+            var key = overlayId[4..];
+            _settings.Value.Windows.Remove(key);
+            _bound.Remove(key);
+        }
+        else if (overlayId.StartsWith("mon:") && _settings.Value.Monitors.TryGetValue(overlayId[4..], out var m))
+            m.Enabled = false;
+        _settings.MarkDirty();
+    });
+
+    public void UpdateOverlay(OverlayPatch p) => Post(() =>
+    {
+        var s = Find(p.Id);
+        if (s == null) return;
+        if (p.Enabled is { } e) s.Enabled = e;
+        if (p.WidthMeters is { } w) s.Width = Math.Clamp(w, Limits.WidthMin, Limits.WidthMax);
+        if (p.Alpha is { } a) s.Alpha = Math.Clamp(a, Limits.AlphaMin, Limits.AlphaMax);
+        if (p.Curvature is { } c) s.Curvature = Math.Clamp(c, Limits.CurvatureMin, Limits.CurvatureMax);
+        if (p.Crop is { } cr) s.Crop = SanitizeCrop(cr);
+        if (p.Cursor is { } cu) s.Cursor = cu;
+        if (p.Locked is { } l) s.Locked = l;
+        if (p.ClickThrough is { } ct) s.ClickThrough = ct;
+        if (p.WristTurnOnly is { } wt) s.WristTurnOnly = wt;
+        if (p.WristAngleDeg is { } wa) s.WristAngle = Math.Clamp(wa, Limits.WristAngleMin, Limits.WristAngleMax);
+        if (p.Anchor is { } an && an != s.Anchor) SetAnchor(s, an);
+        if (p.Preset is { } pr) ApplyPreset(s, pr);
+        if (p.Position != null || p.RotationDeg != null)
+        {
+            Matrix4x4.Decompose(s.Transform, out _, out var q, out var pos);
+            var newPos = p.Position ?? pos;
+            var max = s.Anchor switch
+            {
+                AnchorKind.World => Limits.WorldOffsetMax,
+                AnchorKind.Head => Limits.HeadOffsetMax,
+                _ => Limits.HandOffsetMax,
+            };
+            newPos = Vector3.Clamp(newPos, new Vector3(-max), new Vector3(max));
+            s.Transform = VrMath.Pose(newPos, p.RotationDeg is { } r ? VrMath.FromEulerDeg(r) : q);
+            if (s.Anchor is AnchorKind.LeftHand or AnchorKind.RightHand) s.Preset = HandPreset.Custom;
+        }
+        Changed(p.Id);
+    });
+
+    void SetAnchor(OverlaySettings s, AnchorKind anchor)
+    {
+        switch (anchor)
+        {
+            case AnchorKind.World:
+                s.Transform = OverlayManager.TryWorldPose(s, _devices, out var world) ? world : Placement.InFront(_devices, 1f);
+                s.Anchor = anchor;
+                break;
+            case AnchorKind.Head:
+                s.Anchor = anchor;
+                s.Transform = Matrix4x4.CreateTranslation(0, -0.1f, -1.2f);
+                break;
+            default:
+                s.Anchor = anchor;
+                ApplyPreset(s, s.Preset == HandPreset.Custom ? HandPreset.Watch : s.Preset);
+                break;
+        }
+    }
+
+    static void ApplyPreset(OverlaySettings s, HandPreset preset)
+    {
+        s.Preset = preset;
+        if (s.Anchor is not (AnchorKind.LeftHand or AnchorKind.RightHand) || preset == HandPreset.Custom) return;
+        var (t, w) = HandPresets.For(preset, s.Anchor);
+        s.Transform = t;
+        s.Width = w;
+    }
+
+    public void SwapHand(string overlayId) => Post(() =>
+    {
+        var s = Find(overlayId);
+        if (s == null || s.Anchor is not (AnchorKind.LeftHand or AnchorKind.RightHand)) return;
+        s.Anchor = s.Anchor == AnchorKind.LeftHand ? AnchorKind.RightHand : AnchorKind.LeftHand;
+        s.Transform = VrMath.MirrorX(s.Transform);
+        Changed(overlayId);
+    });
+
+    public void DetachToWorld(string overlayId) => Post(() =>
+    {
+        var s = Find(overlayId);
+        if (s == null || s.Anchor == AnchorKind.World) return;
+        SetAnchor(s, AnchorKind.World);
+        Changed(overlayId);
+    });
+
+    public void ResetPosition(string overlayId) => Post(() =>
+    {
+        var s = Find(overlayId);
+        if (s == null) return;
+        s.Anchor = AnchorKind.World;
+        s.Transform = Placement.InFront(_devices, 1f);
+        Changed(overlayId);
+    });
+
+    public void SetTheme(string themeId) => Post(() =>
+    {
+        _settings.Value.Theme = themeId;
+        _settings.MarkDirty();
+    });
+
+    static CropRect SanitizeCrop(CropRect c)
+    {
+        float u0 = Math.Clamp(c.U0, 0, 0.95f), v0 = Math.Clamp(c.V0, 0, 0.95f);
+        float u1 = Math.Clamp(c.U1, u0 + 0.05f, 1), v1 = Math.Clamp(c.V1, v0 + 0.05f, 1);
+        return new CropRect(u0, v0, u1, v1);
+    }
+
+    // temporary grid, not saved
+    void ToggleGrid()
+    {
+        if (_overlays == null) return;
+        _grid = !_grid;
+        var list = _overlays.Overlays.Where(o => o.S.Enabled && o.S.Anchor is AnchorKind.World or AnchorKind.Head).ToList();
+        if (_grid)
+        {
+            var cells = Placement.Grid(_devices, list.Select(o => o.Texture.Height > 0 ? o.Texture.Width / (float)o.Texture.Height : 1.6f).ToList());
+            for (int i = 0; i < list.Count; i++) (list[i].Grid, list[i].GridWidth) = cells[i];
+        }
+        else foreach (var o in _overlays.Overlays) o.Grid = null;
+        _overlays.MarkAllDirty();
+    }
+
+    // move world space in front of the user
+    void Recenter()
+    {
+        if (!_devices.TryHmdYawFrame(out var next, out _)) return;
+        var s = _settings.Value;
+        var prev = s.SpaceOrigin is { Length: 3 } o
+            ? Matrix4x4.CreateRotationY(o[0]) * Matrix4x4.CreateTranslation(o[1], 0, o[2])
+            : Matrix4x4.Identity;
+        var delta = VrMath.Invert(prev) * next;
+        foreach (var (id, os) in AllOverlaySettings())
+        {
+            if (os.Anchor != AnchorKind.World) continue;
+            os.Transform = os.Transform * delta;
+            _overlays?.MarkDirty(id);
+        }
+        Matrix4x4.Decompose(next, out _, out var q, out var p);
+        s.SpaceOrigin = new[] { VrMath.ToEulerDeg(q).Y * MathF.PI / 180f, p.X, p.Z };
+        _settings.MarkDirty();
+    }
+
+    void Publish()
+    {
+        var now = Stopwatch.GetTimestamp();
+        var s = _settings.Value;
+        var views = new List<OverlayView>();
+        foreach (var (monId, os) in s.Monitors)
+        {
+            if (!os.Enabled) continue;
+            var mon = _monitors.FirstOrDefault(m => m.Info.Id == monId)?.Info;
+            views.Add(View(OverlayManager.MonitorOverlayId(monId), mon?.Name ?? monId, SourceKind.Monitor, monId, os,
+                mon?.Width ?? 0, mon?.Height ?? 0, mon != null, now));
+        }
+        foreach (var (key, ws) in s.Windows)
+        {
+            var bound = _bound.GetValueOrDefault(key);
+            views.Add(View(OverlayManager.WindowOverlayId(key), bound?.Info.Title ?? ws.Title, SourceKind.Window,
+                bound?.Info.Id ?? "", ws, bound?.Info.Width ?? 0, bound?.Info.Height ?? 0, bound != null, now));
+        }
+        var vr = _vr.Running
+            ? new VrStatus(VrConnection.Connected, null, _vr.HmdPresent, _vr.DisplayHz)
+            : new VrStatus(VrConnection.Connecting, _vr.LastError, false, 0);
+        _state = new AppState(views, _monitors.Select(m => m.Info).ToList(), vr, s.AllLocked, s.AllClickThrough, s.Theme)
+        {
+            Windows = _windows.Select(w => w.Info).ToList(),
+            Controllers = _vr.Running ? _devices.Controllers : new ControllerStatus(false, false),
+            GridView = _grid,
+        };
+    }
+
+    OverlayView View(string id, string title, SourceKind kind, string sourceId, OverlaySettings os, int srcW, int srcH, bool available, long now)
+    {
+        var live = _overlays?.Get(id);
+        float fps = 0;
+        if (live != null)
+        {
+            var (frames, ticks, f) = _fps.GetValueOrDefault(id);
+            if (ticks == 0) { ticks = now; frames = live.Frames; }
+            var dt = (now - ticks) / (double)Stopwatch.Frequency;
+            if (dt >= 1)
+            {
+                f = (float)((live.Frames - frames) / dt);
+                frames = live.Frames;
+                ticks = now;
+            }
+            _fps[id] = (frames, ticks, f);
+            fps = f;
+        }
+        Matrix4x4.Decompose(os.Transform, out _, out var q, out var pos);
+        return new OverlayView(id, title, kind, sourceId, os.Anchor, os.Enabled, live?.AppliedVisible ?? false,
+            os.Width, os.Alpha, os.Curvature, os.Crop, os.Locked, os.ClickThrough,
+            live?.Texture.Width is > 0 ? live.Texture.Width : srcW, live?.Texture.Height is > 0 ? live.Texture.Height : srcH, fps, os.Cursor)
+        {
+            Placement = new OverlayPlacement(os.Preset, pos, VrMath.ToEulerDeg(q), os.WristTurnOnly, os.WristAngle),
+            SourceAvailable = available,
+        };
+    }
+}

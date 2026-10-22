@@ -5,7 +5,7 @@ using DesktopVRMirror.Contracts;
 
 namespace DesktopVRMirror.Config;
 
-sealed class OverlaySettings
+class OverlaySettings
 {
     public bool Enabled { get; set; }
     public float Width { get; set; } = 2f;
@@ -16,6 +16,9 @@ sealed class OverlaySettings
     public bool Locked { get; set; }
     public bool ClickThrough { get; set; }
     public AnchorKind Anchor { get; set; } = AnchorKind.World;
+    public HandPreset Preset { get; set; }
+    public bool WristTurnOnly { get; set; } = true;
+    public float WristAngle { get; set; } = 45f;
     public float[]? Position { get; set; }
     public float[]? Rotation { get; set; }
 
@@ -37,6 +40,13 @@ sealed class OverlaySettings
     }
 }
 
+sealed class WindowOverlaySettings : OverlaySettings
+{
+    public string Process { get; set; } = "";
+    public string ClassName { get; set; } = "";
+    public string Title { get; set; } = "";
+}
+
 sealed class Settings
 {
     public int Version { get; set; } = 1;
@@ -44,6 +54,10 @@ sealed class Settings
     public bool AllLocked { get; set; }
     public bool AllClickThrough { get; set; }
     public Dictionary<string, OverlaySettings> Monitors { get; set; } = new();
+    public Dictionary<string, WindowOverlaySettings> Windows { get; set; } = new();
+
+    // recenter frame: yaw rad, x, z
+    public float[]? SpaceOrigin { get; set; }
 }
 
 sealed class SettingsStore

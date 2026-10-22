@@ -28,6 +28,9 @@ static class Program
             return 0;
         }
 
+        if (args.Contains("--selftest"))
+            return SelfTest.Run(Path.Combine(Config.Paths.LogDir, "selftest.txt"));
+
         if (args.Contains("--ui-preview"))
         {
             Log.Init("preview");
@@ -59,6 +62,9 @@ static class Program
         var tray = new TrayIcon(app);
         app.Start();
         if (args.Contains("--show-settings")) app.Actions.Invoke(Contracts.ActionIds.OpenSettings);
+        var dev = Array.IndexOf(args, "--dev-window");
+        if (dev >= 0 && dev + 1 < args.Length)
+            app.DevAttachWindow(args[dev + 1], args.Length > dev + 2 && args[dev + 2] == "right");
         Application.Run(tray);
         Log.Info("Exit");
         return 0;

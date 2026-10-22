@@ -1,3 +1,5 @@
+using System.Numerics;
+
 namespace DesktopVRMirror.Contracts;
 
 // null = unchanged
@@ -10,13 +12,23 @@ public sealed record OverlayPatch(
     CropRect? Crop = null,
     bool? Cursor = null,
     bool? Locked = null,
-    bool? ClickThrough = null);
+    bool? ClickThrough = null,
+    AnchorKind? Anchor = null,
+    HandPreset? Preset = null,
+    Vector3? Position = null,
+    Vector3? RotationDeg = null,
+    bool? WristTurnOnly = null,
+    float? WristAngleDeg = null);
 
 public static class Limits
 {
     public const float WidthMin = 0.1f, WidthMax = 5f;
     public const float AlphaMin = 0.05f, AlphaMax = 1f;
     public const float CurvatureMin = 0f, CurvatureMax = 1f;
+    public const float HandOffsetMax = 0.5f;
+    public const float HeadOffsetMax = 3f;
+    public const float WorldOffsetMax = 20f;
+    public const float WristAngleMin = 10f, WristAngleMax = 90f;
 }
 
 public interface IBackend
@@ -26,6 +38,23 @@ public interface IBackend
 
     // creates or removes the monitor overlay
     void SetMonitorEnabled(string monitorId, bool enabled);
+
+    // new overlay in front of the user
+    void AddWindow(string windowId);
+
+    // removes window overlay, disables monitor overlay
+    void RemoveOverlay(string overlayId);
+
     void UpdateOverlay(OverlayPatch patch);
+
+    // mirror to the other hand
+    void SwapHand(string overlayId);
+
+    // keep current world pose, anchor World
+    void DetachToWorld(string overlayId);
+
+    // 1 m in front of the user
+    void ResetPosition(string overlayId);
+
     void SetTheme(string themeId);
 }

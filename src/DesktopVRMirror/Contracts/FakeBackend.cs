@@ -1,3 +1,5 @@
+using System.Numerics;
+
 namespace DesktopVRMirror.Contracts;
 
 // stub data for UI work
@@ -10,17 +12,29 @@ public sealed class FakeBackend : IBackend
         new("\\\\.\\DISPLAY2", "DISPLAY2", 2560, 0, 1920, 1080, false),
         new("\\\\.\\DISPLAY3", "DISPLAY3", -1080, -240, 1080, 1920, false),
     };
+    readonly List<WindowInfo> _windows = new()
+    {
+        new("0x1A2B", "Telegram", "Telegram", 900, 1200, false),
+        new("0x3C4D", "YouTube - Google Chrome", "chrome", 1600, 1000, false),
+        new("0x5E6F", "ПЛАН.md - DesktopVRMirror - Visual Studio Code", "Code", 1800, 1100, false),
+        new("0x7081", "Discord", "Discord", 1280, 800, true),
+    };
     readonly Dictionary<string, OverlayView> _overlays = new();
     AppState _state = AppState.Empty;
+    bool _grid;
+    int _next;
 
     public ActionRegistry Actions { get; } = new();
 
     public FakeBackend()
     {
-        Actions.Register(new ActionInfo(ActionIds.ToggleAllLocked, "Lock all windows", "lock", () => Toggle(true), () => _state.AllLocked));
-        Actions.Register(new ActionInfo(ActionIds.ToggleAllClickThrough, "Click through all", "pointer-off", () => Toggle(false), () => _state.AllClickThrough));
-        Actions.Register(new ActionInfo(ActionIds.Recenter, "Recenter", "target", () => { }));
+        Actions.Register(new ActionInfo(ActionIds.ToggleAllLocked, "Заблокировать все окна", "lock", () => Toggle(0), () => _state.AllLocked));
+        Actions.Register(new ActionInfo(ActionIds.ToggleAllClickThrough, "Клик сквозь все окна", "pointer-off", () => Toggle(1), () => _state.AllClickThrough));
+        Actions.Register(new ActionInfo(ActionIds.ToggleGridView, "Все окна", "grid", () => Toggle(2), () => _grid));
+        Actions.Register(new ActionInfo(ActionIds.Recenter, "Перецентровать", "target", () => { }));
         SetMonitorEnabled(_monitors[0].Id, true);
+        AddWindow(_windows[0].Id);
+        UpdateOverlay(new OverlayPatch("win:w0", Anchor: AnchorKind.LeftHand, Preset: HandPreset.Watch));
     }
 
     public AppState State
@@ -37,9 +51,35 @@ public sealed class FakeBackend : IBackend
             else if (!_overlays.ContainsKey(id))
             {
                 var m = _monitors.First(x => x.Id == monitorId);
-                _overlays[id] = new OverlayView(id, m.Name, SourceKind.Monitor, m.Id, AnchorKind.World, true, true,
-                    2f, 1f, 0f, CropRect.Full, false, false, m.Width, m.Height, 60f, true);
+                _overlays[id] = New(id, m.Name, SourceKind.Monitor, m.Id, 2f, m.Width, m.Height,
+                    new Vector3(0, 1.4f, -2f));
             }
+            Rebuild();
+        }
+    }
+
+    public void AddWindow(string windowId)
+    {
+        lock (_lock)
+        {
+            var w = _windows.First(x => x.Id == windowId);
+            var id = "win:w" + _next++;
+            _overlays[id] = New(id, w.Title, SourceKind.Window, w.Id, 0.6f, w.Width, w.Height, new Vector3(0, 1.5f, -1f)) with { CaptureFps = w.Minimized ? 0 : 30f };
+            Rebuild();
+        }
+    }
+
+    static OverlayView New(string id, string title, SourceKind kind, string src, float width, int w, int h, Vector3 pos) =>
+        new(id, title, kind, src, AnchorKind.World, true, true, width, 1f, 0f, CropRect.Full, false, false, w, h, 60f, true)
+        {
+            Placement = OverlayPlacement.Default with { Position = pos },
+        };
+
+    public void RemoveOverlay(string overlayId)
+    {
+        lock (_lock)
+        {
+            _overlays.Remove(overlayId);
             Rebuild();
         }
     }
@@ -49,30 +89,64 @@ public sealed class FakeBackend : IBackend
         lock (_lock)
         {
             if (!_overlays.TryGetValue(p.Id, out var o)) return;
+            var pl = o.Placement;
+            var anchor = p.Anchor ?? o.Anchor;
+            var preset = p.Preset ?? (anchor != o.Anchor && anchor is AnchorKind.LeftHand or AnchorKind.RightHand ? HandPreset.Watch : pl.Preset);
+            if (p.Position != null || p.RotationDeg != null) preset = HandPreset.Custom;
             _overlays[p.Id] = o with
             {
                 Enabled = p.Enabled ?? o.Enabled,
-                WidthMeters = p.WidthMeters ?? o.WidthMeters,
+                WidthMeters = p.WidthMeters ?? (preset == HandPreset.Watch && preset != pl.Preset ? 0.12f : o.WidthMeters),
                 Alpha = p.Alpha ?? o.Alpha,
                 Curvature = p.Curvature ?? o.Curvature,
                 Crop = p.Crop ?? o.Crop,
                 Cursor = p.Cursor ?? o.Cursor,
                 Locked = p.Locked ?? o.Locked,
                 ClickThrough = p.ClickThrough ?? o.ClickThrough,
+                Anchor = anchor,
+                Placement = pl with
+                {
+                    Preset = preset,
+                    Position = p.Position ?? pl.Position,
+                    RotationDeg = p.RotationDeg ?? pl.RotationDeg,
+                    WristTurnOnly = p.WristTurnOnly ?? pl.WristTurnOnly,
+                    WristAngleDeg = p.WristAngleDeg ?? pl.WristAngleDeg,
+                },
             };
             Rebuild();
         }
     }
+
+    public void SwapHand(string overlayId)
+    {
+        lock (_lock)
+        {
+            if (!_overlays.TryGetValue(overlayId, out var o)) return;
+            var a = o.Anchor switch { AnchorKind.LeftHand => AnchorKind.RightHand, AnchorKind.RightHand => AnchorKind.LeftHand, _ => o.Anchor };
+            _overlays[overlayId] = o with { Anchor = a, Placement = o.Placement with { Position = o.Placement.Position * new Vector3(-1, 1, 1) } };
+            Rebuild();
+        }
+    }
+
+    public void DetachToWorld(string overlayId) => UpdateOverlay(new OverlayPatch(overlayId, Anchor: AnchorKind.World));
+
+    public void ResetPosition(string overlayId) =>
+        UpdateOverlay(new OverlayPatch(overlayId, Anchor: AnchorKind.World, Position: new Vector3(0, 1.5f, -1f), RotationDeg: Vector3.Zero));
 
     public void SetTheme(string themeId)
     {
         lock (_lock) _state = _state with { ThemeId = themeId };
     }
 
-    void Toggle(bool locked)
+    void Toggle(int which)
     {
         lock (_lock)
-            _state = locked ? _state with { AllLocked = !_state.AllLocked } : _state with { AllClickThrough = !_state.AllClickThrough };
+        {
+            if (which == 0) _state = _state with { AllLocked = !_state.AllLocked };
+            else if (which == 1) _state = _state with { AllClickThrough = !_state.AllClickThrough };
+            else _grid = !_grid;
+            Rebuild();
+        }
     }
 
     void Rebuild() => _state = _state with
@@ -80,5 +154,8 @@ public sealed class FakeBackend : IBackend
         Monitors = _monitors,
         Overlays = _overlays.Values.ToList(),
         Vr = new VrStatus(VrConnection.Connected, null, true, 72f),
+        Windows = _windows,
+        Controllers = new ControllerStatus(true, true),
+        GridView = _grid,
     };
 }

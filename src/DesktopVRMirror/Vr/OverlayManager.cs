@@ -1,8 +1,10 @@
 using System.Numerics;
+using System.Runtime.InteropServices;
 using DesktopVRMirror.Capture;
 using DesktopVRMirror.Config;
 using DesktopVRMirror.Contracts;
 using DesktopVRMirror.Gfx;
+using Valve.VR;
 using Windows.Graphics.DirectX.Direct3D11;
 
 namespace DesktopVRMirror.Vr;
@@ -10,17 +12,29 @@ namespace DesktopVRMirror.Vr;
 sealed class MirrorOverlay : IDisposable
 {
     public required string Id { get; init; }
-    public required string Title { get; init; }
     public required SourceKind Source { get; init; }
     public required string SourceId { get; init; }
     public required OverlaySettings S { get; init; }
     public required Overlay Overlay { get; init; }
     public required OverlayTexture Texture { get; init; }
+    public string Title { get; set; } = "";
     public WgcCapture? Capture { get; set; }
     public IntPtr SourceHandle { get; set; }
     public bool Dirty = true;
-    public bool AppliedCursor;
     public int Frames;
+
+    public bool AppliedCursor;
+    public uint AppliedDevice = OpenVR.k_unTrackedDeviceIndexInvalid;
+    public float Fade = 1f;
+    public float AppliedAlpha = -1f;
+    public bool AppliedVisible;
+    public bool? AppliedInteractive;
+
+    public Matrix4x4? Grid;
+    public float GridWidth;
+
+    public AnchorKind Anchor => Grid != null ? AnchorKind.World : S.Anchor;
+    public bool HasFrame => Texture.Texture != null;
 
     public void Dispose()
     {
@@ -32,6 +46,9 @@ sealed class MirrorOverlay : IDisposable
 
 sealed class OverlayManager : IDisposable
 {
+    static readonly uint EventSize = (uint)Marshal.SizeOf<VREvent_t>();
+    const float FadeSeconds = 0.15f;
+
     readonly D3DDevice _dev;
     readonly IDirect3DDevice _winrtDevice;
     readonly Dictionary<string, MirrorOverlay> _overlays = new();
@@ -46,11 +63,12 @@ sealed class OverlayManager : IDisposable
     }
 
     public static string MonitorOverlayId(string monitorId) => "mon:" + monitorId;
+    public static string WindowOverlayId(string key) => "win:" + key;
 
     public MirrorOverlay? Get(string id) => _overlays.GetValueOrDefault(id);
 
     // match overlays to settings
-    public void Sync(Settings s, IReadOnlyList<MonitorSource.Monitor> monitors)
+    public void Sync(Settings s, IReadOnlyList<MonitorSource.Monitor> monitors, IReadOnlyDictionary<string, WindowSource.Window> windows)
     {
         var wanted = new HashSet<string>();
         foreach (var mon in monitors)
@@ -58,39 +76,55 @@ sealed class OverlayManager : IDisposable
             if (!s.Monitors.TryGetValue(mon.Info.Id, out var os) || !os.Enabled) continue;
             var id = MonitorOverlayId(mon.Info.Id);
             wanted.Add(id);
-            if (_overlays.TryGetValue(id, out var o) && o.SourceHandle == mon.Handle && o.Capture is { Closed: false }) continue;
-            if (o != null) Remove(id);
-            if (_retryAt.TryGetValue(id, out var at) && Environment.TickCount64 < at) continue;
-            try
-            {
-                _overlays[id] = CreateMonitor(id, mon, os);
-                _retryAt.Remove(id);
-            }
-            catch (Exception ex)
-            {
-                Log.Error($"Monitor overlay {mon.Info.Name}", ex);
-                _retryAt[id] = Environment.TickCount64 + 10000;
-            }
+            Ensure(id, mon.Handle, () => Create(id, SourceKind.Monitor, mon.Info.Id, mon.Info.Name, os,
+                WgcInterop.ForMonitor(mon.Handle), mon.Handle));
+        }
+        foreach (var (key, ws) in s.Windows)
+        {
+            if (!ws.Enabled || !windows.TryGetValue(key, out var win)) continue;
+            var id = WindowOverlayId(key);
+            wanted.Add(id);
+            Ensure(id, win.Handle, () => Create(id, SourceKind.Window, win.Info.Id, win.Info.Title, ws,
+                WgcInterop.ForWindow(win.Handle), win.Handle));
+            if (_overlays.TryGetValue(id, out var o)) o.Title = win.Info.Title;
         }
         foreach (var id in _overlays.Keys.Where(k => !wanted.Contains(k)).ToList()) Remove(id);
     }
 
-    MirrorOverlay CreateMonitor(string id, MonitorSource.Monitor mon, OverlaySettings os)
+    void Ensure(string id, IntPtr handle, Func<MirrorOverlay> create)
+    {
+        if (_overlays.TryGetValue(id, out var o) && o.SourceHandle == handle && o.Capture is { Closed: false }) return;
+        if (o != null) Remove(id);
+        if (_retryAt.TryGetValue(id, out var at) && Environment.TickCount64 < at) return;
+        try
+        {
+            _overlays[id] = create();
+            _retryAt.Remove(id);
+        }
+        catch (Exception ex)
+        {
+            Log.Error($"Overlay {id}", ex);
+            _retryAt[id] = Environment.TickCount64 + 10000;
+        }
+    }
+
+    MirrorOverlay Create(string id, SourceKind kind, string sourceId, string title, OverlaySettings os,
+        Windows.Graphics.Capture.GraphicsCaptureItem item, IntPtr handle)
     {
         var o = new MirrorOverlay
         {
             Id = id,
-            Title = mon.Info.Name,
-            Source = SourceKind.Monitor,
-            SourceId = mon.Info.Id,
+            Source = kind,
+            SourceId = sourceId,
+            Title = title,
             S = os,
-            Overlay = new Overlay("dvrm." + id, "DesktopVRMirror " + mon.Info.Name),
+            Overlay = new Overlay("dvrm." + id, "DesktopVRMirror " + title),
             Texture = new OverlayTexture(_dev),
-            Capture = new WgcCapture(_winrtDevice, WgcInterop.ForMonitor(mon.Handle), os.Cursor),
-            SourceHandle = mon.Handle,
+            Capture = new WgcCapture(_winrtDevice, item, os.Cursor),
+            SourceHandle = handle,
             AppliedCursor = os.Cursor,
         };
-        Log.Info($"Monitor overlay {mon.Info.Name} {mon.Info.Width}x{mon.Info.Height}");
+        Log.Info($"Overlay created {id} ({title})");
         return o;
     }
 
@@ -106,44 +140,126 @@ sealed class OverlayManager : IDisposable
         if (_overlays.TryGetValue(id, out var o)) o.Dirty = true;
     }
 
-    void Apply(MirrorOverlay o)
+    public void MarkAllDirty()
+    {
+        foreach (var o in _overlays.Values) o.Dirty = true;
+    }
+
+    void Apply(MirrorOverlay o, Devices devices)
     {
         var s = o.S;
-        o.Overlay.WidthMeters = s.Width;
-        o.Overlay.Alpha = s.Alpha;
+        o.Overlay.WidthMeters = o.Grid != null ? o.GridWidth : s.Width;
         o.Overlay.Curvature = s.Curvature;
         o.Overlay.SetCrop(s.Crop.U0, s.Crop.V0, s.Crop.U1, s.Crop.V1);
-        o.Overlay.SetWorldTransform(s.Transform);
+        var t = o.Grid ?? s.Transform;
+        if (o.Anchor == AnchorKind.World)
+        {
+            o.Overlay.SetWorldTransform(t);
+            o.AppliedDevice = OpenVR.k_unTrackedDeviceIndexInvalid;
+        }
+        else
+        {
+            var idx = devices.IndexFor(o.Anchor);
+            if (idx != OpenVR.k_unTrackedDeviceIndexInvalid) o.Overlay.SetDeviceTransform(idx, t);
+            o.AppliedDevice = idx;
+        }
         if (o.Capture != null && o.AppliedCursor != s.Cursor)
         {
             o.Capture.Cursor = s.Cursor;
             o.AppliedCursor = s.Cursor;
         }
-        o.Overlay.Visible = s.Enabled && o.Texture.Texture != null;
+        o.AppliedAlpha = -1f;
         o.Dirty = false;
     }
 
-    public void Update()
+    public void Update(Devices devices, float dt, bool allClickThrough)
     {
+        devices.TryHmd(out var hmd);
         var ctx = _dev.Context;
         foreach (var o in _overlays.Values)
         {
-            if (o.Dirty) Apply(o);
-            if (o.Capture == null) continue;
-            using var frame = o.Capture.TryGetFrame();
-            if (frame == null) continue;
+            if (o.Anchor != AnchorKind.World && devices.IndexFor(o.Anchor) != o.AppliedDevice) o.Dirty = true;
+            if (o.Dirty) Apply(o, devices);
 
-            var resized = o.Texture.Ensure(frame.Width, frame.Height);
-            var box = new Vortice.Mathematics.Box(0, 0, 0, frame.Width, frame.Height, 1);
-            ctx.CopySubresourceRegion(o.Texture.Texture!, 0, 0, 0, 0, frame.Texture, 0, box);
-            o.Overlay.SetTexture(o.Texture.Texture!.NativePointer);
-            o.Frames++;
-            if (resized)
-            {
-                Log.Info($"{o.Id} texture {frame.Width}x{frame.Height}");
-                o.Dirty = true;
-            }
+            UpdateInput(o, allClickThrough);
+            CopyFrame(o, ctx);
+            UpdateVisibility(o, devices, hmd, dt);
         }
+    }
+
+    void CopyFrame(MirrorOverlay o, Vortice.Direct3D11.ID3D11DeviceContext ctx)
+    {
+        if (o.Capture == null) return;
+        using var frame = o.Capture.TryGetFrame();
+        if (frame == null) return;
+        var resized = o.Texture.Ensure(frame.Width, frame.Height);
+        var box = new Vortice.Mathematics.Box(0, 0, 0, frame.Width, frame.Height, 1);
+        ctx.CopySubresourceRegion(o.Texture.Texture!, 0, 0, 0, 0, frame.Texture, 0, box);
+        o.Overlay.SetTexture(o.Texture.Texture!.NativePointer);
+        o.Frames++;
+        if (resized) Log.Info($"{o.Id} texture {frame.Width}x{frame.Height}");
+    }
+
+    // built-in laser sees only interactive overlays
+    static void UpdateInput(MirrorOverlay o, bool allClickThrough)
+    {
+        var interactive = !(o.S.ClickThrough || allClickThrough);
+        if (o.AppliedInteractive != interactive)
+        {
+            OpenVR.Overlay.SetOverlayInputMethod(o.Overlay.Handle, interactive ? VROverlayInputMethod.Mouse : VROverlayInputMethod.None);
+            o.AppliedInteractive = interactive;
+        }
+        var ev = new VREvent_t();
+        while (OpenVR.Overlay.PollNextOverlayEvent(o.Overlay.Handle, ref ev, EventSize)) { }
+    }
+
+    static void UpdateVisibility(MirrorOverlay o, Devices devices, Matrix4x4 hmd, float dt)
+    {
+        var anchor = o.Anchor;
+        var idx = devices.IndexFor(anchor);
+        var deviceOk = anchor == AnchorKind.World || devices.Valid(idx);
+
+        float target = 1f;
+        var isHand = anchor is AnchorKind.LeftHand or AnchorKind.RightHand;
+        if (isHand && o.S.WristTurnOnly && deviceOk && devices.TryPose(idx, out var ctrl))
+            target = Facing(o.Grid ?? o.S.Transform, ctrl, hmd, o.S.WristAngle) ? 1f : 0f;
+
+        var step = dt / FadeSeconds;
+        o.Fade = target > o.Fade ? MathF.Min(target, o.Fade + step) : MathF.Max(target, o.Fade - step);
+
+        var alpha = o.S.Alpha * o.Fade;
+        var visible = o.S.Enabled && o.HasFrame && deviceOk && o.Fade > 0.01f;
+        if (MathF.Abs(alpha - o.AppliedAlpha) > 0.002f)
+        {
+            o.Overlay.Alpha = alpha;
+            o.AppliedAlpha = alpha;
+        }
+        if (visible != o.AppliedVisible)
+        {
+            o.Overlay.Visible = visible;
+            o.AppliedVisible = visible;
+        }
+    }
+
+    // overlay front faces the HMD
+    static bool Facing(Matrix4x4 rel, Matrix4x4 device, Matrix4x4 hmd, float maxAngleDeg)
+    {
+        var world = rel * device;
+        var normal = Vector3.Normalize(new Vector3(world.M31, world.M32, world.M33));
+        var toHmd = new Vector3(hmd.M41, hmd.M42, hmd.M43) - world.Translation;
+        if (toHmd.LengthSquared() < 1e-6f) return true;
+        var cos = Vector3.Dot(normal, Vector3.Normalize(toHmd));
+        return cos >= MathF.Cos(maxAngleDeg * MathF.PI / 180f);
+    }
+
+    // current world pose of an overlay
+    public static bool TryWorldPose(OverlaySettings s, Devices devices, out Matrix4x4 world)
+    {
+        world = s.Transform;
+        if (s.Anchor == AnchorKind.World) return true;
+        if (!devices.TryPose(devices.IndexFor(s.Anchor), out var dev)) return false;
+        world = s.Transform * dev;
+        return true;
     }
 
     public void Dispose()
@@ -165,5 +281,36 @@ static class Placement
         var dy = (mon.Y + mon.Height / 2f) - (primary.Y + primary.Height / 2f);
         var pos = Front + new Vector3(dx * mpp * 1.03f, -dy * mpp * 1.03f, 0);
         return (Matrix4x4.CreateTranslation(pos), mon.Width * mpp);
+    }
+
+    // facing the user at a distance
+    public static Matrix4x4 InFront(Devices devices, float distance, float dropMeters = 0.1f)
+    {
+        if (!devices.TryHmdYawFrame(out var frame, out var fwd) || !devices.TryHmd(out var hmd))
+            return Matrix4x4.CreateTranslation(Front);
+        var rot = new Matrix4x4(frame.M11, frame.M12, frame.M13, 0, frame.M21, frame.M22, frame.M23, 0, frame.M31, frame.M32, frame.M33, 0, 0, 0, 0, 1);
+        var pos = new Vector3(hmd.M41, hmd.M42 - dropMeters, hmd.M43) + fwd * distance;
+        return rot * Matrix4x4.CreateTranslation(pos);
+    }
+
+    // grid in front of the user
+    public static List<(Matrix4x4 t, float width)> Grid(Devices devices, IReadOnlyList<float> aspects)
+    {
+        var result = new List<(Matrix4x4, float)>();
+        int n = aspects.Count;
+        if (n == 0) return result;
+        int cols = (int)MathF.Ceiling(MathF.Sqrt(n));
+        int rows = (int)MathF.Ceiling(n / (float)cols);
+        const float cell = 0.9f, gap = 0.08f;
+        var center = InFront(devices, 1.6f, 0.15f);
+        for (int i = 0; i < n; i++)
+        {
+            int c = i % cols, r = i / cols;
+            var x = (c - (cols - 1) / 2f) * (cell + gap);
+            var y = ((rows - 1) / 2f - r) * (cell * 0.62f + gap);
+            var w = MathF.Min(cell, cell * 0.62f * aspects[i]);
+            result.Add((Matrix4x4.CreateTranslation(x, y, 0) * center, w));
+        }
+        return result;
     }
 }

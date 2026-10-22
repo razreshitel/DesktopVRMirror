@@ -5,6 +5,8 @@ namespace DesktopVRMirror.Vr;
 
 static class VrMath
 {
+    const float Deg = 180f / MathF.PI;
+
     // Numerics row-vector to OpenVR 3x4
     public static HmdMatrix34_t ToHmd(Matrix4x4 m) => new()
     {
@@ -21,4 +23,28 @@ static class VrMath
 
     public static Matrix4x4 Pose(Vector3 position, Quaternion rotation) =>
         Matrix4x4.CreateFromQuaternion(rotation) * Matrix4x4.CreateTranslation(position);
+
+    // (pitch X, yaw Y, roll Z) in degrees
+    public static Quaternion FromEulerDeg(Vector3 e) =>
+        Quaternion.CreateFromYawPitchRoll(e.Y / Deg, e.X / Deg, e.Z / Deg);
+
+    public static Vector3 ToEulerDeg(Quaternion q)
+    {
+        var m = Matrix4x4.CreateFromQuaternion(q);
+        var pitch = MathF.Asin(Math.Clamp(-m.M32, -1f, 1f));
+        var yaw = MathF.Atan2(m.M31, m.M33);
+        var roll = MathF.Atan2(m.M12, m.M22);
+        return new Vector3(pitch, yaw, roll) * Deg;
+    }
+
+    public static Matrix4x4 Pose(Vector3 position, Vector3 eulerDeg) => Pose(position, FromEulerDeg(eulerDeg));
+
+    // mirror across the YZ plane
+    public static Matrix4x4 MirrorX(Matrix4x4 m)
+    {
+        Matrix4x4.Decompose(m, out _, out var q, out var p);
+        return Pose(new Vector3(-p.X, p.Y, p.Z), new Quaternion(q.X, -q.Y, -q.Z, q.W));
+    }
+
+    public static Matrix4x4 Invert(Matrix4x4 m) => Matrix4x4.Invert(m, out var inv) ? inv : Matrix4x4.Identity;
 }

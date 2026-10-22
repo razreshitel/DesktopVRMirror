@@ -9,20 +9,25 @@ using DesktopVRMirror.Vr;
 
 namespace DesktopVRMirror;
 
-sealed class App : IBackend, IDisposable
+sealed partial class App : IBackend, IDisposable
 {
     readonly OpenVrRuntime _vr = new();
     readonly SettingsStore _settings = new();
+    readonly Devices _devices = new();
     readonly ConcurrentQueue<Action> _queue = new();
     readonly ManualResetEventSlim _stop = new();
-    readonly Dictionary<string, (int frames, long ticks, float fps)> _fps = new();
+    readonly Stopwatch _clock = Stopwatch.StartNew();
     D3DDevice? _dev;
     OverlayManager? _overlays;
     DashboardPanel? _dashboard;
     Thread? _thread;
     long _nextConnect;
+    double _lastFrame;
+
     List<MonitorSource.Monitor> _monitors = new();
-    long _monitorsAt;
+    List<WindowSource.Window> _windows = new();
+    readonly Dictionary<string, WindowSource.Window> _bound = new();
+    long _sourcesAt;
 
     SettingsWindow? _window;
     ImGuiSurface? _windowSurface;
@@ -37,14 +42,7 @@ sealed class App : IBackend, IDisposable
     public void Start()
     {
         _settings.Load();
-        Actions.Register(new ActionInfo(ActionIds.Quit, "Выход", "power", Stop));
-        Actions.Register(new ActionInfo(ActionIds.OpenSettings, "Настройки", "settings", () => SettingsRequested?.Invoke()));
-        Actions.Register(new ActionInfo(ActionIds.ToggleAllLocked, "Заблокировать все окна", "lock",
-            () => Post(() => { _settings.Value.AllLocked = !_settings.Value.AllLocked; _settings.MarkDirty(); }),
-            () => _settings.Value.AllLocked));
-        Actions.Register(new ActionInfo(ActionIds.ToggleAllClickThrough, "Клик сквозь все окна", "pointer-off",
-            () => Post(() => { _settings.Value.AllClickThrough = !_settings.Value.AllClickThrough; _settings.MarkDirty(); }),
-            () => _settings.Value.AllClickThrough));
+        RegisterActions();
         _vr.QuitRequested += Stop;
         _thread = new Thread(Loop) { Name = "VR", IsBackground = true };
         _thread.Start();
@@ -65,13 +63,17 @@ sealed class App : IBackend, IDisposable
             Log.Info($"D3D11 on {_dev.AdapterName}");
             while (!_stop.IsSet)
             {
+                var now = _clock.Elapsed.TotalSeconds;
+                var dt = (float)Math.Clamp(now - _lastFrame, 0, 0.1);
+                _lastFrame = now;
+
                 while (_queue.TryDequeue(out var a))
                 {
                     try { a(); }
                     catch (Exception ex) { Log.Error("Queued action", ex); }
                 }
 
-                RefreshMonitors();
+                RefreshSources(false);
                 if (!_vr.Running && Environment.TickCount64 >= _nextConnect)
                 {
                     _nextConnect = Environment.TickCount64 + 5000;
@@ -82,8 +84,9 @@ sealed class App : IBackend, IDisposable
                 {
                     _vr.PollEvents();
                     if (_stop.IsSet) break;
-                    _overlays!.Sync(_settings.Value, _monitors);
-                    _overlays.Update();
+                    _devices.Update();
+                    _overlays!.Sync(_settings.Value, _monitors, _bound);
+                    _overlays.Update(_devices, dt, _settings.Value.AllClickThrough);
                     _dashboard?.Update(this);
                 }
 
@@ -133,76 +136,48 @@ sealed class App : IBackend, IDisposable
         }
     }
 
-    void RefreshMonitors()
+    void RefreshSources(bool force)
     {
         var now = Environment.TickCount64;
-        if (now - _monitorsAt < 2000 && _monitors.Count > 0) return;
-        _monitorsAt = now;
+        if (!force && now - _sourcesAt < 2000 && _monitors.Count > 0) return;
+        _sourcesAt = now;
         _monitors = MonitorSource.Enumerate();
+        _windows = WindowSource.Enumerate();
+        BindWindows();
+    }
+
+    // settings entry to live window
+    void BindWindows()
+    {
+        var alive = _windows.ToDictionary(w => w.Handle);
+        foreach (var key in _bound.Keys.ToList())
+            if (!alive.ContainsKey(_bound[key].Handle)) _bound.Remove(key);
+
+        var used = _bound.Values.Select(w => w.Handle).ToHashSet();
+        foreach (var (key, ws) in _settings.Value.Windows)
+        {
+            if (_bound.TryGetValue(key, out var b))
+            {
+                _bound[key] = alive[b.Handle];
+                continue;
+            }
+            var match = _windows.FirstOrDefault(w => !used.Contains(w.Handle) && w.Info.Process == ws.Process && w.ClassName == ws.ClassName && w.Info.Title == ws.Title)
+                        ?? _windows.FirstOrDefault(w => !used.Contains(w.Handle) && w.Info.Process == ws.Process && w.ClassName == ws.ClassName);
+            if (match == null) continue;
+            _bound[key] = match;
+            used.Add(match.Handle);
+            Log.Info($"Window bound {key} -> {match.Info.Process} \"{match.Info.Title}\"");
+        }
     }
 
     // first run: primary on
     void EnsureDefaults()
     {
         var s = _settings.Value;
-        if (s.Monitors.Count > 0) return;
+        if (s.Monitors.Count > 0 || s.Windows.Count > 0) return;
         var primary = _monitors.FirstOrDefault(m => m.Info.Primary) ?? _monitors.FirstOrDefault();
         if (primary == null) return;
         EnableMonitor(primary.Info.Id, true);
-    }
-
-    void EnableMonitor(string monitorId, bool enabled)
-    {
-        var s = _settings.Value;
-        if (!s.Monitors.TryGetValue(monitorId, out var os))
-        {
-            os = new OverlaySettings();
-            var mon = _monitors.FirstOrDefault(m => m.Info.Id == monitorId)?.Info;
-            var primary = _monitors.FirstOrDefault(m => m.Info.Primary)?.Info ?? mon;
-            if (mon != null && primary != null)
-            {
-                var (t, w) = Placement.ForMonitor(mon, primary, 2f);
-                os.Transform = t;
-                os.Width = w;
-            }
-            else os.Transform = System.Numerics.Matrix4x4.CreateTranslation(Placement.Front);
-            s.Monitors[monitorId] = os;
-        }
-        os.Enabled = enabled;
-        _settings.MarkDirty();
-    }
-
-    // IBackend
-
-    public void SetMonitorEnabled(string monitorId, bool enabled) => Post(() => EnableMonitor(monitorId, enabled));
-
-    public void UpdateOverlay(OverlayPatch p) => Post(() =>
-    {
-        if (!p.Id.StartsWith("mon:")) return;
-        if (!_settings.Value.Monitors.TryGetValue(p.Id[4..], out var s)) return;
-        if (p.Enabled is { } e) s.Enabled = e;
-        if (p.WidthMeters is { } w) s.Width = Math.Clamp(w, Limits.WidthMin, Limits.WidthMax);
-        if (p.Alpha is { } a) s.Alpha = Math.Clamp(a, Limits.AlphaMin, Limits.AlphaMax);
-        if (p.Curvature is { } c) s.Curvature = Math.Clamp(c, Limits.CurvatureMin, Limits.CurvatureMax);
-        if (p.Crop is { } cr) s.Crop = SanitizeCrop(cr);
-        if (p.Cursor is { } cu) s.Cursor = cu;
-        if (p.Locked is { } l) s.Locked = l;
-        if (p.ClickThrough is { } ct) s.ClickThrough = ct;
-        _overlays?.MarkDirty(p.Id);
-        _settings.MarkDirty();
-    });
-
-    public void SetTheme(string themeId) => Post(() =>
-    {
-        _settings.Value.Theme = themeId;
-        _settings.MarkDirty();
-    });
-
-    static CropRect SanitizeCrop(CropRect c)
-    {
-        float u0 = Math.Clamp(c.U0, 0, 0.95f), v0 = Math.Clamp(c.V0, 0, 0.95f);
-        float u1 = Math.Clamp(c.U1, u0 + 0.05f, 1), v1 = Math.Clamp(c.V1, v0 + 0.05f, 1);
-        return new CropRect(u0, v0, u1, v1);
     }
 
     void RenderWindow()
@@ -230,42 +205,6 @@ sealed class App : IBackend, IDisposable
         var s = new ImGuiSurface(_dev!, new Ui.SettingsUi(), UiSurfaceKind.Desktop);
         w.Input = s.Post;
         return s;
-    }
-
-    void Publish()
-    {
-        var now = Stopwatch.GetTimestamp();
-        var s = _settings.Value;
-        var views = new List<OverlayView>();
-        foreach (var (monId, os) in s.Monitors)
-        {
-            if (!os.Enabled) continue;
-            var id = OverlayManager.MonitorOverlayId(monId);
-            var mon = _monitors.FirstOrDefault(m => m.Info.Id == monId)?.Info;
-            var live = _overlays?.Get(id);
-            float fps = 0;
-            if (live != null)
-            {
-                var (frames, ticks, f) = _fps.GetValueOrDefault(id);
-                if (ticks == 0) { ticks = now; frames = live.Frames; }
-                var dt = (now - ticks) / (double)Stopwatch.Frequency;
-                if (dt >= 1)
-                {
-                    f = (float)((live.Frames - frames) / dt);
-                    frames = live.Frames;
-                    ticks = now;
-                }
-                _fps[id] = (frames, ticks, f);
-                fps = f;
-            }
-            views.Add(new OverlayView(id, mon?.Name ?? monId, SourceKind.Monitor, monId, os.Anchor, os.Enabled,
-                live?.Texture.Texture != null, os.Width, os.Alpha, os.Curvature, os.Crop, os.Locked, os.ClickThrough,
-                live?.Texture.Width ?? mon?.Width ?? 0, live?.Texture.Height ?? mon?.Height ?? 0, fps, os.Cursor));
-        }
-        var vr = _vr.Running
-            ? new VrStatus(VrConnection.Connected, null, _vr.HmdPresent, _vr.DisplayHz)
-            : new VrStatus(VrConnection.Connecting, _vr.LastError, false, 0);
-        _state = new AppState(views, _monitors.Select(m => m.Info).ToList(), vr, s.AllLocked, s.AllClickThrough, s.Theme);
     }
 
     public void RegisterManifest(Action<string> done) => Post(() => done(_vr.Running ? Manifest.Register() : "SteamVR is not running"));
