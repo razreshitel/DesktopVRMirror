@@ -48,12 +48,17 @@ public sealed class StatusPage
         {
             Widgets.Section(c, "ОВЕРЛЕИ");
             var mons = s.Overlays.Count(o => o.Source == SourceKind.Monitor);
+            var wins = s.Overlays.Count(o => o.Source == SourceKind.Window);
             var visible = s.Overlays.Count(o => o.Visible);
-            Widgets.KeyValue(c, "Мониторов", $"{s.Monitors.Count}", null, keyW);
-            Widgets.KeyValue(c, "В VR", mons == 0 ? "нет" : $"{mons}", mons == 0 ? c.T.TextMuted : null, keyW);
+            Widgets.KeyValue(c, "Мониторов", $"{s.Monitors.Count}, в VR: {mons}", null, keyW);
+            Widgets.KeyValue(c, "Окон", $"{s.Windows.Count}, в VR: {wins}", null, keyW);
             Widgets.KeyValue(c, "Видимых", $"{visible}", null, keyW);
             Widgets.KeyValue(c, "Все заблокированы", s.AllLocked ? "да" : "нет", null, keyW);
             Widgets.KeyValue(c, "Клик сквозь все", s.AllClickThrough ? "да" : "нет", null, keyW);
+            Widgets.KeyValue(c, "Сетка окон", s.GridView ? "показана" : "нет", null, keyW);
+            var ctl = s.Controllers;
+            Widgets.KeyValue(c, "Контроллеры", (ctl.Left ? "левый" : "левого нет") + ", " + (ctl.Right ? "правый" : "правого нет"),
+                ctl.Left && ctl.Right ? null : c.T.Warn, keyW);
         }
         Widgets.EndPanel();
 
