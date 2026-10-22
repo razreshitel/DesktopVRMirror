@@ -8,10 +8,10 @@ static class Log
     static StreamWriter? _w;
     public static string FilePath { get; private set; } = "";
 
-    public static void Init()
+    public static void Init(string name = "desktopvrmirror")
     {
-        FilePath = Path.Combine(Paths.LogDir, "desktopvrmirror.log");
-        var prev = Path.Combine(Paths.LogDir, "desktopvrmirror.prev.log");
+        FilePath = Path.Combine(Paths.LogDir, name + ".log");
+        var prev = Path.Combine(Paths.LogDir, name + ".prev.log");
         try
         {
             if (File.Exists(FilePath)) File.Copy(FilePath, prev, true);

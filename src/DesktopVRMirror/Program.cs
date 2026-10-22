@@ -7,11 +7,43 @@ static class Program
     [STAThread]
     static int Main(string[] args)
     {
+        AppDomain.CurrentDomain.UnhandledException += (_, e) => Log.Error("Unhandled", e.ExceptionObject as Exception);
+        try
+        {
+            return Run(args);
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Fatal", ex);
+            return 2;
+        }
+    }
+
+    static int Run(string[] args)
+    {
         if (args.Contains("--probe"))
         {
             var outFile = Path.Combine(Config.Paths.LogDir, "probe.txt");
             File.WriteAllText(outFile, Vr.DeviceProbe.Run());
             return 0;
+        }
+
+        if (args.Contains("--ui-preview"))
+        {
+            Log.Init("preview");
+            Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
+            return UiPreview.Window();
+        }
+
+        var shot = Array.IndexOf(args, "--ui-shot");
+        if (shot >= 0 && shot + 1 < args.Length)
+        {
+            // --ui-shot out.png [dashboard|desktop] [w] [h]
+            Log.Init("preview");
+            var kind = args.Length > shot + 2 && args[shot + 2] == "dashboard" ? Contracts.UiSurfaceKind.Dashboard : Contracts.UiSurfaceKind.Desktop;
+            var w = args.Length > shot + 3 ? int.Parse(args[shot + 3]) : 1100;
+            var h = args.Length > shot + 4 ? int.Parse(args[shot + 4]) : 720;
+            return UiPreview.Shot(args[shot + 1], kind, w, h, 4);
         }
 
         using var mutex = new Mutex(true, "DesktopVRMirror.Single", out var first);
@@ -22,7 +54,6 @@ static class Program
         Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
         Application.EnableVisualStyles();
         Application.ThreadException += (_, e) => Log.Error("UI thread", e.Exception);
-        AppDomain.CurrentDomain.UnhandledException += (_, e) => Log.Error("Unhandled", e.ExceptionObject as Exception);
 
         using var app = new App();
         var tray = new TrayIcon(app);

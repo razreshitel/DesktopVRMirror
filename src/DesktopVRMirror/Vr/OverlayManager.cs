@@ -28,7 +28,7 @@ sealed class MirrorOverlay : IDisposable
     public int Frames;
 
     public OverlayView ToView(float fps) => new(Id, Title, Source, SourceId, Anchor, Enabled, Enabled && Texture.Texture != null,
-        WidthMeters, Alpha, Curvature, Crop, Locked, ClickThrough, Texture.Width, Texture.Height, fps);
+        WidthMeters, Alpha, Curvature, Crop, Locked, ClickThrough, Texture.Width, Texture.Height, fps, true);
 
     public void Dispose()
     {

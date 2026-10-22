@@ -38,7 +38,7 @@ sealed class D3DDevice : IDisposable
         for (uint i = 0; factory.EnumAdapters1(i, out var cur).Success; i++)
         {
             if ((cur!.Description1.Flags & AdapterFlags.Software) != 0 ||
-                (best != null && cur.Description1.DedicatedVideoMemory <= best.Description1.DedicatedVideoMemory))
+                (best != null && Vram(cur) <= Vram(best)))
             {
                 cur.Dispose();
                 continue;
@@ -48,6 +48,8 @@ sealed class D3DDevice : IDisposable
         }
         return best ?? throw new InvalidOperationException("No DXGI adapter");
     }
+
+    static ulong Vram(IDXGIAdapter1 a) => (ulong)(nuint)a.Description1.DedicatedVideoMemory;
 
     public void Dispose()
     {

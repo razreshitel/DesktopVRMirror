@@ -31,7 +31,8 @@ public sealed record OverlayView(
     bool ClickThrough,
     int SourceWidth,
     int SourceHeight,
-    float CaptureFps);
+    float CaptureFps,
+    bool Cursor);
 
 public enum VrConnection { Disconnected, Connecting, Connected }
 
