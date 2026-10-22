@@ -45,7 +45,7 @@ static class UiPreview
     {
         var backend = new FakeBackend();
         using var dev = new D3DDevice(-1);
-        using var surface = new ImGuiSurface(dev, new Ui.SettingsUi(), kind);
+        using var surface = new ImGuiSurface(dev, kind == UiSurfaceKind.Watch ? new Watch.WatchUi() : new Ui.SettingsUi(), kind);
         var desc = new Texture2DDescription
         {
             Width = (uint)width,

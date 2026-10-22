@@ -41,9 +41,14 @@ static class Program
         var shot = Array.IndexOf(args, "--ui-shot");
         if (shot >= 0 && shot + 1 < args.Length)
         {
-            // --ui-shot out.png [dashboard|desktop] [w] [h]
+            // --ui-shot out.png [dashboard|desktop|watch] [w] [h]
             Log.Init("preview");
-            var kind = args.Length > shot + 2 && args[shot + 2] == "dashboard" ? Contracts.UiSurfaceKind.Dashboard : Contracts.UiSurfaceKind.Desktop;
+            var kind = (args.Length > shot + 2 ? args[shot + 2] : "") switch
+            {
+                "dashboard" => Contracts.UiSurfaceKind.Dashboard,
+                "watch" => Contracts.UiSurfaceKind.Watch,
+                _ => Contracts.UiSurfaceKind.Desktop,
+            };
             var w = args.Length > shot + 3 ? int.Parse(args[shot + 3]) : 1100;
             var h = args.Length > shot + 4 ? int.Parse(args[shot + 4]) : 720;
             return UiPreview.Shot(args[shot + 1], kind, w, h, 4);
