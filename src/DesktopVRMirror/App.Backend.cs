@@ -78,6 +78,7 @@ sealed partial class App
             else _keyboard.Show(_devices, WindowInView());
             _autoShown = false;
         }), () => _keyboard?.Visible ?? false));
+        Actions.Register(new ActionInfo(ActionIds.NextLayout, "Следующая раскладка", "layouts", () => Post(NextLayout)));
         Actions.Register(new ActionInfo(ActionIds.ToggleWatch, "Показать часы", "watch", () => Post(() => _watch?.ToggleButtonVisibility())));
     }
 
@@ -265,6 +266,8 @@ sealed partial class App
         if (p.Locked is { } l) s.Locked = l;
         if (p.ClickThrough is { } ct) s.ClickThrough = ct;
         if (p.Hidden is { } hd) s.Hidden = hd;
+        if (p.GazeFade is { } gf) s.GazeFade = gf;
+        if (p.GazeFadeMin is { } gm) s.GazeFadeMin = Math.Clamp(gm, 0f, 0.9f);
         if (p.WristTurnOnly is { } wt) s.WristTurnOnly = wt;
         if (p.WristAngleDeg is { } wa) s.WristAngle = Math.Clamp(wa, Limits.WristAngleMin, Limits.WristAngleMax);
         if (p.Anchor is { } an && an != s.Anchor) SetAnchor(s, an);
@@ -532,6 +535,9 @@ sealed partial class App
             WatchUserPresets = s.WatchPresets.ToList(),
             Keyboard = s.Keyboard,
             Quality = s.Quality,
+            Layouts = LayoutInfos(),
+            ActiveLayout = s.ActiveLayout,
+            CurrentApp = _currentApp,
             KeyboardStatus = KeyboardStatusNow(),
             WatchStatus = new WatchStatus(_watch?.Visible ?? false, _watch?.Hovered ?? false, _watchPage),
             Stats = _vr.Running ? _stats.Current : VrStats.Empty,
@@ -572,6 +578,8 @@ sealed partial class App
         {
             Placement = new OverlayPlacement(os.Preset, pos, VrMath.ToEulerDeg(q), os.WristTurnOnly, os.WristAngle),
             Hidden = os.Hidden,
+            GazeFade = os.GazeFade,
+            GazeFadeMin = os.GazeFadeMin,
             SourceAvailable = available,
         };
     }

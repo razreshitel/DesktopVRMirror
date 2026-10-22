@@ -115,6 +115,8 @@ public sealed class FakeBackend : IBackend
                 Locked = p.Locked ?? o.Locked,
                 ClickThrough = p.ClickThrough ?? o.ClickThrough,
                 Hidden = p.Hidden ?? o.Hidden,
+                GazeFade = p.GazeFade ?? o.GazeFade,
+                GazeFadeMin = p.GazeFadeMin ?? o.GazeFadeMin,
                 Anchor = anchor,
                 Placement = pl with
                 {
@@ -214,6 +216,34 @@ public sealed class FakeBackend : IBackend
         lock (_lock) _state = _state with { Toasts = _state.Toasts.Append(toast with { Id = _state.Toasts.Count + 1 }).ToList() };
     }
 
+    public void SaveLayout(string name)
+    {
+        lock (_lock) _state = _state with { Layouts = _state.Layouts.Where(l => l.Name != name).Append(new LayoutInfo(name, 1, 1, DateTime.Now)).ToList(), ActiveLayout = name };
+    }
+
+    public void LoadLayout(string name)
+    {
+        lock (_lock) _state = _state with { ActiveLayout = name };
+    }
+
+    public void DeleteLayout(string name)
+    {
+        lock (_lock) _state = _state with { Layouts = _state.Layouts.Where(l => l.Name != name).ToList() };
+    }
+
+    public void SetAutoLayout(string appKey, string? layoutName)
+    {
+        lock (_lock) _state = _state with
+        {
+            Layouts = _state.Layouts.Select(l => l with
+            {
+                AutoForApps = l.Name == layoutName
+                    ? l.AutoForApps.Where(k => k != appKey).Append(appKey).ToList()
+                    : l.AutoForApps.Where(k => k != appKey).ToList(),
+            }).ToList(),
+        };
+    }
+
     public void SetQuality(QualitySettings quality)
     {
         lock (_lock) _state = _state with { Quality = quality };
@@ -245,6 +275,12 @@ public sealed class FakeBackend : IBackend
         Controllers = new ControllerStatus(true, true),
         GridView = _grid,
         Stats = new VrStats(71.6f, 72f, 8.4f, 5.1f, 3.2f, 0),
+        CurrentApp = new VrAppInfo("steam.app.438100", "VRChat"),
+        Layouts = _state.Layouts.Count > 0 ? _state.Layouts : new[]
+        {
+            new LayoutInfo("VRChat", 1, 2, DateTime.Now.AddDays(-1)) { AutoForApps = new[] { "steam.app.438100" } },
+            new LayoutInfo("Работа", 2, 3, DateTime.Now.AddHours(-3)),
+        },
         Pc = new PcStats(23f, 18.4f, 31.9f, 81f, 9.6f, 16f, 66f, 245f, "NVIDIA GeForce RTX 4080 SUPER"),
         History = FakeHistory(),
         Toasts = _state.Toasts.Count > 0 ? _state.Toasts : new[]

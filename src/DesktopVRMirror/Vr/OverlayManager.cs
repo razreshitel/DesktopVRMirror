@@ -33,6 +33,7 @@ sealed class MirrorOverlay : IDisposable
     public bool? AppliedInteractive;
 
     public Matrix4x4? Grid;
+    public float Gaze = 1f;
 
     // depth layer, higher is in front
     public int Layer;
@@ -267,7 +268,22 @@ sealed class OverlayManager : IDisposable
         var step = dt / FadeSeconds;
         o.Fade = target > o.Fade ? MathF.Min(target, o.Fade + step) : MathF.Max(target, o.Fade - step);
 
-        var alpha = o.S.Alpha * o.Fade;
+        // gaze fade: full when looked at
+        var gaze = 1f;
+        if (o.S.GazeFade && devices.TryHmd(out var eye))
+        {
+            var fwd = -Vector3.Normalize(new Vector3(eye.M31, eye.M32, eye.M33));
+            var world = anchor == AnchorKind.World ? o.Grid ?? o.S.Transform
+                : devices.TryPose(idx, out var dp) ? o.S.Transform * dp : o.S.Transform;
+            var dir = world.Translation - eye.Translation;
+            var cos = dir.LengthSquared() > 1e-6f ? Vector3.Dot(Vector3.Normalize(dir), fwd) : 1f;
+            // full within 20 deg, min past 45 deg
+            var t = Math.Clamp((cos - 0.7071f) / (0.9397f - 0.7071f), 0f, 1f);
+            var gazeTarget = o.S.GazeFadeMin + (1f - o.S.GazeFadeMin) * t * t * (3 - 2 * t);
+            o.Gaze += (gazeTarget - o.Gaze) * Math.Min(1f, dt * 6f);
+            gaze = o.Gaze;
+        }
+        var alpha = o.S.Alpha * o.Fade * gaze;
         var visible = !hidden && !o.S.Hidden && o.S.Enabled && o.HasFrame && deviceOk && o.Fade > 0.01f;
         if (MathF.Abs(alpha - o.AppliedAlpha) > 0.002f)
         {

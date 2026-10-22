@@ -14,6 +14,8 @@ public sealed record OverlayPatch(
     bool? Locked = null,
     bool? ClickThrough = null,
     bool? Hidden = null,
+    bool? GazeFade = null,
+    float? GazeFadeMin = null,
     AnchorKind? Anchor = null,
     HandPreset? Preset = null,
     Vector3? Position = null,
@@ -85,6 +87,14 @@ public interface IBackend
     void SetWindowsLayout(string klid);
 
     void SetQuality(QualitySettings quality);
+
+    // current overlays and placement under a name (overwrites)
+    void SaveLayout(string name);
+    void LoadLayout(string name);
+    void DeleteLayout(string name);
+
+    // load this layout whenever the app starts; null name removes the binding
+    void SetAutoLayout(string appKey, string? layoutName);
 
     void SetMonitor(MonitorSettings monitor);
 

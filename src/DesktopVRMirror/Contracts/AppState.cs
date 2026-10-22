@@ -41,6 +41,10 @@ public sealed record OverlayView(
     // user turned it off, still in the active list
     public bool Hidden { get; init; }
 
+    // fades out when not looked at
+    public bool GazeFade { get; init; }
+    public float GazeFadeMin { get; init; } = 0.15f;
+
     // false: window closed or monitor gone
     public bool SourceAvailable { get; init; } = true;
 }
@@ -69,6 +73,10 @@ public sealed record AppState(
     public IReadOnlyList<NamedWatchPreset> WatchUserPresets { get; init; } = Array.Empty<NamedWatchPreset>();
     public KeyboardSettings Keyboard { get; init; } = KeyboardSettings.Default;
     public QualitySettings Quality { get; init; } = QualitySettings.Default;
+    public IReadOnlyList<LayoutInfo> Layouts { get; init; } = Array.Empty<LayoutInfo>();
+    public string? ActiveLayout { get; init; }
+    // running SteamVR scene app, null in the SteamVR home
+    public VrAppInfo? CurrentApp { get; init; }
     public PcStats Pc { get; init; } = PcStats.Empty;
     public StatsHistory History { get; init; } = StatsHistory.Empty;
     public MonitorSettings Monitor { get; init; } = MonitorSettings.Default;

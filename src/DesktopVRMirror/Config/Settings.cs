@@ -25,6 +25,9 @@ class OverlaySettings
 
     // in the active list but not shown
     public bool Hidden { get; set; }
+
+    public bool GazeFade { get; set; }
+    public float GazeFadeMin { get; set; } = 0.15f;
     public float[]? Position { get; set; }
     public float[]? Rotation { get; set; }
 
@@ -53,6 +56,15 @@ sealed class WindowOverlaySettings : OverlaySettings
     public string Title { get; set; } = "";
 }
 
+sealed class SavedLayout
+{
+    public string Name { get; set; } = "";
+    public DateTime SavedAt { get; set; }
+    public List<string> AutoForApps { get; set; } = new();
+    public Dictionary<string, OverlaySettings> Monitors { get; set; } = new();
+    public Dictionary<string, WindowOverlaySettings> Windows { get; set; } = new();
+}
+
 sealed class Settings
 {
     public int Version { get; set; } = 1;
@@ -69,6 +81,8 @@ sealed class Settings
     public WatchSettings Watch { get; set; } = WatchSettings.Default;
     public KeyboardSettings Keyboard { get; set; } = KeyboardSettings.Default;
     public QualitySettings Quality { get; set; } = QualitySettings.Default;
+    public List<SavedLayout> Layouts { get; set; } = new();
+    public string? ActiveLayout { get; set; }
     public MonitorSettings Monitor { get; set; } = MonitorSettings.Default;
     public List<NamedWatchPreset> WatchPresets { get; set; } = new();
     public bool AllHidden { get; set; }
