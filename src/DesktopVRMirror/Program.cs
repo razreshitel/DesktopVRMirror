@@ -48,6 +48,7 @@ static class Program
                 "dashboard" => Contracts.UiSurfaceKind.Dashboard,
                 "watch" => Contracts.UiSurfaceKind.Watch,
                 "keyboard" => Contracts.UiSurfaceKind.Keyboard,
+                "toast" => Contracts.UiSurfaceKind.Toast,
                 _ => Contracts.UiSurfaceKind.Desktop,
             };
             var w = args.Length > shot + 3 ? int.Parse(args[shot + 3]) : 1100;

@@ -188,6 +188,32 @@ public sealed class FakeBackend : IBackend
         lock (_lock) _state = _state with { WatchStatus = _state.WatchStatus with { Page = Math.Max(0, page) } };
     }
 
+    static StatsHistory FakeHistory()
+    {
+        float[] Wave(float baseV, float amp, float period) => Enumerable.Range(0, 60).Select(i => baseV + amp * MathF.Sin(i / period)).ToArray();
+        return new StatsHistory(new Dictionary<string, float[]>
+        {
+            [HistoryKeys.Cpu] = Wave(25, 10, 5), [HistoryKeys.Ram] = Wave(58, 2, 9), [HistoryKeys.Gpu] = Wave(80, 12, 4),
+            [HistoryKeys.Vram] = Wave(60, 3, 11), [HistoryKeys.GpuTemp] = Wave(65, 3, 13), [HistoryKeys.Fps] = Wave(70, 4, 3),
+            [HistoryKeys.Reproj] = Wave(4, 4, 6),
+        });
+    }
+
+    public void SetMonitor(MonitorSettings monitor)
+    {
+        lock (_lock) _state = _state with { Monitor = monitor };
+    }
+
+    public void DismissToast(long id)
+    {
+        lock (_lock) _state = _state with { Toasts = _state.Toasts.Where(t => t.Id != id).ToList() };
+    }
+
+    public void ShowToast(Toast toast)
+    {
+        lock (_lock) _state = _state with { Toasts = _state.Toasts.Append(toast with { Id = _state.Toasts.Count + 1 }).ToList() };
+    }
+
     public void SetQuality(QualitySettings quality)
     {
         lock (_lock) _state = _state with { Quality = quality };
@@ -219,6 +245,13 @@ public sealed class FakeBackend : IBackend
         Controllers = new ControllerStatus(true, true),
         GridView = _grid,
         Stats = new VrStats(71.6f, 72f, 8.4f, 5.1f, 3.2f, 0),
+        Pc = new PcStats(23f, 18.4f, 31.9f, 81f, 9.6f, 16f, 66f, 245f, "NVIDIA GeForce RTX 4080 SUPER"),
+        History = FakeHistory(),
+        Toasts = _state.Toasts.Count > 0 ? _state.Toasts : new[]
+        {
+            new Toast(1, "Левый контроллер: 18%", "Низкий заряд", ToastLevel.Warn, DateTime.Now.AddMinutes(10)) { Icon = "battery" },
+            new Toast(2, "Discord", "Новое сообщение от друга", ToastLevel.Info, DateTime.Now.AddMinutes(10)) { Source = "xso" },
+        },
         Batteries = new[]
         {
             new BatteryInfo(BatteryDevice.Hmd, "Шлем", 0.64f, false, BatterySource.PicoLog, DateTime.Now),

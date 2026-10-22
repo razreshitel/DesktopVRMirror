@@ -86,5 +86,12 @@ public interface IBackend
 
     void SetQuality(QualitySettings quality);
 
+    void SetMonitor(MonitorSettings monitor);
+
+    void DismissToast(long id);
+
+    // local toast, e.g. from the UI
+    void ShowToast(Toast toast);
+
     void SetTheme(string themeId);
 }

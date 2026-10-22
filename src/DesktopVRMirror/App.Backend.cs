@@ -424,6 +424,28 @@ sealed partial class App
         UpdateKeyboard(dt);
     }
 
+    void AddToast(Toast t)
+    {
+        var toast = t with { Id = ++_toastId };
+        _toasts.Add(toast);
+        if (_toasts.Count > 4) _toasts.RemoveAt(0);
+        Log.Info($"Toast: {toast.Title} {toast.Text}");
+    }
+
+    public void ShowToast(Toast toast) => Post(() => AddToast(toast));
+
+    public void DismissToast(long id) => Post(() => _toasts.RemoveAll(t => t.Id == id));
+
+    public void SetMonitor(MonitorSettings monitor) => Post(() =>
+    {
+        _settings.Value.Monitor = monitor with
+        {
+            BatteryWarnPct = Math.Clamp(monitor.BatteryWarnPct, 5, 50),
+            BatteryCriticalPct = Math.Clamp(monitor.BatteryCriticalPct, 1, 40),
+        };
+        _settings.MarkDirty();
+    });
+
     public void SetQuality(QualitySettings quality) => Post(() =>
     {
         _settings.Value.Quality = quality with { CaptureFps = Math.Clamp(quality.CaptureFps, 0, 240) };
@@ -511,7 +533,11 @@ sealed partial class App
             KeyboardStatus = KeyboardStatusNow(),
             WatchStatus = new WatchStatus(_watch?.Visible ?? false, _watch?.Hovered ?? false, _watchPage),
             Stats = _vr.Running ? _stats.Current : VrStats.Empty,
-            Batteries = _vr.Running ? _batteries.Current : Array.Empty<BatteryInfo>(),
+            Batteries = _vr.Running ? (_pc?.MergeBatteries(_batteries.Current, s.Monitor) ?? _batteries.Current) : Array.Empty<BatteryInfo>(),
+            Pc = _pc?.Stats ?? PcStats.Empty,
+            History = _pc?.History ?? StatsHistory.Empty,
+            Monitor = s.Monitor,
+            Toasts = _toasts.ToList(),
             SelectedOverlayId = _selected,
             AllHidden = s.AllHidden,
             ResetUndoAvailable = _resetSnapshot != null && Environment.TickCount64 < _resetUndoUntil,

@@ -28,6 +28,10 @@ sealed partial class App : IBackend, IDisposable
     MouseWatcher? _mouse;
     readonly Monitor.VrStatsSampler _stats = new();
     readonly Monitor.BatterySampler _batteries = new();
+    Monitor.PcMonitor? _pc;
+    ToastOverlay? _toastOverlay;
+    readonly List<Toast> _toasts = new();
+    long _toastId;
     Thread? _thread;
     long _nextConnect;
     double _lastFrame;
@@ -109,6 +113,9 @@ sealed partial class App : IBackend, IDisposable
                     _overlays.Update(_devices, dt, _settings.Value.AllClickThrough, _settings.Value.AllHidden);
                     _stats.Tick(_vr.DisplayHz);
                     _batteries.Tick();
+                    _pc?.Tick(_stats.Current, _settings.Value.Monitor);
+                    _toasts.RemoveAll(t => t.ExpiresAt < DateTime.Now);
+                    _toastOverlay?.Update(this, _toasts.Count > 0);
                     UpdateInteraction(dt);
                     if (_uvProbeAt > 0 && Environment.TickCount64 > _uvProbeAt)
                     {
@@ -172,6 +179,9 @@ sealed partial class App : IBackend, IDisposable
             _mouse ??= new MouseWatcher();
             _interaction.PhysicalMouseTicks = () => _mouse.LastPhysicalTicks;
             StartKeyboard();
+            _pc ??= new Monitor.PcMonitor();
+            _pc.Toast += t => AddToast(t);
+            _toastOverlay = new ToastOverlay(_dev!, new Ui.ToastUi());
             _watch = new WatchOverlay(_dev!, new Watch.WatchUi())
             {
                 Committed = s => SetWatch(s),
@@ -267,6 +277,10 @@ sealed partial class App : IBackend, IDisposable
         _dashboard?.Dispose();
         _dashboard = null;
         StopKeyboard();
+        _toastOverlay?.Dispose();
+        _toastOverlay = null;
+        _pc?.Dispose();
+        _pc = null;
         _watch?.Dispose();
         _watch = null;
         _interaction?.Dispose();

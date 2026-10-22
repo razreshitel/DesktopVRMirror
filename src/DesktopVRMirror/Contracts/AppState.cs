@@ -69,6 +69,12 @@ public sealed record AppState(
     public IReadOnlyList<NamedWatchPreset> WatchUserPresets { get; init; } = Array.Empty<NamedWatchPreset>();
     public KeyboardSettings Keyboard { get; init; } = KeyboardSettings.Default;
     public QualitySettings Quality { get; init; } = QualitySettings.Default;
+    public PcStats Pc { get; init; } = PcStats.Empty;
+    public StatsHistory History { get; init; } = StatsHistory.Empty;
+    public MonitorSettings Monitor { get; init; } = MonitorSettings.Default;
+
+    // active toasts, newest last
+    public IReadOnlyList<Toast> Toasts { get; init; } = Array.Empty<Toast>();
     public KeyboardStatus KeyboardStatus { get; init; } = KeyboardStatus.Hidden;
     public WatchStatus WatchStatus { get; init; } = new(false, false, 0);
     public VrStats Stats { get; init; } = VrStats.Empty;

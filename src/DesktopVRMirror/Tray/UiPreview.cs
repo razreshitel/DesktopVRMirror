@@ -49,6 +49,7 @@ static class UiPreview
         {
             UiSurfaceKind.Watch => new Watch.WatchUi(),
             UiSurfaceKind.Keyboard => new Keyboard.KeyboardUi(),
+            UiSurfaceKind.Toast => new Ui.ToastUi(),
             _ => new Ui.SettingsUi(),
         }, kind);
         var desc = new Texture2DDescription

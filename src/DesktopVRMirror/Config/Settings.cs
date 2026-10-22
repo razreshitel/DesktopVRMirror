@@ -69,6 +69,7 @@ sealed class Settings
     public WatchSettings Watch { get; set; } = WatchSettings.Default;
     public KeyboardSettings Keyboard { get; set; } = KeyboardSettings.Default;
     public QualitySettings Quality { get; set; } = QualitySettings.Default;
+    public MonitorSettings Monitor { get; set; } = MonitorSettings.Default;
     public List<NamedWatchPreset> WatchPresets { get; set; } = new();
     public bool AllHidden { get; set; }
 }
