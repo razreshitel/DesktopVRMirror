@@ -479,9 +479,26 @@ public sealed class WatchSettingsPage
             var sec = Opt(wd, WatchCatalog.OptSeconds);
             if (Widgets.ToggleRow(c, "##sec", "Показывать секунды", ref sec, null, true, 0, rowH)) SetOpt(c, w, page, widgets, wd, WatchCatalog.OptSeconds, sec);
         }
+
+        if (WatchCatalog.HasView(wd.Type))
+        {
+            Widgets.Small(c, "Вид");
+            var views = new[] { "number", "bar", "graph" };
+            var cur = wd.Options.TryGetValue(WatchCatalog.OptView, out var v) ? Array.IndexOf(views, v) : 0;
+            var viewPick = Widgets.Segmented(c, "view", ViewNames, cur < 0 ? 0 : cur);
+            if (viewPick >= 0) SetOptValue(c, w, page, widgets, wd, WatchCatalog.OptView, views[viewPick]);
+        }
     }
 
+    static readonly string[] ViewNames = { "Число", "Полоса", "График" };
+
     static bool Opt(WatchWidget w, string key) => w.Options.TryGetValue(key, out var v) && v == "true";
+
+    void SetOptValue(UiContext c, WatchSettings w, int page, IReadOnlyList<WatchWidget> widgets, WatchWidget wd, string key, string value)
+    {
+        var opts = new Dictionary<string, string>(wd.Options) { [key] = value };
+        Replace(c, w, page, widgets, wd with { Options = opts });
+    }
 
     void SetOpt(UiContext c, WatchSettings w, int page, IReadOnlyList<WatchWidget> widgets, WatchWidget wd, string key, bool value)
     {

@@ -11,6 +11,9 @@ public static class WatchPresets
 
     static WatchWidget W(string type, int x, int y, int w = 1, int h = 1) => new(type, x, y, w, h);
 
+    static WatchWidget Graph(string type, int x, int y, int w = 1, int h = 1) =>
+        new(type, x, y, w, h) { Options = new Dictionary<string, string> { [WatchCatalog.OptView] = "graph" } };
+
     static WatchPage P(params WatchWidget[] widgets) => new(widgets);
 
     static string Btn(string actionId) => WatchCatalog.ButtonType(actionId);
@@ -25,9 +28,10 @@ public static class WatchPresets
         {
             P(W(WatchCatalog.Fps, 0, 0), W(WatchCatalog.FrameTime, 1, 0), W(WatchCatalog.Reproj, 2, 0)),
         }),
-        new WatchPreset("monitoring", "Мониторинг", "Показатели VR. CPU, GPU и RAM появятся на этапе M8.", 3, 1, false, new[]
+        new WatchPreset("monitoring", "Мониторинг", "CPU, GPU, RAM, VRAM, температура GPU, FPS за минуту и репроекция.", 4, 2, false, new[]
         {
-            P(W(WatchCatalog.Fps, 0, 0), W(WatchCatalog.FrameTime, 1, 0), W(WatchCatalog.Reproj, 2, 0)),
+            P(W(WatchCatalog.Cpu, 0, 0), W(WatchCatalog.Gpu, 1, 0), W(WatchCatalog.Ram, 2, 0), W(WatchCatalog.Vram, 3, 0),
+              W(WatchCatalog.GpuTemp, 0, 1), Graph(WatchCatalog.Fps, 1, 1, 2, 1), W(WatchCatalog.Reproj, 3, 1)),
         }),
         new WatchPreset("batteries", "Батареи", "Шлем и оба контроллера, значок зарядки.", 3, 1, false, new[]
         {
