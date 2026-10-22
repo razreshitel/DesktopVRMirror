@@ -15,10 +15,21 @@ public sealed class UiFonts
         @"C:\Windows\Fonts\seguiemj.ttf",
     };
 
+    // Segoe Fluent Icons, then MDL2 (same code points)
+    static readonly string[] IconPaths =
+    {
+        @"C:\Windows\Fonts\SegoeIcons.ttf",
+        @"C:\Windows\Fonts\segmdl2.ttf",
+    };
+
     public ImFontPtr Regular { get; private set; }
     public ImFontPtr Bold { get; private set; }
+    // separate glyph font, not merged
+    public ImFontPtr Icons { get; private set; }
     public bool IsSystemFont { get; private set; }
     public int MergedCount { get; private set; }
+
+    public unsafe bool HasIcons => Icons.Handle != null;
 
     // call with context current
     public static unsafe UiFonts Load()
@@ -33,6 +44,7 @@ public sealed class UiFonts
             r.Regular = regular;
             r.Bold = regular;
             r.IsSystemFont = false;
+            r.Icons = LoadIcons(fonts);
             return r;
         }
         r.MergedCount = MergeFallbacks(fonts);
@@ -41,7 +53,19 @@ public sealed class UiFonts
         r.Regular = regular;
         r.Bold = bold.Handle == null ? regular : bold;
         r.IsSystemFont = true;
+        r.Icons = LoadIcons(fonts);
         return r;
+    }
+
+    static unsafe ImFontPtr LoadIcons(ImFontAtlasPtr fonts)
+    {
+        foreach (var path in IconPaths)
+        {
+            var f = TryAdd(fonts, path, false);
+            if (f.Handle != null) return f;
+        }
+        Log.Warn("Icon font not found, using drawn icons");
+        return default;
     }
 
     // into the last added font
