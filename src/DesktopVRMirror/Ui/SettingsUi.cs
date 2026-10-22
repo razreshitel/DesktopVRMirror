@@ -1,34 +1,187 @@
+using System.Numerics;
 using DesktopVRMirror.Contracts;
+using DesktopVRMirror.Theme;
 using Hexa.NET.ImGui;
 
 namespace DesktopVRMirror.Ui;
 
-// placeholder, frontend replaces
+// settings shell: nav + pages
 public sealed class SettingsUi : IUiFrontend
 {
-    public void Setup(UiSurfaceKind kind) => ImGui.StyleColorsDark();
+    enum Page { Overlays, Appearance, Status }
+
+    static readonly (Page Page, string Title)[] Nav =
+    {
+        (Page.Overlays, "Оверлеи"),
+        (Page.Appearance, "Оформление"),
+        (Page.Status, "Состояние"),
+    };
+
+    readonly OverlaysPage _overlays = new();
+    readonly AppearancePage _appearance = new();
+    readonly StatusPage _status = new();
+
+    UiMetrics _m = UiMetrics.Desktop;
+    UiFonts _fonts = null!;
+    UiTheme _theme = UiTheme.Fallback;
+    string _appliedTheme = "";
+    int _appliedVersion = -1;
+    Page _page = Page.Overlays;
+
+    public void Setup(UiSurfaceKind kind)
+    {
+        _m = UiMetrics.For(kind);
+        _fonts = UiFonts.Load();
+        var io = ImGui.GetIO();
+        io.FontDefault = _fonts.Regular;
+        io.ConfigFlags |= ImGuiConfigFlags.NavEnableKeyboard;
+
+        var style = ImGui.GetStyle();
+        style.FontSizeBase = _m.FontSize;
+        style.FramePadding = _m.FramePadding;
+        style.ItemSpacing = _m.ItemSpacing;
+        style.ItemInnerSpacing = new Vector2(_m.Gap, _m.Gap);
+        style.WindowPadding = new Vector2(0, 0);
+        style.GrabMinSize = _m.GrabMinSize;
+        style.ScrollbarSize = _m.ScrollbarSize;
+        style.SelectableTextAlign = new Vector2(0, 0.5f);
+        style.IndentSpacing = _m.Pad;
+        ApplyTheme(AppState.Empty.ThemeId);
+
+        // screenshots: DVRM_UI_PAGE=appearance|status
+        if (Enum.TryParse<Page>(Environment.GetEnvironmentVariable("DVRM_UI_PAGE"), true, out var page)) _page = page;
+    }
 
     public void Draw(UiFrame f)
     {
-        ImGui.SetNextWindowPos(new System.Numerics.Vector2(0, 0));
-        ImGui.SetNextWindowSize(new System.Numerics.Vector2(f.Width, f.Height));
-        ImGui.Begin("DesktopVRMirror", ImGuiWindowFlags.NoDecoration);
-        var s = f.Backend.State;
-        ImGui.Text($"{f.Kind}: SteamVR {s.Vr.Connection}");
-        foreach (var m in s.Monitors)
-        {
-            var on = s.Overlays.Any(o => o.SourceId == m.Id);
-            if (ImGui.Checkbox($"{m.Name} {m.Width}x{m.Height}", ref on)) f.Backend.SetMonitorEnabled(m.Id, on);
-        }
-        foreach (var o in s.Overlays)
-        {
-            var w = o.WidthMeters;
-            if (ImGui.SliderFloat($"Width##{o.Id}", ref w, Limits.WidthMin, Limits.WidthMax)) f.Backend.UpdateOverlay(new OverlayPatch(o.Id, WidthMeters: w));
-            var a = o.Alpha;
-            if (ImGui.SliderFloat($"Alpha##{o.Id}", ref a, Limits.AlphaMin, Limits.AlphaMax)) f.Backend.UpdateOverlay(new OverlayPatch(o.Id, Alpha: a));
-            var c = o.Curvature;
-            if (ImGui.SliderFloat($"Curvature##{o.Id}", ref c, Limits.CurvatureMin, Limits.CurvatureMax)) f.Backend.UpdateOverlay(new OverlayPatch(o.Id, Curvature: c));
-        }
+        var state = f.Backend.State;
+        ApplyTheme(state.ThemeId);
+        var c = new UiContext(f, _m, _fonts, _theme);
+
+        ImGui.SetNextWindowPos(Vector2.Zero);
+        ImGui.SetNextWindowSize(new Vector2(f.Width, f.Height));
+        const ImGuiWindowFlags flags = ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoSavedSettings
+            | ImGuiWindowFlags.NoBringToFrontOnFocus | ImGuiWindowFlags.NoNavFocus | ImGuiWindowFlags.NoScrollWithMouse;
+        ImGui.Begin("##root", flags);
+
+        DrawNav(c);
+        ImGui.SameLine(0, 0);
+        DrawContent(c);
+
         ImGui.End();
+    }
+
+    void ApplyTheme(string id)
+    {
+        var store = ThemeStore.Shared;
+        if (id == _appliedTheme && store.Version == _appliedVersion) return;
+        _theme = store.Get(id);
+        _appliedTheme = id;
+        _appliedVersion = store.Version;
+        ImGuiTheme.Apply(_theme, ImGui.GetStyle());
+    }
+
+    void DrawNav(UiContext c)
+    {
+        var m = c.M;
+        var h = c.Frame.Height;
+        ImGui.PushStyleVar(ImGuiStyleVar.ChildRounding, 0f);
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(m.Pad, m.Pad));
+        ImGui.PushStyleColor(ImGuiCol.ChildBg, c.T.Panel);
+        ImGui.BeginChild("##nav", new Vector2(m.NavW, h), ImGuiChildFlags.AlwaysUseWindowPadding, ImGuiWindowFlags.NoScrollbar);
+
+        ImGui.PushFont(c.Fonts.Bold, m.FontSize * 1.1f);
+        ImGui.TextUnformatted("DesktopVRMirror");
+        ImGui.PopFont();
+        Widgets.Small(c, c.IsDashboard ? "Дашборд" : "Настройки");
+        Widgets.Space(c);
+
+        var avail = ImGui.GetContentRegionAvail().X;
+        var dl = ImGui.GetWindowDrawList();
+        foreach (var (page, title) in Nav)
+        {
+            var selected = page == _page;
+            var start = ImGui.GetCursorScreenPos();
+            if (ImGui.Selectable("##" + page, selected, ImGuiSelectableFlags.None, new Vector2(avail, m.RowH)))
+                _page = page;
+            var after = ImGui.GetCursorScreenPos();
+            if (selected)
+                dl.AddRectFilled(new Vector2(start.X, start.Y + m.Gap * 0.5f), new Vector2(start.X + 4, start.Y + m.RowH - m.Gap * 0.5f), Widgets.U32(c.T.Accent), 2f);
+            ImGui.SetCursorScreenPos(new Vector2(start.X + m.Gap * 1.25f, start.Y + (m.RowH - m.FontSize) / 2f));
+            if (selected) Widgets.Bold(c, title);
+            else ImGui.TextUnformatted(title);
+            Widgets.EndOverlap(after);
+        }
+
+        DrawNavFooter(c);
+
+        ImGui.EndChild();
+        ImGui.PopStyleColor();
+        ImGui.PopStyleVar(2);
+
+        // nav edge line
+        var p0 = new Vector2(m.NavW - 1, 0);
+        ImGui.GetWindowDrawList().AddRectFilled(p0, new Vector2(m.NavW, c.Frame.Height), Widgets.U32(c.T.PanelBorder));
+    }
+
+    void DrawNavFooter(UiContext c)
+    {
+        var m = c.M;
+        var vr = c.State.Vr;
+        var (text, color) = vr.Connection switch
+        {
+            VrConnection.Connected => ("SteamVR подключён", c.T.Good),
+            VrConnection.Connecting => ("Подключение к SteamVR", c.T.Warn),
+            _ => ("SteamVR не подключён", c.T.Bad),
+        };
+        var lineH = m.SmallSize + m.Gap;
+        var y = ImGui.GetWindowHeight() - m.Pad - lineH;
+        if (y < ImGui.GetCursorPosY()) return;
+        ImGui.SetCursorPosY(y);
+        var dl = ImGui.GetWindowDrawList();
+        var p = ImGui.GetCursorScreenPos();
+        var r = m.SmallSize * 0.3f;
+        dl.AddCircleFilled(new Vector2(p.X + r, p.Y + m.SmallSize * 0.55f), r, Widgets.U32(color));
+        ImGui.SetCursorPosX(ImGui.GetCursorPosX() + r * 2 + m.Gap * 0.75f);
+        ImGui.PushFont(c.Fonts.Regular, m.SmallSize);
+        ImGui.PushStyleColor(ImGuiCol.Text, color);
+        ImGui.TextUnformatted(text);
+        ImGui.PopStyleColor();
+        ImGui.PopFont();
+    }
+
+    void DrawContent(UiContext c)
+    {
+        var m = c.M;
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(m.Pad * 1.25f, m.Pad * 1.25f));
+        ImGui.PushStyleColor(ImGuiCol.ChildBg, c.T.Bg);
+        ImGui.BeginChild("##content", new Vector2(0, c.Frame.Height), ImGuiChildFlags.AlwaysUseWindowPadding, ImGuiWindowFlags.None);
+        ImGui.PopStyleColor();
+        ImGui.PopStyleVar();
+
+        DrawVrBanner(c);
+
+        switch (_page)
+        {
+            case Page.Overlays: _overlays.Draw(c); break;
+            case Page.Appearance: _appearance.Draw(c); break;
+            case Page.Status: _status.Draw(c); break;
+        }
+
+        ImGui.EndChild();
+    }
+
+    static void DrawVrBanner(UiContext c)
+    {
+        var vr = c.State.Vr;
+        if (vr.Connection == VrConnection.Connected) return;
+        if (vr.Connection == VrConnection.Connecting)
+            Widgets.Banner(c, c.T.Warn, "Подключение к SteamVR...", "Оверлеи появятся, как только SteamVR ответит. Настройки можно менять уже сейчас.");
+        else
+            Widgets.Banner(c, c.T.Bad, "SteamVR не подключён",
+                string.IsNullOrWhiteSpace(vr.Error)
+                    ? "Запустите SteamVR. Настройки сохраняются и применятся после подключения."
+                    : vr.Error);
+        Widgets.Space(c, 0.5f);
     }
 }
