@@ -57,6 +57,11 @@ public static class Widgets
     public static void Section(UiContext c, string text)
     {
         ImGui.Dummy(new Vector2(0, c.M.Gap * 0.5f));
+        SectionLabel(c, text);
+    }
+
+    public static void SectionLabel(UiContext c, string text)
+    {
         ImGui.PushFont(c.Fonts.Bold, c.M.SmallSize);
         ImGui.PushStyleColor(ImGuiCol.Text, c.T.TextMuted);
         ImGui.TextUnformatted(text);
@@ -86,6 +91,16 @@ public static class Widgets
     }
 
     public static void EndPanel() => ImGui.EndChild();
+
+    // plain scroll area, no background
+    public static void BeginColumn(UiContext c, string id, float width, float height)
+    {
+        ImGui.PushStyleColor(ImGuiCol.ChildBg, UiTheme.WithAlpha(c.T.Bg, 0f));
+        ImGui.BeginChild(id, new Vector2(width, height), ImGuiChildFlags.None, ImGuiWindowFlags.None);
+        ImGui.PopStyleColor();
+    }
+
+    public static void EndColumn() => ImGui.EndChild();
 
     // tinted full-width strip
     public static void Banner(UiContext c, Vector4 tint, string title, string? detail = null)
@@ -139,11 +154,13 @@ public static class Widgets
     }
 
     // label left, switch right
-    public static bool ToggleRow(UiContext c, string id, string label, ref bool value, string? sub = null, bool enabled = true)
+    public static bool ToggleRow(UiContext c, string id, string label, ref bool value, string? sub = null, bool enabled = true, float width = 0, float rowH = 0)
     {
         var start = ImGui.GetCursorScreenPos();
-        var avail = ImGui.GetContentRegionAvail().X;
-        var rowH = MathF.Max(c.M.RowH, c.M.ToggleH + c.M.Gap);
+        var avail = width > 0 ? width : ImGui.GetContentRegionAvail().X;
+        if (rowH <= 0) rowH = c.M.RowH;
+        rowH = MathF.Max(rowH, c.M.ToggleH + c.M.Gap);
+        label = Ellipsis(label, avail - c.M.ToggleW - c.M.Gap);
         var textH = c.M.FontSize + (sub == null ? 0 : c.M.SmallSize + 2);
         var textY = start.Y + (rowH - textH) / 2f;
 
@@ -176,6 +193,69 @@ public static class Widgets
         return changed;
     }
 
+    // two label+slider columns, aligned
+    public static bool SliderCell(string id, string label, ref float v, float min, float max, string format, float x, float width, float labelW)
+    {
+        var y = ImGui.GetCursorPosY();
+        ImGui.SetCursorPos(new Vector2(x, y + ImGui.GetStyle().FramePadding.Y));
+        ImGui.TextUnformatted(label);
+        ImGui.SameLine();
+        ImGui.SetCursorPos(new Vector2(x + labelW, y));
+        ImGui.SetNextItemWidth(width - labelW);
+        return ImGui.SliderFloat(id, ref v, min, max, format, ImGuiSliderFlags.AlwaysClamp);
+    }
+
+    // trims with "..." to fit
+    public static string Ellipsis(string text, float maxW)
+    {
+        if (maxW <= 0 || ImGui.CalcTextSize(text).X <= maxW) return text;
+        var n = text.Length;
+        while (n > 1 && ImGui.CalcTextSize(text[..n] + "...").X > maxW) n--;
+        return text[..n].TrimEnd() + "...";
+    }
+
+    // button row, one selected; returns clicked index or -1
+    public static int Segmented(UiContext c, string id, IReadOnlyList<string> labels, int selected, float width = 0)
+    {
+        var avail = width > 0 ? width : ImGui.GetContentRegionAvail().X;
+        var gap = c.M.Gap * 0.5f;
+        var padX = ImGui.GetStyle().FramePadding.X * 2;
+        var need = gap * (labels.Count - 1);
+        foreach (var l in labels) need += ImGui.CalcTextSize(l).X + padX;
+        var cols = need <= avail ? labels.Count : Math.Max(1, (labels.Count + 1) / 2);
+        var w = (avail - gap * (cols - 1)) / cols;
+        var h = c.M.RowH * 0.8f;
+        var clicked = -1;
+        ImGui.PushID(id);
+        for (var i = 0; i < labels.Count; i++)
+        {
+            if (i % cols != 0) ImGui.SameLine(0, gap);
+            var sel = i == selected;
+            if (sel)
+            {
+                ImGui.PushStyleColor(ImGuiCol.Button, c.T.Accent);
+                ImGui.PushStyleColor(ImGuiCol.ButtonHovered, c.T.Accent);
+                ImGui.PushStyleColor(ImGuiCol.ButtonActive, c.T.Accent);
+                ImGui.PushStyleColor(ImGuiCol.Text, c.T.AccentText);
+            }
+            ImGui.PushID(i);
+            if (ImGui.Button(Ellipsis(labels[i], w - padX), new Vector2(w, h))) clicked = i;
+            ImGui.PopID();
+            if (sel) ImGui.PopStyleColor(4);
+        }
+        ImGui.PopID();
+        return clicked;
+    }
+
+    // colored dot + wrapped text
+    public static void Note(UiContext c, Vector4 color, string text)
+    {
+        Dot(c, color);
+        ImGui.PushStyleColor(ImGuiCol.Text, color);
+        ImGui.TextWrapped(text);
+        ImGui.PopStyleColor();
+    }
+
     public static void Dot(UiContext c, Vector4 color)
     {
         var dl = ImGui.GetWindowDrawList();
@@ -197,17 +277,21 @@ public static class Widgets
         else ImGui.TextUnformatted(value);
     }
 
-    public static bool BigButton(UiContext c, string label, float width = 0, bool accent = false)
+    public static bool BigButton(UiContext c, string label, float width = 0, bool accent = false, bool danger = false, bool enabled = true)
     {
-        if (accent)
+        var tinted = accent || danger;
+        if (tinted)
         {
-            ImGui.PushStyleColor(ImGuiCol.Button, c.T.Accent);
-            ImGui.PushStyleColor(ImGuiCol.ButtonHovered, UiTheme.Mix(c.T.Accent, c.T.AccentText, 0.15f));
-            ImGui.PushStyleColor(ImGuiCol.ButtonActive, UiTheme.Mix(c.T.Accent, c.T.Bg, 0.2f));
-            ImGui.PushStyleColor(ImGuiCol.Text, c.T.AccentText);
+            var tint = danger ? UiTheme.Mix(c.T.Panel, c.T.Bad, 0.35f) : c.T.Accent;
+            ImGui.PushStyleColor(ImGuiCol.Button, tint);
+            ImGui.PushStyleColor(ImGuiCol.ButtonHovered, UiTheme.Mix(tint, c.T.AccentText, 0.15f));
+            ImGui.PushStyleColor(ImGuiCol.ButtonActive, UiTheme.Mix(tint, c.T.Bg, 0.2f));
+            ImGui.PushStyleColor(ImGuiCol.Text, danger ? c.T.Text : c.T.AccentText);
         }
+        if (!enabled) ImGui.BeginDisabled();
         var r = ImGui.Button(label, new Vector2(width, c.M.RowH * 0.85f));
-        if (accent) ImGui.PopStyleColor(4);
+        if (!enabled) ImGui.EndDisabled();
+        if (tinted) ImGui.PopStyleColor(4);
         return r;
     }
 

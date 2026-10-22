@@ -8,16 +8,18 @@ namespace DesktopVRMirror.Ui;
 // settings shell: nav + pages
 public sealed class SettingsUi : IUiFrontend
 {
-    enum Page { Overlays, Appearance, Status }
+    enum Page { Overlays, Input, Appearance, Status }
 
     static readonly (Page Page, string Title)[] Nav =
     {
         (Page.Overlays, "Оверлеи"),
+        (Page.Input, "Ввод"),
         (Page.Appearance, "Оформление"),
         (Page.Status, "Состояние"),
     };
 
     readonly OverlaysPage _overlays = new();
+    readonly InputPage _input = new();
     readonly AppearancePage _appearance = new();
     readonly StatusPage _status = new();
 
@@ -48,7 +50,7 @@ public sealed class SettingsUi : IUiFrontend
         style.IndentSpacing = _m.Pad;
         ApplyTheme(AppState.Empty.ThemeId);
 
-        // screenshots: DVRM_UI_PAGE=appearance|status
+        // screenshots: DVRM_UI_PAGE=input|appearance|status
         if (Enum.TryParse<Page>(Environment.GetEnvironmentVariable("DVRM_UI_PAGE"), true, out var page)) _page = page;
     }
 
@@ -164,6 +166,7 @@ public sealed class SettingsUi : IUiFrontend
         switch (_page)
         {
             case Page.Overlays: _overlays.Draw(c); break;
+            case Page.Input: _input.Draw(c); break;
             case Page.Appearance: _appearance.Draw(c); break;
             case Page.Status: _status.Draw(c); break;
         }
