@@ -1,0 +1,18 @@
+{
+  "id": "80",
+  "name": "80%",
+  "rows": [
+    { "gapAfter": 0.25, "keys": [ {"code":"Escape"}, {"gap":1}, {"code":"F1"}, {"code":"F2"}, {"code":"F3"}, {"code":"F4"}, {"gap":0.5}, {"code":"F5"}, {"code":"F6"}, {"code":"F7"}, {"code":"F8"}, {"gap":0.5}, {"code":"F9"}, {"code":"F10"}, {"code":"F11"}, {"code":"F12"}, {"gap":0.25}, {"code":"PrintScreen"}, {"code":"ScrollLock"}, {"code":"Pause"} ] },
+    { "keys": [ {"code":"Backquote"}, {"code":"Digit1"}, {"code":"Digit2"}, {"code":"Digit3"}, {"code":"Digit4"}, {"code":"Digit5"}, {"code":"Digit6"}, {"code":"Digit7"}, {"code":"Digit8"}, {"code":"Digit9"}, {"code":"Digit0"}, {"code":"Minus"}, {"code":"Equal"}, {"code":"Backspace","w":2}, {"gap":0.25}, {"code":"Insert"}, {"code":"Home"}, {"code":"PageUp"} ] },
+    { "keys": [ {"code":"Tab","w":1.5}, {"code":"KeyQ"}, {"code":"KeyW"}, {"code":"KeyE"}, {"code":"KeyR"}, {"code":"KeyT"}, {"code":"KeyY"}, {"code":"KeyU"}, {"code":"KeyI"}, {"code":"KeyO"}, {"code":"KeyP"}, {"code":"BracketLeft"}, {"code":"BracketRight"}, {"code":"Backslash","w":1.5}, {"gap":0.25}, {"code":"Delete"}, {"code":"End"}, {"code":"PageDown"} ] },
+    { "keys": [ {"code":"CapsLock","w":1.75}, {"code":"KeyA"}, {"code":"KeyS"}, {"code":"KeyD"}, {"code":"KeyF"}, {"code":"KeyG"}, {"code":"KeyH"}, {"code":"KeyJ"}, {"code":"KeyK"}, {"code":"KeyL"}, {"code":"Semicolon"}, {"code":"Quote"}, {"code":"Enter","w":2.25} ] },
+    { "keys": [ {"code":"ShiftLeft","w":2.25}, {"code":"KeyZ"}, {"code":"KeyX"}, {"code":"KeyC"}, {"code":"KeyV"}, {"code":"KeyB"}, {"code":"KeyN"}, {"code":"KeyM"}, {"code":"Comma"}, {"code":"Period"}, {"code":"Slash"}, {"code":"ShiftRight","w":2.75}, {"gap":1.25}, {"code":"ArrowUp"} ] },
+    { "keys": [ {"code":"ControlLeft","w":1.25}, {"code":"MetaLeft","w":1.25}, {"code":"AltLeft","w":1.25}, {"code":"Space","w":6.25}, {"code":"AltRight","w":1.25}, {"code":"Fn","w":1.25}, {"code":"Lang","w":1.25}, {"code":"ControlRight","w":1.25}, {"gap":0.25}, {"code":"ArrowLeft"}, {"code":"ArrowDown"}, {"code":"ArrowRight"} ] }
+  ],
+  "fn": {
+    "Escape": { "code": "Escape", "with": ["ControlLeft", "ShiftLeft"], "label": "Диспетчер" },
+    "KeyV": { "code": "KeyV", "with": ["MetaLeft"], "label": "Win+V" },
+    "Comma": "MediaTrackPrevious", "Period": "MediaTrackNext", "Slash": "MediaPlayPause",
+    "BracketLeft": "AudioVolumeDown", "BracketRight": "AudioVolumeUp", "Backslash": "AudioVolumeMute"
+  }
+}

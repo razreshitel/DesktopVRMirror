@@ -1,0 +1,19 @@
+{
+  "id": "65",
+  "name": "65%",
+  "rows": [
+    { "keys": [ {"code":"Escape"}, {"code":"Digit1"}, {"code":"Digit2"}, {"code":"Digit3"}, {"code":"Digit4"}, {"code":"Digit5"}, {"code":"Digit6"}, {"code":"Digit7"}, {"code":"Digit8"}, {"code":"Digit9"}, {"code":"Digit0"}, {"code":"Minus"}, {"code":"Equal"}, {"code":"Backspace","w":2}, {"gap":0.25}, {"code":"Delete"} ] },
+    { "keys": [ {"code":"Tab","w":1.5}, {"code":"KeyQ"}, {"code":"KeyW"}, {"code":"KeyE"}, {"code":"KeyR"}, {"code":"KeyT"}, {"code":"KeyY"}, {"code":"KeyU"}, {"code":"KeyI"}, {"code":"KeyO"}, {"code":"KeyP"}, {"code":"BracketLeft"}, {"code":"BracketRight"}, {"code":"Backslash","w":1.5}, {"gap":0.25}, {"code":"PageUp"} ] },
+    { "keys": [ {"code":"CapsLock","w":1.75}, {"code":"KeyA"}, {"code":"KeyS"}, {"code":"KeyD"}, {"code":"KeyF"}, {"code":"KeyG"}, {"code":"KeyH"}, {"code":"KeyJ"}, {"code":"KeyK"}, {"code":"KeyL"}, {"code":"Semicolon"}, {"code":"Quote"}, {"code":"Enter","w":2.25}, {"gap":0.25}, {"code":"PageDown"} ] },
+    { "keys": [ {"code":"ShiftLeft","w":2.25}, {"code":"KeyZ"}, {"code":"KeyX"}, {"code":"KeyC"}, {"code":"KeyV"}, {"code":"KeyB"}, {"code":"KeyN"}, {"code":"KeyM"}, {"code":"Comma"}, {"code":"Period"}, {"code":"Slash"}, {"code":"ShiftRight","w":2.75}, {"gap":0.25}, {"code":"ArrowUp"} ] },
+    { "keys": [ {"code":"ControlLeft","w":1.25}, {"code":"MetaLeft","w":1.25}, {"code":"AltLeft","w":1.25}, {"code":"Space","w":6.25}, {"code":"AltRight"}, {"code":"Fn"}, {"code":"Lang"}, {"gap":0.25}, {"code":"ArrowLeft"}, {"code":"ArrowDown"}, {"code":"ArrowRight"} ] }
+  ],
+  "fn": {
+    "Escape": "Backquote",
+    "Digit1": "F1", "Digit2": "F2", "Digit3": "F3", "Digit4": "F4", "Digit5": "F5", "Digit6": "F6", "Digit7": "F7", "Digit8": "F8", "Digit9": "F9", "Digit0": "F10", "Minus": "F11", "Equal": "F12",
+    "KeyH": "Home", "KeyN": "End", "Tab": "Insert", "KeyP": "PrintScreen", "KeyB": "Pause",
+    "KeyV": { "code": "KeyV", "with": ["MetaLeft"], "label": "Win+V" },
+    "Comma": "MediaTrackPrevious", "Period": "MediaTrackNext", "Slash": "MediaPlayPause",
+    "BracketLeft": "AudioVolumeDown", "BracketRight": "AudioVolumeUp", "Backslash": "AudioVolumeMute"
+  }
+}

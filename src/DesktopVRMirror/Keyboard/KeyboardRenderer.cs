@@ -1,0 +1,457 @@
+using System.Numerics;
+using DesktopVRMirror.Contracts;
+using DesktopVRMirror.Theme;
+using Hexa.NET.ImGui;
+
+namespace DesktopVRMirror.Keyboard;
+
+// draws keys from format + language, sends input
+public sealed class KeyboardRenderer
+{
+    public sealed class Frame
+    {
+        public IBackend Backend = null!;
+        public AppState State = null!;
+        public UiTheme T = null!;
+        public UiFonts Fonts = null!;
+        public KeyboardFormat Format = null!;
+        public KeyboardLanguage? Lang;
+        public IReadOnlyList<KeyboardLanguage> Langs = Array.Empty<KeyboardLanguage>();
+        public Vector2 Origin;
+        public float Unit;
+        public bool Interactive;
+        public double Time;
+    }
+
+    public const float StripU = 0.9f;
+    const float PadBelowStripU = 0.1f;
+    const float PadBottomU = 0.1f;
+    const double DoubleTap = 0.45;
+    const double LongPress = 0.5;
+    const double HoldMomentary = 0.35;
+
+    sealed record Sent(string Code, IReadOnlyList<string> With, bool Unicode, bool TempShift, bool TempAltGr);
+
+    // 0 off, 1 once, 2 lock
+    int _shift, _fn, _altGr;
+    double _lastShiftTap = -10, _lastFnTap = -10, _lastAltGrTap = -10;
+    readonly Dictionary<string, double> _latched = new();
+    readonly Dictionary<string, Sent> _sent = new();
+    double _langPressStart = -1;
+    bool _langLongFired;
+
+    public bool LangListOpen { get; private set; }
+    public int Shift => _shift;
+    public int Fn => _fn;
+    public int AltGr => _altGr;
+    public IReadOnlyCollection<string> Latched => _latched.Keys;
+
+    // screenshots and tests
+    public void SetLayers(int fn, int shift)
+    {
+        _fn = fn;
+        _shift = shift;
+    }
+
+    public static float TotalHeightU(KeyboardFormat f) => StripU + PadBelowStripU + f.HeightU + PadBottomU;
+    public static float AspectHW(KeyboardFormat f) => TotalHeightU(f) / f.WidthU;
+
+    // text helpers
+
+    static uint U32(Vector4 c) => ImGuiTheme.U32(c);
+
+    static Vector2 Measure(ImFontPtr font, float size, string s)
+    {
+        ImGui.PushFont(font, size);
+        var v = ImGui.CalcTextSize(s);
+        ImGui.PopFont();
+        return v;
+    }
+
+    static void Text(ImFontPtr font, float size, Vector2 pos, Vector4 col, string s)
+    {
+        ImGui.PushFont(font, size);
+        ImGui.GetWindowDrawList().AddText(pos, U32(col), s);
+        ImGui.PopFont();
+    }
+
+    static float Fit(ImFontPtr font, float size, float maxW, string s, float minSize)
+    {
+        while (size > minSize && Measure(font, size, s).X > maxW) size *= 0.9f;
+        return size;
+    }
+
+    static void Centered(ImFontPtr font, float size, Vector2 center, Vector4 col, string s)
+    {
+        var m = Measure(font, size, s);
+        Text(font, size, center - m / 2f, col, s);
+    }
+
+    static string Ellipsis(ImFontPtr font, float size, string s, float maxW)
+    {
+        if (Measure(font, size, s).X <= maxW) return s;
+        var n = s.Length;
+        while (n > 1 && Measure(font, size, s[..n] + "...").X > maxW) n--;
+        return s[..n].TrimEnd() + "...";
+    }
+
+    public void Draw(Frame f)
+    {
+        var u = f.Unit;
+        var plateMin = f.Origin;
+        var plateMax = f.Origin + new Vector2(f.Format.WidthU * u, TotalHeightU(f.Format) * u);
+        var dl = ImGui.GetWindowDrawList();
+        dl.AddRectFilled(plateMin, plateMax, U32(UiTheme.WithAlpha(f.T.Panel, f.T.PanelAlpha)), u * 0.15f);
+        dl.AddRect(plateMin, plateMax, U32(f.T.PanelBorder), u * 0.15f);
+
+        DrawStrip(f);
+        DrawKeys(f);
+        if (f.Interactive && _langPressStart >= 0 && !_langLongFired && f.Time - _langPressStart > LongPress)
+        {
+            _langLongFired = true;
+            LangListOpen = true;
+        }
+        if (LangListOpen && f.Interactive) DrawLangList(f);
+    }
+
+    // target, modifiers, hide
+    void DrawStrip(Frame f)
+    {
+        var u = f.Unit;
+        var s = f.State.KeyboardStatus;
+        var pad = u * 0.12f;
+        var h = StripU * u;
+        var fontSize = u * 0.28f;
+        var y = f.Origin.Y + (h - fontSize) / 2f;
+        var x = f.Origin.X + pad;
+        var dl = ImGui.GetWindowDrawList();
+
+        var hideW = u * 2.2f;
+        var hideMin = new Vector2(f.Origin.X + f.Format.WidthU * u - pad - hideW, f.Origin.Y + pad * 0.6f);
+        var hideMax = new Vector2(hideMin.X + hideW, f.Origin.Y + h - pad * 0.6f);
+        var hideHover = false;
+        if (f.Interactive)
+        {
+            ImGui.SetCursorScreenPos(hideMin);
+            if (ImGui.InvisibleButton("##hide", hideMax - hideMin)) f.Backend.ShowKeyboard(false);
+            hideHover = ImGui.IsItemHovered();
+        }
+        dl.AddRectFilled(hideMin, hideMax, U32(hideHover ? UiTheme.Mix(f.T.KeyModBg, f.T.Text, 0.12f) : f.T.KeyModBg), u * 0.1f);
+        Centered(f.Fonts.Regular, fontSize, (hideMin + hideMax) / 2f, f.T.KeyText, "Скрыть");
+
+        var warn = s.TargetTitle == null || s.TargetIsGame;
+        var dot = u * 0.09f;
+        dl.AddCircleFilled(new Vector2(x + dot, y + fontSize * 0.55f), dot, U32(warn ? f.T.Warn : f.T.Good));
+        x += dot * 2 + pad * 0.6f;
+        var maxTextW = hideMin.X - x - pad - u * 5f;
+        var text = warn
+            ? "Нет окна для ввода: кликни в поле ввода"
+            : "Ввод: " + s.TargetTitle + (s.FocusIsEdit ? "" : " (не поле ввода)");
+        text = Ellipsis(f.Fonts.Regular, fontSize, text, maxTextW);
+        Text(f.Fonts.Regular, fontSize, new Vector2(x, y), warn ? f.T.Warn : f.T.TextMuted, text);
+
+        // modifier chips, right to left
+        var chips = new List<string>();
+        if (_shift == 2) chips.Add("Shift lock");
+        else if (_shift == 1) chips.Add("Shift");
+        if (_fn == 2) chips.Add("Fn lock");
+        else if (_fn == 1) chips.Add("Fn");
+        if (_altGr > 0) chips.Add("AltGr");
+        foreach (var m in _latched.Keys) chips.Add(KeyCodes.Label(m));
+        var cx = hideMin.X - pad;
+        var chipSize = u * 0.24f;
+        foreach (var chip in chips)
+        {
+            var w = Measure(f.Fonts.Bold, chipSize, chip).X + pad;
+            var cmin = new Vector2(cx - w, f.Origin.Y + pad * 0.9f);
+            var cmax = new Vector2(cx, f.Origin.Y + h - pad * 0.9f);
+            dl.AddRectFilled(cmin, cmax, U32(f.T.Accent), (cmax.Y - cmin.Y) / 2f);
+            Centered(f.Fonts.Bold, chipSize, (cmin + cmax) / 2f, f.T.AccentText, chip);
+            cx -= w + pad * 0.5f;
+        }
+    }
+
+    void DrawKeys(Frame f)
+    {
+        var u = f.Unit;
+        var y = StripU + PadBelowStripU;
+        var rowIndex = 0;
+        foreach (var row in f.Format.Rows)
+        {
+            var x = 0f;
+            ImGui.PushID(rowIndex);
+            foreach (var item in row.Items)
+            {
+                if (!item.IsGap) DrawKey(f, item, x, y);
+                x += item.W;
+            }
+            ImGui.PopID();
+            y += 1f + row.GapAfter;
+            rowIndex++;
+        }
+    }
+
+    int Layer => (_shift > 0 ? 1 : 0) + (_altGr > 0 ? 2 : 0);
+
+    bool IsCombo => _latched.Count > 0;
+
+    void DrawKey(Frame f, KeyItem item, float xU, float yU)
+    {
+        var u = f.Unit;
+        var code = item.Code!;
+        var pad = u * 0.05f;
+        var min = f.Origin + new Vector2(xU * u + pad, yU * u + pad);
+        var max = f.Origin + new Vector2((xU + item.W) * u - pad, (yU + item.H) * u - pad);
+        var dl = ImGui.GetWindowDrawList();
+
+        var held = false;
+        var hovered = false;
+        if (f.Interactive)
+        {
+            ImGui.SetCursorScreenPos(min);
+            ImGui.InvisibleButton(code, max - min);
+            if (ImGui.IsItemActivated()) OnPress(f, code);
+            if (ImGui.IsItemDeactivated()) OnRelease(f, code);
+            held = ImGui.IsItemActive();
+            hovered = ImGui.IsItemHovered();
+        }
+
+        var isMod = KeyCodes.IsModifier(code) || code is KeyCodes.Fn or KeyCodes.Lang or "CapsLock" or "Tab" or "Enter" or "Backspace" or "Escape";
+        var active = code switch
+        {
+            KeyCodes.Fn => _fn > 0,
+            "CapsLock" => _shift == 2,
+            _ when KeyCodes.IsShift(code) => _shift > 0,
+            _ when KeyCodes.IsAltGr(code) => _altGr > 0 || _latched.ContainsKey(code),
+            _ when KeyCodes.IsLatchable(code) => _latched.ContainsKey(code),
+            _ => false,
+        };
+        var fill = isMod ? f.T.KeyModBg : f.T.KeyBg;
+        if (active) fill = UiTheme.Mix(f.T.KeyModBg, f.T.Accent, 0.65f);
+        if (held) fill = f.T.KeyBgPressed;
+        else if (hovered) fill = UiTheme.Mix(fill, f.T.Text, 0.1f);
+        var r = u * 0.12f;
+        dl.AddRectFilled(min, max, U32(fill), r);
+        dl.AddRect(min, max, U32(UiTheme.Mix(fill, f.T.PanelBorder, 0.6f)), r);
+        var textCol = held || active ? f.T.AccentText : f.T.KeyText;
+        if (held) textCol = f.T.AccentText;
+
+        // labels
+        var innerW = max.X - min.X - u * 0.12f;
+        var center = (min + max) / 2f;
+        string main;
+        string? secondary = null;
+        var mainCol = textCol;
+        var fnTarget = _fn > 0 && f.Format.Fn.TryGetValue(code, out var t) ? t : null;
+        if (fnTarget != null)
+        {
+            main = fnTarget.Label ?? KeyCodes.Label(fnTarget.Code);
+            mainCol = held ? f.T.AccentText : f.T.Accent;
+        }
+        else if (code == KeyCodes.Lang)
+        {
+            main = f.Lang?.Label ?? "--";
+            mainCol = held ? f.T.AccentText : f.T.Accent;
+        }
+        else if (item.Label != null) main = item.Label;
+        else if (KeyCodes.IsCharacterKey(code) && f.Lang != null && f.Lang.Char(code, 0) != null)
+        {
+            var layer = Layer;
+            var ch = f.Lang.Char(code, layer) ?? "";
+            var baseCh = f.Lang.Char(code, 0) ?? "";
+            var shiftCh = f.Lang.Char(code, 1);
+            var isLetter = baseCh.Length == 1 && char.IsLetter(baseCh[0]) && shiftCh != null && shiftCh == baseCh.ToUpperInvariant();
+            if (isLetter) main = layer == 0 ? baseCh.ToUpperInvariant() : ch;
+            else
+            {
+                main = ch;
+                if (layer == 0 && shiftCh != null && shiftCh != baseCh) secondary = shiftCh;
+            }
+        }
+        else main = KeyCodes.Label(code);
+
+        var mainSize = Fit(f.Fonts.Regular, main.Length <= 2 ? u * 0.4f : u * 0.26f, innerW, main, u * 0.12f);
+        if (secondary != null)
+        {
+            var secSize = u * 0.2f;
+            Text(f.Fonts.Regular, secSize, min + new Vector2(u * 0.1f, u * 0.06f), UiTheme.Mix(textCol, fill, 0.35f), secondary);
+            Centered(f.Fonts.Regular, mainSize, center + new Vector2(0, u * 0.08f), mainCol, main);
+        }
+        else Centered(f.Fonts.Regular, mainSize, center, mainCol, main);
+    }
+
+    // input logic
+
+    static int Tap(int state, ref double lastTap, double now)
+    {
+        var next = state switch
+        {
+            2 => 0,
+            1 => now - lastTap < DoubleTap ? 2 : 0,
+            _ => 1,
+        };
+        lastTap = now;
+        return next;
+    }
+
+    void OnPress(Frame f, string code)
+    {
+        var b = f.Backend;
+        var now = f.Time;
+        if (code == KeyCodes.Fn)
+        {
+            _fn = Tap(_fn, ref _lastFnTap, now);
+            return;
+        }
+        if (code == KeyCodes.Lang)
+        {
+            _langPressStart = now;
+            _langLongFired = false;
+            return;
+        }
+        if (code == "CapsLock")
+        {
+            _shift = _shift == 2 ? 0 : 2;
+            return;
+        }
+        if (KeyCodes.IsShift(code))
+        {
+            _shift = Tap(_shift, ref _lastShiftTap, now);
+            return;
+        }
+        var unicodeLang = f.Lang != null && KeyboardPrefs.ModeOf(f.Lang) == TextMode.Unicode;
+        if (KeyCodes.IsAltGr(code) && unicodeLang && !IsCombo)
+        {
+            _altGr = Tap(_altGr, ref _lastAltGrTap, now);
+            return;
+        }
+        if (KeyCodes.IsLatchable(code) || KeyCodes.IsAltGr(code))
+        {
+            if (_latched.Remove(code)) b.Key(code, false);
+            else
+            {
+                b.Key(code, true);
+                _latched[code] = now;
+            }
+            return;
+        }
+
+        var sendCode = code;
+        IReadOnlyList<string> with = Array.Empty<string>();
+        if (_fn > 0 && f.Format.Fn.TryGetValue(code, out var target))
+        {
+            sendCode = target.Code;
+            with = target.With;
+        }
+        var fnUsed = sendCode != code || with.Count > 0;
+        if (!fnUsed && !IsCombo && unicodeLang && KeyCodes.IsCharacterKey(code))
+        {
+            var text = f.Lang!.Char(code, Layer);
+            if (!string.IsNullOrEmpty(text))
+            {
+                b.TypeText(text);
+                _sent[code] = new Sent(code, with, true, false, false);
+                return;
+            }
+        }
+        foreach (var m in with) b.Key(m, true);
+        var tempShift = !IsCombo && _shift > 0 && KeyCodes.IsCharacterKey(code) && !fnUsed;
+        var tempAltGr = !IsCombo && _altGr > 0 && KeyCodes.IsCharacterKey(code) && !fnUsed;
+        if (tempShift) b.Key("ShiftLeft", true);
+        if (tempAltGr) b.Key("AltRight", true);
+        b.Key(sendCode, true);
+        _sent[code] = new Sent(sendCode, with, false, tempShift, tempAltGr);
+    }
+
+    void OnRelease(Frame f, string code)
+    {
+        var b = f.Backend;
+        var now = f.Time;
+        if (code == KeyCodes.Fn || KeyCodes.IsShift(code) || code == "CapsLock") return;
+        if (code == KeyCodes.Lang)
+        {
+            if (!_langLongFired && !LangListOpen) NextLanguage(f);
+            _langPressStart = -1;
+            return;
+        }
+        if (_latched.TryGetValue(code, out var since))
+        {
+            // held long: momentary
+            if (now - since > HoldMomentary)
+            {
+                b.Key(code, false);
+                _latched.Remove(code);
+            }
+            return;
+        }
+        if (KeyCodes.IsAltGr(code) && _altGr > 0) return;
+        if (!_sent.Remove(code, out var sent)) return;
+        if (!sent.Unicode)
+        {
+            b.Key(sent.Code, false);
+            if (sent.TempAltGr) b.Key("AltRight", false);
+            if (sent.TempShift) b.Key("ShiftLeft", false);
+            foreach (var m in sent.With.Reverse()) b.Key(m, false);
+        }
+        foreach (var m in _latched.Keys.ToList()) b.Key(m, false);
+        _latched.Clear();
+        if (_shift == 1) _shift = 0;
+        if (_fn == 1) _fn = 0;
+        if (_altGr == 1) _altGr = 0;
+    }
+
+    public void NextLanguage(Frame f)
+    {
+        var ids = f.State.Keyboard.Languages.Where(id => f.Langs.Any(l => l.Id == id)).ToList();
+        if (ids.Count == 0) ids = f.Langs.Select(l => l.Id).ToList();
+        if (ids.Count == 0) return;
+        var i = ids.IndexOf(f.State.Keyboard.Language);
+        SwitchLanguage(f, ids[(i + 1) % ids.Count]);
+    }
+
+    public static void SwitchLanguage(Frame f, string id)
+    {
+        var s = f.State.Keyboard;
+        if (s.Language != id) f.Backend.SetKeyboard(s with { Language = id });
+        var lang = f.Langs.FirstOrDefault(l => l.Id == id);
+        if (s.SyncWindowsLayout && lang != null && !string.IsNullOrEmpty(lang.Klid)) f.Backend.SetWindowsLayout(lang.Klid);
+    }
+
+    // language picker over the keys
+    void DrawLangList(Frame f)
+    {
+        var u = f.Unit;
+        var ids = f.State.Keyboard.Languages.Where(id => f.Langs.Any(l => l.Id == id)).ToList();
+        if (ids.Count == 0) ids = f.Langs.Select(l => l.Id).ToList();
+        var rowH = u * 0.7f;
+        var w = u * 5f;
+        var h = rowH * (ids.Count + 1) + u * 0.4f;
+        var min = f.Origin + new Vector2((f.Format.WidthU * u - w) / 2f, (TotalHeightU(f.Format) * u - h) / 2f);
+        ImGui.SetCursorScreenPos(min);
+        ImGui.PushStyleColor(ImGuiCol.ChildBg, f.T.Panel);
+        ImGui.PushStyleVar(ImGuiStyleVar.ChildRounding, u * 0.12f);
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(u * 0.2f, u * 0.2f));
+        ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(0, 0));
+        ImGui.PushFont(f.Fonts.Regular, u * 0.3f);
+        ImGui.BeginChild("##langs", new Vector2(w, h), ImGuiChildFlags.Borders | ImGuiChildFlags.AlwaysUseWindowPadding, ImGuiWindowFlags.NoScrollbar);
+        foreach (var id in ids)
+        {
+            var lang = f.Langs.First(l => l.Id == id);
+            var current = id == f.State.Keyboard.Language;
+            ImGui.PushID(id);
+            if (ImGui.Selectable($"{lang.Label}   {lang.Name}", current, ImGuiSelectableFlags.None, new Vector2(0, rowH)))
+            {
+                SwitchLanguage(f, id);
+                LangListOpen = false;
+            }
+            ImGui.PopID();
+        }
+        ImGui.PushStyleColor(ImGuiCol.Text, f.T.TextMuted);
+        if (ImGui.Selectable("Отмена", false, ImGuiSelectableFlags.None, new Vector2(0, rowH))) LangListOpen = false;
+        ImGui.PopStyleColor();
+        ImGui.EndChild();
+        ImGui.PopFont();
+        ImGui.PopStyleVar(3);
+        ImGui.PopStyleColor();
+    }
+}

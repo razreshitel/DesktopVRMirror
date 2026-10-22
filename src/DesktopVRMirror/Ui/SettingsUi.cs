@@ -8,13 +8,14 @@ namespace DesktopVRMirror.Ui;
 // settings shell: nav + pages
 public sealed class SettingsUi : IUiFrontend
 {
-    enum Page { Active, Add, Watch, Input, Appearance, Status }
+    enum Page { Active, Add, Watch, Keyboard, Input, Appearance, Status }
 
     static readonly (Page Page, string Title)[] Nav =
     {
         (Page.Active, "Активные"),
         (Page.Add, "Добавить"),
         (Page.Watch, "Часы"),
+        (Page.Keyboard, "Клавиатура"),
         (Page.Input, "Ввод"),
         (Page.Appearance, "Оформление"),
         (Page.Status, "Состояние"),
@@ -23,6 +24,7 @@ public sealed class SettingsUi : IUiFrontend
     readonly ActivePage _active = new();
     readonly AddPage _add = new();
     readonly WatchSettingsPage _watch = new();
+    readonly KeyboardSettingsPage _keyboard = new();
     readonly InputPage _input = new();
     readonly AppearancePage _appearance = new();
     readonly StatusPage _status = new();
@@ -54,7 +56,7 @@ public sealed class SettingsUi : IUiFrontend
         style.IndentSpacing = _m.Pad;
         ApplyTheme(AppState.Empty.ThemeId);
 
-        // screenshots: DVRM_UI_PAGE=active|add|watch|input|appearance|status
+        // screenshots: DVRM_UI_PAGE=active|add|watch|keyboard|input|appearance|status
         if (Enum.TryParse<Page>(Environment.GetEnvironmentVariable("DVRM_UI_PAGE"), true, out var page)) _page = page;
     }
 
@@ -178,6 +180,7 @@ public sealed class SettingsUi : IUiFrontend
                 });
                 break;
             case Page.Watch: _watch.Draw(c); break;
+            case Page.Keyboard: _keyboard.Draw(c); break;
             case Page.Input: _input.Draw(c); break;
             case Page.Appearance: _appearance.Draw(c); break;
             case Page.Status: _status.Draw(c); break;

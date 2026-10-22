@@ -1,0 +1,21 @@
+{
+  "id": "example-de",
+  "name": "Пример: немецкий (QWERTZ)",
+  "label": "DE",
+  "klid": "00000407",
+  "mode": "unicode",
+  "keys": {
+    "Backquote": ["^", "°"],
+    "Digit1": ["1", "!"], "Digit2": ["2", "\"", "²"], "Digit3": ["3", "§", "³"], "Digit4": ["4", "$"], "Digit5": ["5", "%"],
+    "Digit6": ["6", "&"], "Digit7": ["7", "/", "{"], "Digit8": ["8", "(", "["], "Digit9": ["9", ")", "]"], "Digit0": ["0", "=", "}"],
+    "Minus": ["ß", "?", "\\"], "Equal": ["´", "`"],
+    "KeyQ": ["q", "Q", "@"], "KeyW": ["w", "W"], "KeyE": ["e", "E", "€"], "KeyR": ["r", "R"], "KeyT": ["t", "T"],
+    "KeyY": ["z", "Z"], "KeyU": ["u", "U"], "KeyI": ["i", "I"], "KeyO": ["o", "O"], "KeyP": ["p", "P"],
+    "BracketLeft": ["ü", "Ü"], "BracketRight": ["+", "*", "~"], "Backslash": ["#", "'"],
+    "KeyA": ["a", "A"], "KeyS": ["s", "S"], "KeyD": ["d", "D"], "KeyF": ["f", "F"], "KeyG": ["g", "G"],
+    "KeyH": ["h", "H"], "KeyJ": ["j", "J"], "KeyK": ["k", "K"], "KeyL": ["l", "L"],
+    "Semicolon": ["ö", "Ö"], "Quote": ["ä", "Ä"],
+    "KeyZ": ["y", "Y"], "KeyX": ["x", "X"], "KeyC": ["c", "C"], "KeyV": ["v", "V"], "KeyB": ["b", "B"],
+    "KeyN": ["n", "N"], "KeyM": ["m", "M", "µ"], "Comma": [",", ";"], "Period": [".", ":"], "Slash": ["-", "_"]
+  }
+}
