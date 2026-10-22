@@ -88,15 +88,16 @@ sealed class VrInput
 
         var btns = block ? _grabBtn : _mainBtn;
         var pointer = _pointers[(int)poseSource];
-        // yaw then pitch, local
-        var tilt = Matrix4x4.CreateRotationX(pitchDeg * MathF.PI / 180f) * Matrix4x4.CreateRotationY(yawDeg * MathF.PI / 180f);
+        // yaw mirrored for the left hand
+        var pitch = Matrix4x4.CreateRotationX(pitchDeg * MathF.PI / 180f);
+        var tilts = new[] { pitch * Matrix4x4.CreateRotationY(-yawDeg * MathF.PI / 180f), pitch * Matrix4x4.CreateRotationY(yawDeg * MathF.PI / 180f) };
         for (int h = 0; h < 2; h++)
         {
             ref var hi = ref Hands[h];
             var pose = new InputPoseActionData_t();
             OpenVR.Input.GetPoseActionDataRelativeToNow(pointer, ETrackingUniverseOrigin.TrackingUniverseStanding, 0, ref pose, PoseSize, _hands[h]);
             hi.PoseValid = pose.bActive && pose.pose.bPoseIsValid;
-            if (hi.PoseValid) hi.Pose = tilt * VrMath.FromHmd(pose.pose.mDeviceToAbsoluteTracking);
+            if (hi.PoseValid) hi.Pose = tilts[h] * VrMath.FromHmd(pose.pose.mDeviceToAbsoluteTracking);
             hi.Device = OpenVR.k_unTrackedDeviceIndexInvalid;
             if (pose.bActive)
             {
