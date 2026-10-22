@@ -9,7 +9,7 @@ public enum UiIcon { Cursor, Lock, Through, Eye, EyeOff, Trash }
 // compact icon + label toggles, laser-sized
 public static class IconButtons
 {
-    public static float Height(UiContext c) => c.M.RowH * 1.2f;
+    public static float Height(UiContext c) => c.M.RowH * 1.35f;
 
     public static float Width(UiContext c, string label)
     {
@@ -37,8 +37,9 @@ public static class IconButtons
         dl.AddRectFilled(pos, pos + size, Widgets.U32(fill), t.Rounding * 0.75f);
         var col = active || held ? t.AccentText : t.Text;
         if (!enabled) col = t.TextMuted;
-        var s = c.M.FontSize * 0.42f;
-        DrawIcon(dl, icon, new Vector2(pos.X + size.X / 2f, pos.Y + size.Y * 0.36f), s, Widgets.U32(col));
+        // glyph about 58% of the button height
+        var s = size.Y * 0.28f;
+        DrawIcon(dl, icon, new Vector2(pos.X + size.X / 2f, pos.Y + size.Y * 0.37f), s, Widgets.U32(col));
         ImGui.PushFont(c.Fonts.Regular, c.M.SmallSize);
         var tw = ImGui.CalcTextSize(label).X;
         dl.AddText(new Vector2(pos.X + (size.X - tw) / 2f, pos.Y + size.Y - c.M.SmallSize - c.M.Gap * 0.45f), Widgets.U32(col), label);
@@ -49,7 +50,7 @@ public static class IconButtons
     // s: half extent
     static void DrawIcon(ImDrawListPtr dl, UiIcon icon, Vector2 cen, float s, uint col)
     {
-        var th = MathF.Max(1.5f, s * 0.18f);
+        var th = MathF.Max(2.5f, s * 0.24f);
         switch (icon)
         {
             case UiIcon.Cursor:
