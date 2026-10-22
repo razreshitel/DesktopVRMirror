@@ -56,12 +56,10 @@ public sealed class InputPage
         {
             ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(c.M.ItemSpacing.X, c.M.Gap * 0.6f));
             Widgets.Section(c, "ЛАЗЕР");
-            Widgets.Small(c, "Когда показывать лазеры");
             var m = Widgets.Segmented(c, "mode", LaserModes, (int)o.LaserMode);
             if (m >= 0) Set(c, o with { LaserMode = (LaserMode)m });
 
             Widgets.Space(c, 0.5f);
-            Widgets.Small(c, "Источник позы луча");
             var p = Widgets.Segmented(c, "pose", PoseNames, (int)o.PointerPose);
             if (p >= 0) Set(c, o with { PointerPose = (PointerPose)p });
             Widgets.Space(c, 0.5f);
@@ -105,10 +103,11 @@ public sealed class InputPage
     static void DrawBehaviour(UiContext c)
     {
         var o = c.State.Input.Options;
-        var rowH = c.M.RowH * 0.75f;
+        var rowH = c.M.RowH * 0.7f;
         if (Widgets.BeginPanel(c, "##behaviour"))
         {
-            Widgets.Section(c, "ПОВЕДЕНИЕ");
+            ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(c.M.ItemSpacing.X, c.M.Gap * 0.6f));
+            Widgets.SectionLabel(c, "ПОВЕДЕНИЕ");
             var v = o.GiveFocus;
             if (Widgets.ToggleRow(c, "##focus", "Отдавать фокус окну при клике", ref v, null, true, 0, rowH))
                 Set(c, o with { GiveFocus = v });
@@ -124,6 +123,13 @@ public sealed class InputPage
             v = o.Haptics;
             if (Widgets.ToggleRow(c, "##haptics", "Вибрация", ref v, null, true, 0, rowH))
                 Set(c, o with { Haptics = v });
+            v = o.ControllersOnly;
+            if (Widgets.ToggleRow(c, "##controllersOnly", "Только контроллеры", ref v, null, true, 0, rowH))
+                Set(c, o with { ControllersOnly = v });
+            ImGui.PushFont(c.Fonts.Regular, c.M.SmallSize);
+            Widgets.MutedWrapped(c, "Включено: лазеры и кнопки работают только с контроллеров, отслеживание рук игнорируется");
+            ImGui.PopFont();
+            ImGui.PopStyleVar();
         }
         Widgets.EndPanel();
     }

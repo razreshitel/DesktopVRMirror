@@ -12,21 +12,16 @@ public sealed class ActivePage
 
     static readonly string[] AnchorNames = { "Мир", "Голова", "Левая рука", "Правая рука" };
     static readonly string[] PresetNames = { "Свой", "Часы", "Предплечье", "Над ладонью" };
-    static readonly string[] Axes = { "X", "Y", "Z" };
 
     string? _selOverlay;
     SourceKind _pendingKind;
     string? _pendingSource;
-    int _forceTab;
 
     public ActivePage()
     {
-        // screenshots: DVRM_UI_SEL=<overlay id>, DVRM_UI_TAB=0..3
+        // screenshots: DVRM_UI_SEL=<overlay id>
         _selOverlay = Environment.GetEnvironmentVariable("DVRM_UI_SEL");
-        if (int.TryParse(Environment.GetEnvironmentVariable("DVRM_UI_TAB"), out var tab)) _forceTab = tab + 1;
     }
-
-    ImGuiTabItemFlags TabFlags(int index) => _forceTab == index + 1 ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None;
 
     // select once the overlay for this source appears
     public void Select(SourceKind kind, string sourceId)
@@ -160,9 +155,14 @@ public sealed class ActivePage
                 badge = "закрыто";
                 badgeCol = c.T.Warn;
             }
-            else if (!o.Visible)
+            else if (o.Hidden)
             {
                 badge = "скрыт";
+                badgeCol = c.T.TextMuted;
+            }
+            else if (!o.Visible)
+            {
+                badge = "не виден";
                 badgeCol = c.T.TextMuted;
             }
             Widgets.RowText(c, start, rowH, avail - c.M.Gap * 2, o.Title, o.SourceAvailable, Describe(o), null, badge, badgeCol);
@@ -190,29 +190,43 @@ public sealed class ActivePage
     {
         var s = c.State;
         var avail = ImGui.GetContentRegionAvail().X;
-        var closeW = c.IsDashboard ? 150f : 110f;
         var isMon = ov.Source == SourceKind.Monitor;
 
-        var top = ImGui.GetCursorScreenPos();
         ImGui.PushFont(c.Fonts.Bold, c.M.FontSize);
-        var title = Widgets.Ellipsis(ov.Title, avail - closeW - c.M.Gap);
+        var title = Widgets.Ellipsis(ov.Title, avail);
         ImGui.PopFont();
         Widgets.Bold(c, title);
         var kind = isMon ? "Монитор" : "Окно";
         var fps = ov.CaptureFps > 0 ? $"захват {ov.CaptureFps:0} FPS" : "захват остановлен";
-        var info = $"{kind} {ov.SourceWidth} x {ov.SourceHeight}, {fps}, якорь: {AnchorNames[(int)ov.Anchor].ToLowerInvariant()}" + (ov.Visible ? "" : ", скрыт");
+        var state = ov.Hidden ? ", скрыт" : ov.Visible ? "" : ", не виден";
+        var info = $"{kind} {ov.SourceWidth} x {ov.SourceHeight}, {fps}, якорь: {AnchorNames[(int)ov.Anchor].ToLowerInvariant()}" + state;
         ImGui.PushFont(c.Fonts.Regular, c.M.SmallSize);
-        info = Widgets.Ellipsis(info, avail - closeW - c.M.Gap);
+        info = Widgets.Ellipsis(info, avail);
         ImGui.PopFont();
         Widgets.Small(c, info);
-        var afterHead = ImGui.GetCursorScreenPos();
-        ImGui.SetCursorScreenPos(new Vector2(top.X + avail - closeW, top.Y));
-        if (Widgets.BigButton(c, isMon ? "Выключить" : "Закрыть", closeW, danger: true))
+        Widgets.Space(c, 0.25f);
+
+        // header toggles
+        var gap = c.M.Gap * 0.5f;
+        if (IconButtons.Draw(c, "##cursor", UiIcon.Cursor, "Курсор", ov.Cursor))
+            c.Backend.UpdateOverlay(new OverlayPatch(ov.Id, Cursor: !ov.Cursor));
+        ImGui.SameLine(0, gap);
+        if (IconButtons.Draw(c, "##locked", UiIcon.Lock, "Замок", ov.Locked))
+            c.Backend.UpdateOverlay(new OverlayPatch(ov.Id, Locked: !ov.Locked));
+        ImGui.SameLine(0, gap);
+        if (IconButtons.Draw(c, "##through", UiIcon.Through, "Сквозь", ov.ClickThrough))
+            c.Backend.UpdateOverlay(new OverlayPatch(ov.Id, ClickThrough: !ov.ClickThrough));
+        ImGui.SameLine(0, gap);
+        if (IconButtons.Draw(c, "##hidden", ov.Hidden ? UiIcon.EyeOff : UiIcon.Eye, ov.Hidden ? "Показать" : "Скрыть", ov.Hidden))
+            c.Backend.UpdateOverlay(new OverlayPatch(ov.Id, Hidden: !ov.Hidden));
+        var delW = IconButtons.Width(c, "Удалить");
+        ImGui.SameLine(ImGui.GetCursorPosX() + ImGui.GetContentRegionAvail().X - delW);
+        if (IconButtons.Draw(c, "##remove", UiIcon.Trash, "Удалить", false, danger: true))
         {
             c.Backend.RemoveOverlay(ov.Id);
             Select(ov.Source, ov.SourceId);
         }
-        ImGui.SetCursorScreenPos(afterHead);
+        Widgets.Space(c, 0.25f);
 
         if (!ov.SourceAvailable)
             Widgets.Note(c, c.T.Warn, isMon ? "Монитор отключён, оверлей ждёт его возвращения." : "Окно закрыто, ждёт повторного открытия.");
@@ -220,37 +234,11 @@ public sealed class ActivePage
             Widgets.Note(c, c.T.Warn, "Левый контроллер не найден: оверлей скрыт, пока контроллер выключен.");
         if (ov.Anchor == AnchorKind.RightHand && !s.Controllers.Right)
             Widgets.Note(c, c.T.Warn, "Правый контроллер не найден: оверлей скрыт, пока контроллер выключен.");
-        Widgets.Space(c, 0.5f);
 
-        if (ImGui.BeginTabBar("##tabs", ImGuiTabBarFlags.NoTooltip))
-        {
-            if (ImGui.BeginTabItem("Вид", TabFlags(0)))
-            {
-                Widgets.Space(c, 0.5f);
-                DrawLook(c, ov);
-                ImGui.EndTabItem();
-            }
-            if (ImGui.BeginTabItem("Якорь", TabFlags(1)))
-            {
-                Widgets.Space(c, 0.5f);
-                DrawAnchor(c, ov);
-                ImGui.EndTabItem();
-            }
-            if (ImGui.BeginTabItem("Смещение", TabFlags(2)))
-            {
-                Widgets.Space(c, 0.5f);
-                DrawOffset(c, ov);
-                ImGui.EndTabItem();
-            }
-            if (ImGui.BeginTabItem("Захват", TabFlags(3)))
-            {
-                Widgets.Space(c, 0.5f);
-                DrawCapture(c, ov);
-                ImGui.EndTabItem();
-            }
-            ImGui.EndTabBar();
-            _forceTab = 0;
-        }
+        Widgets.Section(c, "ВИД");
+        DrawLook(c, ov);
+        Widgets.Space(c, 0.5f);
+        DrawAnchor(c, ov);
     }
 
     static void DrawLook(UiContext c, OverlayView ov)
@@ -277,7 +265,7 @@ public sealed class ActivePage
         var hand = IsHand(ov.Anchor);
         var half = (ImGui.GetContentRegionAvail().X - c.M.Gap) / 2f;
 
-        Widgets.SectionLabel(c, "ЯКОРЬ");
+        Widgets.Section(c, "ЯКОРЬ");
         var a = Widgets.Segmented(c, "anchor", AnchorNames, (int)ov.Anchor);
         if (a >= 0 && a != (int)ov.Anchor) c.Backend.UpdateOverlay(new OverlayPatch(ov.Id, Anchor: (AnchorKind)a));
 
@@ -306,85 +294,20 @@ public sealed class ActivePage
         else if (ov.Anchor == AnchorKind.Head)
         {
             Widgets.Space(c, 0.5f);
-            Widgets.MutedWrapped(c, "Окно следует за головой. Смещение задаётся на вкладке Смещение.");
+            Widgets.MutedWrapped(c, "Окно следует за головой. Положение задаётся захватом (grip).");
             Widgets.Space(c, 0.5f);
             if (Widgets.BigButton(c, "Снять в мир", half)) c.Backend.DetachToWorld(ov.Id);
         }
         else
         {
             Widgets.Space(c, 0.5f);
-            Widgets.MutedWrapped(c, "Окно висит в мире. Его можно схватить контроллером (grip) или задать положение на вкладке Смещение.");
+            Widgets.MutedWrapped(c, "Окно висит в мире. Его можно схватить контроллером (grip) и передвинуть.");
         }
-    }
-
-    static void DrawOffset(UiContext c, OverlayView ov)
-    {
-        var pl = ov.Placement;
-        var max = ov.Anchor switch
-        {
-            AnchorKind.Head => Limits.HeadOffsetMax,
-            AnchorKind.World => Limits.WorldOffsetMax,
-            _ => Limits.HandOffsetMax,
-        };
-        var fmt = max <= 1f ? "%.2f м" : "%.1f м";
-        var avail = ImGui.GetContentRegionAvail().X;
-        var half = (avail - c.M.Gap) / 2f;
-        var x0 = ImGui.GetCursorPosX();
-        var x1 = x0 + half + c.M.Gap;
-        var labelW = c.M.FontSize * 1.6f;
-
-        var y = ImGui.GetCursorPosY();
-        Widgets.SectionLabel(c, "СМЕЩЕНИЕ, М");
-        ImGui.SetCursorPos(new Vector2(x1, y));
-        Widgets.SectionLabel(c, "ПОВОРОТ, ГРАДУСЫ");
-
-        var pos = pl.Position;
-        var rot = pl.RotationDeg;
-        var posChanged = false;
-        var rotChanged = false;
-        for (var i = 0; i < 3; i++)
-        {
-            var pv = pos[i];
-            var rv = rot[i];
-            var rowY = ImGui.GetCursorPosY();
-            if (Widgets.SliderCell("##p" + i, Axes[i], ref pv, -max, max, fmt, x0, half, labelW))
-            {
-                pos[i] = pv;
-                posChanged = true;
-            }
-            ImGui.SetCursorPosY(rowY);
-            if (Widgets.SliderCell("##r" + i, Axes[i], ref rv, -180f, 180f, "%.0f", x1, half, labelW))
-            {
-                rot[i] = rv;
-                rotChanged = true;
-            }
-        }
-        if (posChanged) c.Backend.UpdateOverlay(new OverlayPatch(ov.Id, Position: pos));
-        if (rotChanged) c.Backend.UpdateOverlay(new OverlayPatch(ov.Id, RotationDeg: rot));
-
-        if (IsHand(ov.Anchor) && pl.Preset != HandPreset.Custom)
-            Widgets.Small(c, "Поверх пресета. Сдвиг ползунка переключает пресет на \"Свой\".");
 
         Widgets.Space(c, 0.5f);
         if (Widgets.BigButton(c, "Сбросить позицию", half)) c.Backend.ResetPosition(ov.Id);
         ImGui.SameLine(0, c.M.Gap);
         if (Widgets.BigButton(c, "Повернуть к себе", half)) c.Backend.FaceMe(ov.Id);
-    }
-
-    static void DrawCapture(UiContext c, OverlayView ov)
-    {
-        var cursor = ov.Cursor;
-        if (Widgets.ToggleRow(c, "##cursor", "Показывать курсор", ref cursor, "Курсор мыши виден на оверлее"))
-            c.Backend.UpdateOverlay(new OverlayPatch(ov.Id, Cursor: cursor));
-
-        Widgets.Section(c, "ЛАЗЕР");
-        var locked = ov.Locked;
-        if (Widgets.ToggleRow(c, "##locked", "Заблокировать", ref locked, "Нельзя схватить, двигать и масштабировать"))
-            c.Backend.UpdateOverlay(new OverlayPatch(ov.Id, Locked: locked));
-
-        var ct = ov.ClickThrough;
-        if (Widgets.ToggleRow(c, "##clickthrough", "Клик сквозь", ref ct, "Лазер проходит сквозь окно в игру"))
-            c.Backend.UpdateOverlay(new OverlayPatch(ov.Id, ClickThrough: ct));
     }
 
     // crop as percent from each edge
