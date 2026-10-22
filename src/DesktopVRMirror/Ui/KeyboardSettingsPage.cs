@@ -8,7 +8,7 @@ namespace DesktopVRMirror.Ui;
 // keyboard format, languages, behaviour, preview
 public sealed class KeyboardSettingsPage
 {
-    static readonly string[] AutoShowNames = { "Всегда", "После клика контроллером", "Никогда" };
+    static readonly string[] AutoShowNames = { "Всегда", "После клика", "Никогда" };
     static readonly string[] ModeNames = { "Unicode", "Сканкоды" };
 
     readonly KeyboardRenderer _preview = new();
@@ -106,7 +106,7 @@ public sealed class KeyboardSettingsPage
                     var list = order.ToList();
                     if (on) list.Add(lang.Id);
                     else if (list.Count > 1) list.Remove(lang.Id);
-                    var def = list.Contains(k.Language) ? k.Language : list[0];
+                    var def = k.Language is { } cur && list.Contains(cur) ? cur : list[0];
                     Set(c, k with { Languages = list, Language = def });
                 }
 
@@ -143,6 +143,7 @@ public sealed class KeyboardSettingsPage
                 ImGui.PopID();
             }
             SmallWrapped(c, "Сканкоды: для игр и программ без Unicode-ввода, нужна синхронизация раскладки Windows.");
+            SmallWrapped(c, "Ctrl+Shift или Alt+Shift с клавиатуры уходят в Windows как обычно; подпись языка при этом переключается на следующий включённый (предположение, Windows не сообщает свою раскладку).");
             SmallWrapped(c, "Свои языки: " + Path.Combine(KeyboardData.UserDir, "languages") + ", образец example-de.json");
         }
         Widgets.EndPanel();
@@ -156,7 +157,7 @@ public sealed class KeyboardSettingsPage
             if (Widgets.ToggleRow(c, "##sync", "Переключать раскладку Windows", ref sync, "Вместе с языком клавиатуры", true, 0, rowH))
                 Set(c, k with { SyncWindowsLayout = sync });
 
-            Widgets.Small(c, "Автопоказ при фокусе в поле ввода");
+            Widgets.Small(c, "Автопоказ при фокусе в поле ввода (после клика: только после клика контроллером)");
             var auto = Widgets.Segmented(c, "autoshow", AutoShowNames, (int)k.AutoShow);
             if (auto >= 0) Set(c, k with { AutoShow = (KeyboardAutoShow)auto });
 
@@ -169,9 +170,16 @@ public sealed class KeyboardSettingsPage
             if (Widgets.SliderRow(c, "##alpha", "Непрозрачность", ref alpha, Limits.AlphaMin * 100f, 100f, "%.0f %%", labelW))
                 Set(c, k with { Alpha = alpha / 100f });
 
+            var face = k.FaceUser;
+            if (Widgets.ToggleRow(c, "##face", "Поворачиваться к пользователю", ref face, "При показе клавиатура смотрит на вас", true, 0, rowH))
+                Set(c, k with { FaceUser = face });
             var remember = k.RememberPosition;
-            if (Widgets.ToggleRow(c, "##remember", "Запоминать положение", ref remember, "Выключено: каждый показ перед собой", true, 0, rowH))
+            if (Widgets.ToggleRow(c, "##remember", "Запоминать место", ref remember, null, true, 0, rowH))
                 Set(c, k with { RememberPosition = remember });
+            SmallWrapped(c, "Клавиатура появляется там, куда её перетащили последний раз. Выключено: каждый показ перед собой.");
+            if (Widgets.BigButton(c, "Сбросить место", c.IsDashboard ? 200 : 160, enabled: k.PositionSaved))
+                Set(c, k with { PositionSaved = false });
+            Widgets.Space(c, 0.25f);
             var haptics = k.Haptics;
             if (Widgets.ToggleRow(c, "##haptics", "Вибрация при нажатии", ref haptics, null, true, 0, rowH))
                 Set(c, k with { Haptics = haptics });
