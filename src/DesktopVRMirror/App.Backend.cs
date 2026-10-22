@@ -353,6 +353,8 @@ sealed partial class App
             Hand = watch.Hand == AnchorKind.RightHand ? AnchorKind.RightHand : AnchorKind.LeftHand,
         };
         _watchPage = Math.Clamp(_watchPage, 0, Math.Max(0, watch.Pages.Count - 1));
+        var w = _settings.Value.Watch;
+        Log.Info($"Watch saved: locked={w.Locked} offset={w.Offset} rot={w.RotationDeg} width={w.WidthMeters:0.###}");
         _settings.MarkDirty();
     });
 
