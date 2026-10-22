@@ -71,6 +71,7 @@ public sealed class WatchRenderer
             case WatchCatalog.BatteryLeft: DrawBattery(f, min, max, BatteryDevice.LeftController, "Левый"); break;
             case WatchCatalog.BatteryRight: DrawBattery(f, min, max, BatteryDevice.RightController, "Правый"); break;
             case WatchCatalog.AddWindow: DrawAddWindow(f, min, max); break;
+            case WatchCatalog.WatchLock: DrawWatchLock(f, min, max); break;
             case WatchCatalog.Selected: DrawSelected(f, w, min, max); break;
             default:
                 if (WatchCatalog.ActionOf(w.Type) is { } actionId) DrawActionButton(f, min, max, actionId);
@@ -131,6 +132,13 @@ public sealed class WatchRenderer
     static void WrappedCentered(ImFontPtr font, float size, Vector2 center, float maxW, Vector4 col, string text)
     {
         var lines = Wrap(font, size, text, maxW);
+        // shrink for words wider than the tile
+        var widest = lines.Count == 0 ? 0 : lines.Max(l => Measure(font, size, l).X);
+        if (widest > maxW)
+        {
+            size = MathF.Max(size * maxW / widest, size * 0.5f);
+            lines = Wrap(font, size, text, maxW);
+        }
         var lineH = size * 1.1f;
         var y = center.Y - lineH * lines.Count / 2f;
         foreach (var l in lines)
@@ -476,6 +484,21 @@ public sealed class WatchRenderer
             Centered(f.Fonts.Bold, size, (bmin + bmax) / 2f, col, it.Label);
             if (clicked) it.Act();
         }
+    }
+
+    // toggles WatchSettings.Locked
+    void DrawWatchLock(Frame f, Vector2 min, Vector2 max)
+    {
+        var w = f.State.Watch;
+        var (clicked, hovered, held) = Hit(f, "##lock", min, max);
+        ButtonFace(f, min, max, w.Locked, hovered, held, out var textCol);
+        if (clicked) f.Backend.SetWatch(w with { Locked = !w.Locked });
+        var center = (min + max) / 2f;
+        var innerW = max.X - min.X - f.Cell * 0.16f;
+        WrappedCentered(f.Fonts.Bold, f.Cell * 0.17f, center - new Vector2(0, f.Cell * 0.07f), innerW, textCol, "Замок");
+        var sub = w.Locked ? "часы закреплены" : "можно двигать";
+        var subCol = w.Locked ? textCol : f.T.TextMuted;
+        Centered(f.Fonts.Regular, Fit(f.Fonts.Regular, f.Cell * 0.12f, innerW, sub, f.Cell * 0.08f), new Vector2(center.X, max.Y - f.Cell * 0.18f), subCol, sub);
     }
 
     static void Unknown(Frame f, WatchWidget w, Vector2 min, Vector2 max)

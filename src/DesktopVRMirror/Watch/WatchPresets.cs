@@ -66,6 +66,7 @@ public static class WatchPresets
         _initialized = true;
         var w = backend.State.Watch;
         if (w.Pages.Count > 0) return;
-        backend.SetWatch(Apply(w, Find(w.PresetId)));
+        // screenshots: DVRM_UI_WATCH_PRESET
+        backend.SetWatch(Apply(w, Find(Environment.GetEnvironmentVariable("DVRM_UI_WATCH_PRESET") ?? w.PresetId)));
     }
 }
