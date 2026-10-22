@@ -30,6 +30,27 @@ sealed partial class App
         _focus.Changed += f => Post(() => OnFocus(f));
     }
 
+    // visible window closest to the view direction
+    (System.Numerics.Matrix4x4 world, float height)? WindowInView()
+    {
+        if (_overlays == null || !_devices.TryHmd(out var hmd)) return null;
+        var fwd = -System.Numerics.Vector3.Normalize(new System.Numerics.Vector3(hmd.M31, hmd.M32, hmd.M33));
+        (System.Numerics.Matrix4x4, float)? best = null;
+        var bestCos = MathF.Cos(35f * MathF.PI / 180f);
+        foreach (var o in _overlays.Overlays)
+        {
+            if (!o.AppliedVisible || o.Texture.Width == 0 || !OverlayManager.TryWorldPose(o.S, _devices, out var w)) continue;
+            var dir = w.Translation - hmd.Translation;
+            if (dir.LengthSquared() < 1e-4f) continue;
+            var cos = System.Numerics.Vector3.Dot(System.Numerics.Vector3.Normalize(dir), fwd);
+            if (cos <= bestCos) continue;
+            bestCos = cos;
+            var c = o.S.Crop;
+            best = (w, o.S.Width * o.Texture.Height * (c.V1 - c.V0) / (o.Texture.Width * (c.U1 - c.U0)));
+        }
+        return best;
+    }
+
     void StopKeyboard()
     {
         _focus?.Dispose();
@@ -61,7 +82,7 @@ sealed partial class App
         {
             if (_keyboard is { Visible: false })
             {
-                _keyboard.Show(_devices);
+                _keyboard.Show(_devices, WindowInView());
                 _autoShown = true;
             }
             _shownFor = f.Window;
@@ -138,7 +159,7 @@ sealed partial class App
     public void ShowKeyboard(bool show) => Post(() =>
     {
         if (_keyboard == null) return;
-        if (show) _keyboard.Show(_devices);
+        if (show) _keyboard.Show(_devices, WindowInView());
         else _keyboard.Hide();
         _autoShown = false;
     });

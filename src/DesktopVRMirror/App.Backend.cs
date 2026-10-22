@@ -75,7 +75,7 @@ sealed partial class App
         {
             if (_keyboard == null) return;
             if (_keyboard.Visible) _keyboard.Hide();
-            else _keyboard.Show(_devices);
+            else _keyboard.Show(_devices, WindowInView());
             _autoShown = false;
         }), () => _keyboard?.Visible ?? false));
         Actions.Register(new ActionInfo(ActionIds.ToggleWatch, "Показать часы", "watch", () => Post(() => _watch?.ToggleButtonVisibility())));

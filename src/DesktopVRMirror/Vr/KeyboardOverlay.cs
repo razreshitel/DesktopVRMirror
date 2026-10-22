@@ -56,11 +56,21 @@ sealed class KeyboardOverlay : IMovable, IDisposable
         _dirty = true;
     }
 
-    public void Show(Devices devices)
+    // below: world pose and height of the window in view
+    public void Show(Devices devices, (Matrix4x4 world, float height)? below = null)
     {
         if (Visible) return;
         Visible = true;
         if (_s.RememberPosition && _s.PositionSaved) _world = VrMath.Pose(_s.Position, _s.RotationDeg);
+        else if (below is { } b && devices.TryHmd(out var hmd))
+        {
+            var up = Vector3.Normalize(new Vector3(b.world.M21, b.world.M22, b.world.M23));
+            var normal = Vector3.Normalize(new Vector3(b.world.M31, b.world.M32, b.world.M33));
+            var kbH = _width * _s.AspectHW;
+            var pos = b.world.Translation - up * (b.height / 2f + kbH / 2f + 0.04f) + normal * 0.03f;
+            _world = Matrix4x4.CreateTranslation(pos);
+            FaceToward(hmd.Translation, 1f);
+        }
         else
         {
             // low, tilted toward the user

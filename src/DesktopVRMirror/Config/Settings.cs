@@ -76,9 +76,11 @@ sealed class Settings
 
 sealed class SettingsStore
 {
-    static readonly JsonSerializerOptions Json = new()
+    // Vector3 keeps X/Y/Z in fields
+    public static readonly JsonSerializerOptions Json = new()
     {
         WriteIndented = true,
+        IncludeFields = true,
         Converters = { new JsonStringEnumConverter() },
     };
 

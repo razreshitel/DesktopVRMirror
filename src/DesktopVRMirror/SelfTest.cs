@@ -75,6 +75,17 @@ static class SelfTest
         var a = Matrix4x4.CreateTranslation(0, 1.4f, -2f) * delta;
         Check("recenter moves front to new frame", Near(a.Translation, Vector3.Transform(new Vector3(0, 1.4f, -2f), next)));
 
+        // settings roundtrip
+        var st = new Settings
+        {
+            Watch = WatchSettings.Default with { Locked = false, Offset = new Vector3(0.01f, 0.02f, 0.03f), RotationDeg = new Vector3(5, 6, 7) },
+            Keyboard = KeyboardSettings.Default with { Position = new Vector3(1, 2, 3), PositionSaved = true },
+        };
+        var back = System.Text.Json.JsonSerializer.Deserialize<Settings>(System.Text.Json.JsonSerializer.Serialize(st, SettingsStore.Json), SettingsStore.Json)!;
+        Check("watch locked survives save", back.Watch.Locked == false);
+        Check($"watch offset survives save {back.Watch.Offset}", Near(back.Watch.Offset, st.Watch.Offset, 1e-4f) && Near(back.Watch.RotationDeg, st.Watch.RotationDeg, 1e-3f));
+        Check($"keyboard position survives save {back.Keyboard.Position}", Near(back.Keyboard.Position, new Vector3(1, 2, 3), 1e-4f) && back.Keyboard.PositionSaved);
+
         File.WriteAllText(outFile, sb.ToString());
         return fails;
     }
