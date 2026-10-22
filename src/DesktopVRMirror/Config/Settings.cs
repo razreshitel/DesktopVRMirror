@@ -1,0 +1,97 @@
+using System.Numerics;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using DesktopVRMirror.Contracts;
+
+namespace DesktopVRMirror.Config;
+
+sealed class OverlaySettings
+{
+    public bool Enabled { get; set; }
+    public float Width { get; set; } = 2f;
+    public float Alpha { get; set; } = 1f;
+    public float Curvature { get; set; }
+    public CropRect Crop { get; set; } = CropRect.Full;
+    public bool Cursor { get; set; } = true;
+    public bool Locked { get; set; }
+    public bool ClickThrough { get; set; }
+    public AnchorKind Anchor { get; set; } = AnchorKind.World;
+    public float[]? Position { get; set; }
+    public float[]? Rotation { get; set; }
+
+    [JsonIgnore]
+    public Matrix4x4 Transform
+    {
+        get
+        {
+            var p = Position is { Length: 3 } a ? new Vector3(a[0], a[1], a[2]) : Vector3.Zero;
+            var r = Rotation is { Length: 4 } b ? new Quaternion(b[0], b[1], b[2], b[3]) : Quaternion.Identity;
+            return Matrix4x4.CreateFromQuaternion(r) * Matrix4x4.CreateTranslation(p);
+        }
+        set
+        {
+            Matrix4x4.Decompose(value, out _, out var r, out var p);
+            Position = new[] { p.X, p.Y, p.Z };
+            Rotation = new[] { r.X, r.Y, r.Z, r.W };
+        }
+    }
+}
+
+sealed class Settings
+{
+    public int Version { get; set; } = 1;
+    public string Theme { get; set; } = "graphite";
+    public bool AllLocked { get; set; }
+    public bool AllClickThrough { get; set; }
+    public Dictionary<string, OverlaySettings> Monitors { get; set; } = new();
+}
+
+sealed class SettingsStore
+{
+    static readonly JsonSerializerOptions Json = new()
+    {
+        WriteIndented = true,
+        Converters = { new JsonStringEnumConverter() },
+    };
+
+    long _dirtyAt;
+    public Settings Value { get; private set; } = new();
+
+    public void Load()
+    {
+        try
+        {
+            if (File.Exists(Paths.SettingsFile))
+                Value = JsonSerializer.Deserialize<Settings>(File.ReadAllText(Paths.SettingsFile), Json) ?? new();
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Settings load, using defaults", ex);
+            try { File.Copy(Paths.SettingsFile, Paths.SettingsFile + ".broken", true); } catch { }
+            Value = new();
+        }
+    }
+
+    public void MarkDirty()
+    {
+        if (_dirtyAt == 0) _dirtyAt = Environment.TickCount64;
+    }
+
+    // debounced save
+    public void Tick(bool force = false)
+    {
+        if (_dirtyAt == 0) return;
+        if (!force && Environment.TickCount64 - _dirtyAt < 1000) return;
+        _dirtyAt = 0;
+        try
+        {
+            var tmp = Paths.SettingsFile + ".tmp";
+            File.WriteAllText(tmp, JsonSerializer.Serialize(Value, Json));
+            File.Move(tmp, Paths.SettingsFile, true);
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Settings save", ex);
+        }
+    }
+}

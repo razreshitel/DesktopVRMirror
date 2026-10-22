@@ -9,14 +9,20 @@ sealed class TrayIcon : ApplicationContext
     readonly NotifyIcon _icon;
     readonly ToolStripMenuItem _status;
     readonly System.Windows.Forms.Timer _timer;
+    readonly SettingsWindow _window;
 
     public TrayIcon(App app)
     {
         _app = app;
+        _window = new SettingsWindow();
+        _app.AttachWindow(_window);
+        _app.SettingsRequested += () => _window.BeginInvoke(ShowSettings);
+
         _status = new ToolStripMenuItem("Starting...") { Enabled = false };
         var menu = new ContextMenuStrip();
         menu.Items.Add(_status);
         menu.Items.Add(new ToolStripSeparator());
+        menu.Items.Add("Settings", null, (_, _) => ShowSettings());
         menu.Items.Add("Open log", null, (_, _) => Process.Start(new ProcessStartInfo(Log.FilePath) { UseShellExecute = true }));
         menu.Items.Add("Register in SteamVR (autostart)", null, (_, _) => _app.RegisterManifest(Notify));
         menu.Items.Add("Unregister from SteamVR", null, (_, _) => _app.UnregisterManifest(Notify));
@@ -30,12 +36,20 @@ sealed class TrayIcon : ApplicationContext
             ContextMenuStrip = menu,
             Visible = true,
         };
+        _icon.DoubleClick += (_, _) => ShowSettings();
 
         _timer = new System.Windows.Forms.Timer { Interval = 1000 };
         _timer.Tick += (_, _) => Refresh();
         _timer.Start();
 
-        _app.Exited += () => _icon.ContextMenuStrip.BeginInvoke(ExitThread);
+        _app.Exited += () => _window.BeginInvoke(ExitThread);
+    }
+
+    void ShowSettings()
+    {
+        _window.Show();
+        if (_window.WindowState == FormWindowState.Minimized) _window.WindowState = FormWindowState.Normal;
+        _window.Activate();
     }
 
     void Refresh()
@@ -50,13 +64,14 @@ sealed class TrayIcon : ApplicationContext
     }
 
     void Notify(string result) =>
-        _icon.ContextMenuStrip!.BeginInvoke(() => _icon.ShowBalloonTip(3000, "DesktopVRMirror", result, ToolTipIcon.Info));
+        _window.BeginInvoke(() => _icon.ShowBalloonTip(3000, "DesktopVRMirror", result, ToolTipIcon.Info));
 
     protected override void ExitThreadCore()
     {
         _timer.Dispose();
         _icon.Visible = false;
         _icon.Dispose();
+        _window.Dispose();
         base.ExitThreadCore();
     }
 }

@@ -6,7 +6,7 @@ namespace DesktopVRMirror.Tray;
 // desktop host for the ImGui settings UI
 sealed class SettingsWindow : Form
 {
-    public volatile bool Shown;
+    public volatile bool IsShown;
     public volatile int ClientW, ClientH;
     public IntPtr Hwnd { get; private set; }
     public Action<UiInput>? Input;
@@ -36,13 +36,13 @@ sealed class SettingsWindow : Form
     protected override void OnVisibleChanged(EventArgs e)
     {
         base.OnVisibleChanged(e);
-        Shown = Visible && WindowState != FormWindowState.Minimized;
+        IsShown = Visible && WindowState != FormWindowState.Minimized;
     }
 
     protected override void OnSizeChanged(EventArgs e)
     {
         base.OnSizeChanged(e);
-        Shown = Visible && WindowState != FormWindowState.Minimized;
+        IsShown = Visible && WindowState != FormWindowState.Minimized;
     }
 
     protected override void OnFormClosing(FormClosingEventArgs e)

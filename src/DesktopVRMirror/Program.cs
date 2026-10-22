@@ -58,6 +58,7 @@ static class Program
         using var app = new App();
         var tray = new TrayIcon(app);
         app.Start();
+        if (args.Contains("--show-settings")) app.Actions.Invoke(Contracts.ActionIds.OpenSettings);
         Application.Run(tray);
         Log.Info("Exit");
         return 0;
