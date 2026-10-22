@@ -54,6 +54,7 @@ public sealed class InputPage
         var o = c.State.Input.Options;
         if (Widgets.BeginPanel(c, "##laser"))
         {
+            ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(c.M.ItemSpacing.X, c.M.Gap * 0.6f));
             Widgets.Section(c, "ЛАЗЕР");
             Widgets.Small(c, "Когда показывать лазеры");
             var m = Widgets.Segmented(c, "mode", LaserModes, (int)o.LaserMode);
@@ -63,12 +64,40 @@ public sealed class InputPage
             Widgets.Small(c, "Источник позы луча");
             var p = Widgets.Segmented(c, "pose", PoseNames, (int)o.PointerPose);
             if (p >= 0) Set(c, o with { PointerPose = (PointerPose)p });
-            Widgets.Small(c, "Подберите источник и наклон, чтобы луч совпал с лазером VRChat");
-
             Widgets.Space(c, 0.5f);
+            var fp = ImGui.GetStyle().FramePadding;
+            var resetH = c.M.SmallSize + fp.Y * 2;
+            var resetW = c.IsDashboard ? 110f : 84f;
+            var rowY = ImGui.GetCursorPosY();
+            ImGui.SetCursorPosY(rowY + (resetH - c.M.SmallSize) / 2f);
+            Widgets.Small(c, "Направление луча");
+            ImGui.SameLine(ImGui.GetContentRegionAvail().X + ImGui.GetCursorPosX() - resetW);
+            ImGui.SetCursorPosY(rowY);
+            var isZero = o.PointerPitchDeg == 0f && o.PointerYawDeg == 0f;
+            ImGui.PushFont(c.Fonts.Regular, c.M.SmallSize);
+            if (!isZero) ImGui.PushStyleColor(ImGuiCol.Text, c.T.Accent);
+            if (ImGui.Button("Сброс", new Vector2(resetW, resetH)) && !isZero) Set(c, o with { PointerPitchDeg = 0f, PointerYawDeg = 0f });
+            if (!isZero) ImGui.PopStyleColor();
+            ImGui.PopFont();
+
+            const string pitchLabel = "Наклон вверх/вниз";
+            const string yawLabel = "Поворот влево/вправо";
+            ImGui.PushFont(c.Fonts.Regular, c.M.FontSize);
+            var labelW = MathF.Max(ImGui.CalcTextSize(pitchLabel).X, ImGui.CalcTextSize(yawLabel).X) + c.M.Gap;
+            ImGui.PopFont();
             var pitch = o.PointerPitchDeg;
-            if (Widgets.SliderRow(c, "##pitch", "Наклон луча", ref pitch, -45f, 45f, "%.0f град."))
+            if (Widgets.StepSliderRow(c, "##pitch", pitchLabel, ref pitch, -45f, 45f, 0.5f, "%.1f град.", labelW))
                 Set(c, o with { PointerPitchDeg = pitch });
+            var yaw = o.PointerYawDeg;
+            if (Widgets.StepSliderRow(c, "##yaw", yawLabel, ref yaw, -45f, 45f, 0.5f, "%.1f град.", labelW))
+                Set(c, o with { PointerYawDeg = yaw });
+
+            ImGui.PushFont(c.Fonts.Regular, c.M.SmallSize);
+            ImGui.PushStyleColor(ImGuiCol.Text, c.T.TextMuted);
+            ImGui.TextWrapped("Наведи свой лазер и лазер VRChat на одну точку и подгони обе оси");
+            ImGui.PopStyleColor();
+            ImGui.PopFont();
+            ImGui.PopStyleVar();
         }
         Widgets.EndPanel();
     }
@@ -76,7 +105,7 @@ public sealed class InputPage
     static void DrawBehaviour(UiContext c)
     {
         var o = c.State.Input.Options;
-        var rowH = c.M.RowH * 0.8f;
+        var rowH = c.M.RowH * 0.75f;
         if (Widgets.BeginPanel(c, "##behaviour"))
         {
             Widgets.Section(c, "ПОВЕДЕНИЕ");
