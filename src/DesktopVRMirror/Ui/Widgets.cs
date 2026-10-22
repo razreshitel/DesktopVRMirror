@@ -183,13 +183,54 @@ public static class Widgets
     {
         var avail = ImGui.GetContentRegionAvail().X;
         if (labelW <= 0) labelW = c.IsDashboard ? 200 : 150;
+        var x = ImGui.GetCursorPosX();
         var y = ImGui.GetCursorPosY();
         ImGui.SetCursorPosY(y + ImGui.GetStyle().FramePadding.Y);
         ImGui.TextUnformatted(label);
-        ImGui.SameLine(labelW);
+        ImGui.SameLine(x + labelW);
         ImGui.SetCursorPosY(y);
         ImGui.SetNextItemWidth(avail - labelW);
         var changed = ImGui.SliderFloat(id, ref v, min, max, format, ImGuiSliderFlags.AlwaysClamp);
+        return changed;
+    }
+
+    // label, "-" slider "+", fine step
+    public static bool StepSliderRow(UiContext c, string id, string label, ref float v, float min, float max, float step, string format, float labelW = 0)
+    {
+        var avail = ImGui.GetContentRegionAvail().X;
+        if (labelW <= 0) labelW = c.IsDashboard ? 200 : 150;
+        var fp = ImGui.GetStyle().FramePadding;
+        var h = c.M.FontSize + fp.Y * 2;
+        var btnW = MathF.Round(h * 1.4f);
+        var gap = c.M.Gap * 0.5f;
+        var x = ImGui.GetCursorPosX();
+        var y = ImGui.GetCursorPosY();
+        ImGui.SetCursorPosY(y + fp.Y);
+        ImGui.TextUnformatted(label);
+        ImGui.SameLine(x + labelW);
+        ImGui.SetCursorPosY(y);
+        ImGui.PushID(id);
+        var changed = false;
+        ImGui.PushFont(c.Fonts.Bold, c.M.FontSize * 1.25f);
+        if (ImGui.Button("-", new Vector2(btnW, h)))
+        {
+            v = MathF.Max(min, v - step);
+            changed = true;
+        }
+        ImGui.PopFont();
+        ImGui.SameLine(0, gap);
+        ImGui.SetNextItemWidth(avail - labelW - (btnW + gap) * 2);
+        changed |= ImGui.SliderFloat("##s", ref v, min, max, format, ImGuiSliderFlags.AlwaysClamp);
+        ImGui.SameLine(0, gap);
+        ImGui.PushFont(c.Fonts.Bold, c.M.FontSize * 1.25f);
+        if (ImGui.Button("+", new Vector2(btnW, h)))
+        {
+            v = MathF.Min(max, v + step);
+            changed = true;
+        }
+        ImGui.PopFont();
+        ImGui.PopID();
+        if (changed) v = MathF.Round(v / step) * step;
         return changed;
     }
 
