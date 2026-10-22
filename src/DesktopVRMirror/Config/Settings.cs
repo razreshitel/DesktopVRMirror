@@ -19,6 +19,9 @@ class OverlaySettings
     public HandPreset Preset { get; set; }
     public bool WristTurnOnly { get; set; } = true;
     public float WristAngle { get; set; } = 45f;
+
+    // stacking, higher is on top
+    public long Order { get; set; }
     public float[]? Position { get; set; }
     public float[]? Rotation { get; set; }
 

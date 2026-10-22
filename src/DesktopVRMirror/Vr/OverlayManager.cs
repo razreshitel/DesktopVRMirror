@@ -32,7 +32,7 @@ sealed class MirrorOverlay : IDisposable
 
     public Matrix4x4? Grid;
 
-    // depth layer, 1 = frontmost
+    // depth layer, higher is in front
     public int Layer;
     public float GridWidth;
 
@@ -52,9 +52,10 @@ sealed class OverlayManager : IDisposable
     static readonly uint EventSize = (uint)Marshal.SizeOf<VREvent_t>();
     const float FadeSeconds = 0.15f;
 
-    // per layer, pushed away from the viewer
+    // per layer, toward the viewer
     public const float LayerGap = 0.003f;
-    public const uint TopSortOrder = 100;
+    public const uint WatchSortOrder = 10;
+    const uint BaseSortOrder = 20;
 
     readonly D3DDevice _dev;
     readonly IDirect3DDevice _winrtDevice;
@@ -102,13 +103,14 @@ sealed class OverlayManager : IDisposable
     // unique depth and draw order, no z-fighting
     void AssignLayers()
     {
+        // newest enabled on top, watch below all
         int layer = 1;
-        foreach (var o in _overlays.Values.OrderBy(x => x.Id, StringComparer.Ordinal))
+        foreach (var o in _overlays.Values.OrderBy(x => x.S.Order).ThenBy(x => x.Id, StringComparer.Ordinal))
         {
             if (o.Layer != layer)
             {
                 o.Layer = layer;
-                o.Overlay.SortOrder = TopSortOrder - (uint)Math.Min(layer, 90);
+                o.Overlay.SortOrder = BaseSortOrder + (uint)layer;
                 o.Dirty = true;
             }
             layer++;
@@ -175,7 +177,7 @@ sealed class OverlayManager : IDisposable
         o.Overlay.WidthMeters = o.Grid != null ? o.GridWidth : s.Width;
         o.Overlay.Curvature = s.Curvature;
         o.Overlay.SetCrop(s.Crop.U0, s.Crop.V0, s.Crop.U1, s.Crop.V1);
-        var t = Matrix4x4.CreateTranslation(0, 0, -LayerGap * o.Layer) * (o.Grid ?? s.Transform);
+        var t = Matrix4x4.CreateTranslation(0, 0, LayerGap * o.Layer) * (o.Grid ?? s.Transform);
         if (o.Anchor == AnchorKind.World)
         {
             o.Overlay.SetWorldTransform(t);

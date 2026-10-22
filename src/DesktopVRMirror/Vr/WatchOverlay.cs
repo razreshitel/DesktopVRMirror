@@ -24,6 +24,7 @@ sealed class WatchOverlay : ILaserTarget, IDisposable
     long _lastRender;
     uint _appliedDevice = OpenVR.k_unTrackedDeviceIndexInvalid;
     bool _dirty = true;
+    int _page, _cols = 1, _rows = 1;
 
     public Action<AnchorKind>? Haptic;
 
@@ -31,8 +32,8 @@ sealed class WatchOverlay : ILaserTarget, IDisposable
     {
         _dev = dev;
         _overlay = new Overlay("dvrm.watch", "DesktopVRMirror watch");
-        // above every window
-        _overlay.SortOrder = OverlayManager.TopSortOrder + 20;
+        // below every window
+        _overlay.SortOrder = OverlayManager.WatchSortOrder;
         _tex = new OverlayTexture(dev);
         _surface = new ImGuiSurface(dev, ui, UiSurfaceKind.Watch);
     }
@@ -42,14 +43,19 @@ sealed class WatchOverlay : ILaserTarget, IDisposable
     public bool AcceptsLaser => _shown && _s.Enabled && _s.Clickable && _fade > 0.5f;
     public bool AlwaysActive => true;
     public AnchorKind Anchor => _s.Hand;
-    public float AspectHW => _s.Rows / (float)Math.Max(1, _s.Cols);
+    public float AspectHW => _rows / (float)_cols;
     public bool Visible => _shown;
     public bool Hovered { get; set; }
 
-    public void Configure(WatchSettings s)
+    public void Configure(WatchSettings s, int page)
     {
-        if (s == _s) return;
+        if (s == _s && page == _page) return;
         _s = s;
+        _page = page;
+        // size to used cells only
+        var widgets = page < s.Pages.Count ? s.Pages[page].Widgets : Array.Empty<WatchWidget>();
+        _cols = Math.Max(1, widgets.Count > 0 ? widgets.Max(w => w.X + w.W) : s.Cols);
+        _rows = Math.Max(1, widgets.Count > 0 ? widgets.Max(w => w.Y + w.H) : s.Rows);
         _dirty = true;
     }
 
@@ -79,8 +85,8 @@ sealed class WatchOverlay : ILaserTarget, IDisposable
             return;
         }
 
-        var w = Math.Max(1, _s.Cols) * CellPx;
-        var h = Math.Max(1, _s.Rows) * CellPx;
+        var w = _cols * CellPx;
+        var h = _rows * CellPx;
         if (_tex.Ensure(w, h))
         {
             _rtv?.Dispose();
@@ -90,7 +96,8 @@ sealed class WatchOverlay : ILaserTarget, IDisposable
         var rel = Placement();
         if (_dirty || idx != _appliedDevice)
         {
-            _overlay.WidthMeters = _s.WidthMeters;
+            // same cell size whatever the extent
+            _overlay.WidthMeters = _s.WidthMeters * _cols / Math.Max(1, _s.Cols);
             _overlay.SetDeviceTransform(idx, rel);
             OpenVR.Overlay.SetOverlayInputMethod(_overlay.Handle, VROverlayInputMethod.None);
             _appliedDevice = idx;

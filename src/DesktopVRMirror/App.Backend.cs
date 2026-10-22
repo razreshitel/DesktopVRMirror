@@ -105,6 +105,7 @@ sealed partial class App
             else os.Transform = Matrix4x4.CreateTranslation(Placement.Front);
             s.Monitors[monitorId] = os;
         }
+        if (enabled && !os.Enabled) os.Order = NextOrder();
         os.Enabled = enabled;
         _settings.MarkDirty();
     }
@@ -124,6 +125,7 @@ sealed partial class App
         if (existing != null)
         {
             _settings.Value.Windows[existing].Enabled = true;
+            _settings.Value.Windows[existing].Order = NextOrder();
             Changed(OverlayManager.WindowOverlayId(existing));
             return;
         }
@@ -132,6 +134,7 @@ sealed partial class App
         var ws = new WindowOverlaySettings
         {
             Enabled = true,
+            Order = NextOrder(),
             Process = win.Info.Process,
             ClassName = win.ClassName,
             Title = win.Info.Title,
@@ -177,6 +180,8 @@ sealed partial class App
         if (_selected == overlayId) _selected = null;
         _settings.MarkDirty();
     }
+
+    long NextOrder() => AllOverlaySettings().Select(x => x.s.Order).DefaultIfEmpty(0).Max() + 1;
 
     OverlaySettings? FindSelected() => _selected == null ? null : Find(_selected);
 
@@ -383,7 +388,7 @@ sealed partial class App
         if (_watch != null)
         {
             _watch.Hovered = _interaction.HoveredId == _watch.Id;
-            _watch.Configure(_settings.Value.Watch);
+            _watch.Configure(_settings.Value.Watch, _watchPage);
             _watch.Update(dt, _devices, this);
         }
     }
