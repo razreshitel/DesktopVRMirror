@@ -17,6 +17,9 @@ interface ILaserTarget
 
     // visible height / width
     float AspectHW { get; }
+
+    // laser shows on it in any mode
+    bool AlwaysActive => false;
     void Move(Vector2 uv);
     void Button(MouseButton b, bool down, Vector2 uv);
     void Scroll(Vector2 delta);
@@ -90,7 +93,8 @@ sealed class Interaction : IDisposable
         _time += dt;
         _dt = dt;
         var active = InteractMode || Options.LaserMode == LaserMode.Always;
-        var block = _grab != null || (active && Options.BlockGameWhenPointing && (_hits[0] != null || _hits[1] != null));
+        bool Live(Hit? x) => x is { } v && (active || v.Target.AlwaysActive);
+        var block = _grab != null || (Options.BlockGameWhenPointing && (Live(_hits[0]) || Live(_hits[1])));
         // engage only with sticks centered, else the game keeps a stale stick
         if (block && !_input.Blocking && (_input.Hands[0].Stick.Length() > 0.2f || _input.Hands[1].Stick.Length() > 0.2f)) block = false;
         _input.Update(block, Options.PointerPose, Options.PointerPitchDeg);
@@ -113,7 +117,7 @@ sealed class Interaction : IDisposable
             ref var hi = ref _input.Hands[h];
             var hit = _hits[h];
             var showLaser = hi.PoseValid && !dashboard && (_grab == null || _grab.Hand == h)
-                && (InteractMode || (Options.LaserMode == LaserMode.Always && (hit != null || _grab != null)));
+                && (InteractMode || _grab != null || (hit is { } hv && (Options.LaserMode == LaserMode.Always || hv.Target.AlwaysActive)));
             if (showLaser)
             {
                 var origin = hi.Pose.Translation;
@@ -123,7 +127,7 @@ sealed class Interaction : IDisposable
             }
             else _lasers[h].Hide();
 
-            if (_grab != null || !active) SetHover(h, null);
+            if (_grab != null || !Live(hit)) SetHover(h, null);
             else Pointer(h, hi, hit);
         }
 
@@ -151,13 +155,16 @@ sealed class Interaction : IDisposable
             var r = new VROverlayIntersectionResults_t();
             if (!OpenVR.Overlay.ComputeOverlayIntersection(t.Handle, ref p, ref r)) continue;
             if (best != null && r.fDistance >= best.Value.Distance) continue;
+            // v is in width units around 0.5
+            var uv = new Vector2(r.vUVs.v0, 0.5f - (r.vUVs.v1 - 0.5f) / MathF.Max(0.01f, t.AspectHW));
+            // hit area is square, drop misses
+            if (uv.X is < 0f or > 1f || uv.Y is < 0f or > 1f) continue;
             best = new Hit
             {
                 Target = t,
                 Point = new Vector3(r.vPoint.v0, r.vPoint.v1, r.vPoint.v2),
                 Normal = new Vector3(r.vNormal.v0, r.vNormal.v1, r.vNormal.v2),
-                // v is in width units around 0.5
-                Uv = new Vector2(r.vUVs.v0, 0.5f - (r.vUVs.v1 - 0.5f) / MathF.Max(0.01f, t.AspectHW)),
+                Uv = uv,
                 Distance = r.fDistance,
             };
         }

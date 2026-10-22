@@ -32,6 +32,16 @@ public sealed class FakeBackend : IBackend
         Actions.Register(new ActionInfo(ActionIds.ToggleAllClickThrough, "Клик сквозь все окна", "pointer-off", () => Toggle(1), () => _state.AllClickThrough));
         Actions.Register(new ActionInfo(ActionIds.ToggleGridView, "Все окна", "grid", () => Toggle(2), () => _grid));
         Actions.Register(new ActionInfo(ActionIds.Recenter, "Перецентровать", "target", () => { }));
+        foreach (var (id, title, icon) in new[]
+        {
+            (ActionIds.HideAll, "Скрыть все окна", "eye-off"), (ActionIds.ResetSelected, "Сбросить позицию окна", "reset"),
+            (ActionIds.ResetAll, "Сбросить позиции всех окон", "reset-all"), (ActionIds.UndoReset, "Вернуть", "undo"),
+            (ActionIds.SelectedLock, "Замок", "lock"), (ActionIds.SelectedClickThrough, "Клик сквозь", "pointer-off"),
+            (ActionIds.SelectedToHand, "На руку / снять", "hand"), (ActionIds.SelectedFaceMe, "К себе", "face"),
+            (ActionIds.SelectedClose, "Закрыть окно", "close"), (ActionIds.ToggleWatch, "Показать часы", "watch"),
+            (ActionIds.OpenSettings, "Настройки", "settings"),
+        })
+            Actions.Register(new ActionInfo(id, title, icon, () => { }));
         Actions.Register(new ActionInfo(ActionIds.ToggleInteract, "Режим взаимодействия", "pointer", () => Toggle(3), () => _state.Input.InteractMode));
         SetMonitorEnabled(_monitors[0].Id, true);
         AddWindow(_windows[0].Id);
@@ -141,6 +151,16 @@ public sealed class FakeBackend : IBackend
         lock (_lock) _state = _state with { Input = _state.Input with { Options = options } };
     }
 
+    public void SetWatch(WatchSettings watch)
+    {
+        lock (_lock) _state = _state with { Watch = watch };
+    }
+
+    public void SetWatchPage(int page)
+    {
+        lock (_lock) _state = _state with { WatchStatus = _state.WatchStatus with { Page = Math.Max(0, page) } };
+    }
+
     public void SetTheme(string themeId)
     {
         lock (_lock) _state = _state with { ThemeId = themeId };
@@ -166,5 +186,14 @@ public sealed class FakeBackend : IBackend
         Windows = _windows,
         Controllers = new ControllerStatus(true, true),
         GridView = _grid,
+        Stats = new VrStats(71.6f, 72f, 8.4f, 5.1f, 3.2f, 0),
+        Batteries = new[]
+        {
+            new BatteryInfo(BatteryDevice.Hmd, "Шлем", 0.64f, false, BatterySource.PicoLog, DateTime.Now),
+            new BatteryInfo(BatteryDevice.LeftController, "Левый", 0.18f, false, BatterySource.PicoLog, DateTime.Now),
+            new BatteryInfo(BatteryDevice.RightController, "Правый", 0.9f, true, BatterySource.PicoLog, DateTime.Now),
+        },
+        SelectedOverlayId = _overlays.Keys.FirstOrDefault(),
+        WatchStatus = _state.WatchStatus with { Visible = true },
     };
 }

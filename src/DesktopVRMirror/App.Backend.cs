@@ -12,6 +12,10 @@ sealed partial class App
 {
     readonly Dictionary<string, (int frames, long ticks, float fps)> _fps = new();
     bool _grid;
+    string? _selected;
+    int _watchPage;
+    Dictionary<string, (Matrix4x4 t, float w, AnchorKind a)>? _resetSnapshot;
+    long _resetUndoUntil;
 
     void RegisterActions()
     {
@@ -33,6 +37,36 @@ sealed partial class App
                 _settings.MarkDirty();
             }),
             () => _settings.Value.InteractMode));
+        Actions.Register(new ActionInfo(ActionIds.HideAll, "Скрыть все окна", "eye-off",
+            () => Post(() => { _settings.Value.AllHidden = !_settings.Value.AllHidden; _settings.MarkDirty(); }),
+            () => _settings.Value.AllHidden));
+        Actions.Register(new ActionInfo(ActionIds.ResetSelected, "Сбросить позицию окна", "reset", () => Post(() =>
+        {
+            if (_selected != null) ResetPositionNow(_selected);
+        })));
+        Actions.Register(new ActionInfo(ActionIds.ResetAll, "Сбросить позиции всех окон", "reset-all", () => Post(ResetAll)));
+        Actions.Register(new ActionInfo(ActionIds.UndoReset, "Вернуть", "undo", () => Post(UndoReset)));
+        Actions.Register(new ActionInfo(ActionIds.SelectedLock, "Замок", "lock", () => Post(() => EditSelected(s => s.Locked = !s.Locked)),
+            () => FindSelected()?.Locked ?? false));
+        Actions.Register(new ActionInfo(ActionIds.SelectedClickThrough, "Клик сквозь", "pointer-off", () => Post(() => EditSelected(s => s.ClickThrough = !s.ClickThrough)),
+            () => FindSelected()?.ClickThrough ?? false));
+        Actions.Register(new ActionInfo(ActionIds.SelectedToHand, "На руку / снять", "hand", () => Post(() =>
+        {
+            var s = FindSelected();
+            if (s == null || _selected == null) return;
+            if (s.Anchor is AnchorKind.LeftHand or AnchorKind.RightHand) SetAnchor(s, AnchorKind.World);
+            else SetAnchor(s, _settings.Value.Watch.Hand == AnchorKind.LeftHand ? AnchorKind.RightHand : AnchorKind.LeftHand);
+            Changed(_selected);
+        }), () => FindSelected()?.Anchor is AnchorKind.LeftHand or AnchorKind.RightHand));
+        Actions.Register(new ActionInfo(ActionIds.SelectedFaceMe, "К себе", "face", () => Post(() =>
+        {
+            if (_selected != null) FaceMeNow(_selected);
+        })));
+        Actions.Register(new ActionInfo(ActionIds.SelectedClose, "Закрыть окно", "close", () => Post(() =>
+        {
+            if (_selected != null) RemoveOverlayNow(_selected);
+        })));
+        Actions.Register(new ActionInfo(ActionIds.ToggleWatch, "Показать часы", "watch", () => Post(() => _watch?.ToggleButtonVisibility())));
     }
 
     IEnumerable<(string id, OverlaySettings s)> AllOverlaySettings()
@@ -128,7 +162,9 @@ sealed partial class App
         });
     });
 
-    public void RemoveOverlay(string overlayId) => Post(() =>
+    public void RemoveOverlay(string overlayId) => Post(() => RemoveOverlayNow(overlayId));
+
+    void RemoveOverlayNow(string overlayId)
     {
         if (overlayId.StartsWith("win:"))
         {
@@ -138,8 +174,66 @@ sealed partial class App
         }
         else if (overlayId.StartsWith("mon:") && _settings.Value.Monitors.TryGetValue(overlayId[4..], out var m))
             m.Enabled = false;
+        if (_selected == overlayId) _selected = null;
         _settings.MarkDirty();
-    });
+    }
+
+    OverlaySettings? FindSelected() => _selected == null ? null : Find(_selected);
+
+    void EditSelected(Action<OverlaySettings> edit)
+    {
+        var s = FindSelected();
+        if (s == null || _selected == null) return;
+        edit(s);
+        Changed(_selected);
+    }
+
+    // default layout, undo for 10 s
+    void ResetAll()
+    {
+        var snap = new Dictionary<string, (Matrix4x4, float, AnchorKind)>();
+        var primary = _monitors.FirstOrDefault(m => m.Info.Primary)?.Info;
+        var front = Placement.InFront(_devices, 2f, 0f);
+        var origin = Matrix4x4.CreateTranslation(-Placement.Front) * front;
+        int wi = 0;
+        foreach (var (id, s) in AllOverlaySettings().ToList())
+        {
+            snap[id] = (s.Transform, s.Width, s.Anchor);
+            s.Anchor = AnchorKind.World;
+            if (id.StartsWith("mon:") && primary != null && _monitors.FirstOrDefault(m => m.Info.Id == id[4..]) is { } mon)
+            {
+                var (t, w) = Placement.ForMonitor(mon.Info, primary, 2f);
+                s.Transform = t * origin;
+                s.Width = w;
+            }
+            else
+            {
+                s.Transform = Matrix4x4.CreateTranslation(-0.6f + 0.6f * (wi % 3), 0.45f - 0.4f * (wi / 3), 0.8f) * front;
+                wi++;
+            }
+            _overlays?.MarkDirty(id);
+        }
+        _resetSnapshot = snap;
+        _resetUndoUntil = Environment.TickCount64 + 10000;
+        _settings.MarkDirty();
+        Log.Info($"Reset all: {snap.Count} overlays");
+    }
+
+    void UndoReset()
+    {
+        if (_resetSnapshot == null || Environment.TickCount64 > _resetUndoUntil) return;
+        foreach (var (id, (t, w, a)) in _resetSnapshot)
+        {
+            var s = Find(id);
+            if (s == null) continue;
+            s.Transform = t;
+            s.Width = w;
+            s.Anchor = a;
+            _overlays?.MarkDirty(id);
+        }
+        _resetSnapshot = null;
+        _settings.MarkDirty();
+    }
 
     public void UpdateOverlay(OverlayPatch p) => Post(() =>
     {
@@ -219,14 +313,33 @@ sealed partial class App
         Changed(overlayId);
     });
 
-    public void ResetPosition(string overlayId) => Post(() =>
+    public void ResetPosition(string overlayId) => Post(() => ResetPositionNow(overlayId));
+
+    void ResetPositionNow(string overlayId)
     {
         var s = Find(overlayId);
         if (s == null) return;
         s.Anchor = AnchorKind.World;
         s.Transform = Placement.InFront(_devices, 1f);
         Changed(overlayId);
+    }
+
+    public void SetWatch(WatchSettings watch) => Post(() =>
+    {
+        _settings.Value.Watch = watch with
+        {
+            WidthMeters = Math.Clamp(watch.WidthMeters, 0.06f, 0.4f),
+            Alpha = Math.Clamp(watch.Alpha, Limits.AlphaMin, 1f),
+            Cols = Math.Clamp(watch.Cols, 1, 8),
+            Rows = Math.Clamp(watch.Rows, 1, 8),
+            Hand = watch.Hand == AnchorKind.RightHand ? AnchorKind.RightHand : AnchorKind.LeftHand,
+        };
+        _watchPage = Math.Clamp(_watchPage, 0, Math.Max(0, watch.Pages.Count - 1));
+        _settings.MarkDirty();
     });
+
+    public void SetWatchPage(int page) => Post(() =>
+        _watchPage = Math.Clamp(page, 0, Math.Max(0, _settings.Value.Watch.Pages.Count - 1)));
 
     public void FaceMe(string overlayId) => Post(() => FaceMeNow(overlayId));
 
@@ -259,12 +372,20 @@ sealed partial class App
         var live = _overlays.Overlays;
         foreach (var dead in _targets.Keys.Where(k => !live.Contains(k)).ToList()) _targets.Remove(dead);
         var targets = new List<ILaserTarget>();
+        if (_watch != null) targets.Add(_watch);
         foreach (var o in live)
         {
             if (!_targets.TryGetValue(o, out var t)) _targets[o] = t = new DesktopTarget(o, () => _settings.Value.Input);
             targets.Add(t);
         }
         _interaction.Update(dt, _devices, targets, _settings.Value, o => Changed(o.Id));
+        if (_interaction.LastHoveredDesktop is DesktopTarget dtg && _overlays.Get(dtg.Id) != null) _selected = dtg.Id;
+        if (_watch != null)
+        {
+            _watch.Hovered = _interaction.HoveredId == _watch.Id;
+            _watch.Configure(_settings.Value.Watch);
+            _watch.Update(dt, _devices, this);
+        }
     }
 
     public void SetTheme(string themeId) => Post(() =>
@@ -341,6 +462,13 @@ sealed partial class App
             Windows = _windows.Select(w => w.Info).ToList(),
             Controllers = _vr.Running ? _devices.Controllers : new ControllerStatus(false, false),
             GridView = _grid,
+            Watch = s.Watch,
+            WatchStatus = new WatchStatus(_watch?.Visible ?? false, _watch?.Hovered ?? false, _watchPage),
+            Stats = _vr.Running ? _stats.Current : VrStats.Empty,
+            Batteries = _vr.Running ? _batteries.Current : Array.Empty<BatteryInfo>(),
+            SelectedOverlayId = _selected,
+            AllHidden = s.AllHidden,
+            ResetUndoAvailable = _resetSnapshot != null && Environment.TickCount64 < _resetUndoUntil,
             Input = new InputStatus(s.InteractMode, _interaction?.HoveredId, _interaction?.GrabbedId, _interaction?.Blocking ?? false, s.Input),
         };
     }

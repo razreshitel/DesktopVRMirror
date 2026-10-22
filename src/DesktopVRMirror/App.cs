@@ -23,6 +23,9 @@ sealed partial class App : IBackend, IDisposable
     VrInput? _vrInput;
     Interaction? _interaction;
     readonly Dictionary<MirrorOverlay, DesktopTarget> _targets = new();
+    WatchOverlay? _watch;
+    readonly Monitor.VrStatsSampler _stats = new();
+    readonly Monitor.BatterySampler _batteries = new();
     Thread? _thread;
     long _nextConnect;
     double _lastFrame;
@@ -99,7 +102,9 @@ sealed partial class App : IBackend, IDisposable
                     if (_stop.IsSet) break;
                     _devices.Update();
                     _overlays!.Sync(_settings.Value, _monitors, _bound);
-                    _overlays.Update(_devices, dt, _settings.Value.AllClickThrough);
+                    _overlays.Update(_devices, dt, _settings.Value.AllClickThrough, _settings.Value.AllHidden);
+                    _stats.Tick(_vr.DisplayHz);
+                    _batteries.Tick();
                     UpdateInteraction(dt);
                     if (_uvProbeAt > 0 && Environment.TickCount64 > _uvProbeAt)
                     {
@@ -160,6 +165,10 @@ sealed partial class App : IBackend, IDisposable
             _interaction = new Interaction(_vrInput) { Options = _settings.Value.Input, InteractMode = _settings.Value.InteractMode };
             _interaction.ToggleClickThroughAll += () => { _settings.Value.AllClickThrough = !_settings.Value.AllClickThrough; _settings.MarkDirty(); };
             _interaction.FaceRequested += id => FaceMeNow(id);
+            _watch = new WatchOverlay(_dev!, new Watch.WatchUi())
+            {
+                Haptic = hand => _vrInput.Haptic(hand == Contracts.AnchorKind.RightHand ? Hand.Right : Hand.Left, 0.02f, 0.35f),
+            };
         }
         catch (Exception ex)
         {
@@ -249,6 +258,8 @@ sealed partial class App : IBackend, IDisposable
         _windowTarget = null;
         _dashboard?.Dispose();
         _dashboard = null;
+        _watch?.Dispose();
+        _watch = null;
         _interaction?.Dispose();
         _interaction = null;
         _vrInput = null;

@@ -1,0 +1,179 @@
+using System.Numerics;
+using DesktopVRMirror.Contracts;
+using DesktopVRMirror.Gfx;
+using DesktopVRMirror.Input;
+using Valve.VR;
+using Vortice.Direct3D11;
+
+namespace DesktopVRMirror.Vr;
+
+// wrist watch: ImGui surface on a controller
+sealed class WatchOverlay : ILaserTarget, IDisposable
+{
+    public const int CellPx = 128;
+    const float FadeSeconds = 0.15f;
+
+    readonly D3DDevice _dev;
+    readonly Overlay _overlay;
+    readonly ImGuiSurface _surface;
+    readonly OverlayTexture _tex;
+    ID3D11RenderTargetView? _rtv;
+    WatchSettings _s = WatchSettings.Default;
+    bool _shown, _buttonVisible;
+    float _fade;
+    long _lastRender;
+    uint _appliedDevice = OpenVR.k_unTrackedDeviceIndexInvalid;
+    bool _dirty = true;
+
+    public Action<AnchorKind>? Haptic;
+
+    public WatchOverlay(D3DDevice dev, IUiFrontend ui)
+    {
+        _dev = dev;
+        _overlay = new Overlay("dvrm.watch", "DesktopVRMirror watch");
+        _overlay.SortOrder = 120;
+        _tex = new OverlayTexture(dev);
+        _surface = new ImGuiSurface(dev, ui, UiSurfaceKind.Watch);
+    }
+
+    public string Id => "watch";
+    public ulong Handle => _overlay.Handle;
+    public bool AcceptsLaser => _shown && _s.Enabled && _s.Clickable && _fade > 0.5f;
+    public bool AlwaysActive => true;
+    public AnchorKind Anchor => _s.Hand;
+    public float AspectHW => _s.Rows / (float)Math.Max(1, _s.Cols);
+    public bool Visible => _shown;
+    public bool Hovered { get; set; }
+
+    public void Configure(WatchSettings s)
+    {
+        if (s == _s) return;
+        _s = s;
+        _dirty = true;
+    }
+
+    public void ToggleButtonVisibility() => _buttonVisible = !_buttonVisible;
+
+    // relative to raw controller pose
+    Matrix4x4 Placement()
+    {
+        var baseT = _s.Side == WatchSide.Back
+            ? VrMath.Pose(new Vector3(0f, 0.035f, 0.11f), new Vector3(-70f, 0f, 0f))
+            : VrMath.Pose(new Vector3(0f, -0.03f, 0.11f), new Vector3(70f, 180f, 0f));
+        var t = VrMath.Pose(_s.Offset, _s.RotationDeg) * baseT;
+        return _s.Hand == AnchorKind.RightHand ? VrMath.MirrorX(t) : t;
+    }
+
+    public void Update(float dt, Devices devices, IBackend backend)
+    {
+        if (!_s.Enabled)
+        {
+            Hide();
+            return;
+        }
+        var idx = devices.IndexFor(_s.Hand);
+        if (!devices.TryPose(idx, out var ctrl))
+        {
+            Hide();
+            return;
+        }
+
+        var w = Math.Max(1, _s.Cols) * CellPx;
+        var h = Math.Max(1, _s.Rows) * CellPx;
+        if (_tex.Ensure(w, h))
+        {
+            _rtv?.Dispose();
+            _rtv = _dev.Device.CreateRenderTargetView(_tex.Texture!);
+            _dirty = true;
+        }
+        var rel = Placement();
+        if (_dirty || idx != _appliedDevice)
+        {
+            _overlay.WidthMeters = _s.WidthMeters;
+            _overlay.SetDeviceTransform(idx, rel);
+            OpenVR.Overlay.SetOverlayInputMethod(_overlay.Handle, VROverlayInputMethod.None);
+            _appliedDevice = idx;
+            _dirty = false;
+            _lastRender = 0;
+        }
+
+        float target = _s.Visibility switch
+        {
+            WatchVisibility.Always => 1f,
+            WatchVisibility.Button => _buttonVisible ? 1f : 0f,
+            _ => devices.TryHmd(out var hmd) && Facing(rel * ctrl, hmd, _s.WristAngleDeg) ? 1f : 0f,
+        };
+        if (Hovered) target = 1f;
+        var step = dt / FadeSeconds;
+        _fade = target > _fade ? MathF.Min(target, _fade + step) : MathF.Max(target, _fade - step);
+        if (_fade <= 0.01f)
+        {
+            Hide();
+            return;
+        }
+
+        // 60 fps hovered, 2 fps idle
+        var now = Environment.TickCount64;
+        var interval = Hovered ? 15 : 500;
+        if (now - _lastRender >= interval)
+        {
+            _lastRender = now;
+            _surface.Render(backend, _rtv!, w, h);
+            _overlay.SetTexture(_tex.Texture!.NativePointer);
+        }
+        _overlay.Alpha = _s.Alpha * _fade;
+        if (!_shown)
+        {
+            _overlay.Visible = true;
+            _shown = true;
+        }
+    }
+
+    static bool Facing(Matrix4x4 world, Matrix4x4 hmd, float maxAngleDeg)
+    {
+        var normal = Vector3.Normalize(new Vector3(world.M31, world.M32, world.M33));
+        var toHmd = hmd.Translation - world.Translation;
+        if (toHmd.LengthSquared() < 1e-6f) return true;
+        return Vector3.Dot(normal, Vector3.Normalize(toHmd)) >= MathF.Cos(maxAngleDeg * MathF.PI / 180f);
+    }
+
+    void Hide()
+    {
+        if (!_shown) return;
+        _overlay.Visible = false;
+        _shown = false;
+        _surface.Post(new UiMouseLeave());
+    }
+
+    float Px(Vector2 uv, out float y)
+    {
+        y = uv.Y * _tex.Height;
+        return uv.X * _tex.Width;
+    }
+
+    public void Move(Vector2 uv)
+    {
+        var x = Px(uv, out var y);
+        _surface.Post(new UiMouseMove(x, y));
+        _lastRender = 0;
+    }
+
+    public void Button(MouseButton b, bool down, Vector2 uv)
+    {
+        Move(uv);
+        _surface.Post(new UiMouseButton((int)b, down));
+        if (down) Haptic?.Invoke(_s.Hand);
+    }
+
+    public void Scroll(Vector2 delta) => _surface.Post(new UiWheel(delta.X, delta.Y));
+
+    public void Leave() => _surface.Post(new UiMouseLeave());
+
+    public void Dispose()
+    {
+        _surface.Dispose();
+        _rtv?.Dispose();
+        _tex.Dispose();
+        _overlay.Dispose();
+    }
+}

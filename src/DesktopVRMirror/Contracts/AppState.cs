@@ -62,6 +62,17 @@ public sealed record AppState(
     public ControllerStatus Controllers { get; init; } = new(false, false);
     public bool GridView { get; init; }
     public InputStatus Input { get; init; } = InputStatus.Default;
+    public WatchSettings Watch { get; init; } = WatchSettings.Default;
+    public WatchStatus WatchStatus { get; init; } = new(false, false, 0);
+    public VrStats Stats { get; init; } = VrStats.Empty;
+    public IReadOnlyList<BatteryInfo> Batteries { get; init; } = Array.Empty<BatteryInfo>();
+
+    // last window the laser was on
+    public string? SelectedOverlayId { get; init; }
+    public bool AllHidden { get; init; }
+
+    // reset-all undo still possible
+    public bool ResetUndoAvailable { get; init; }
 
     public static readonly AppState Empty = new(
         Array.Empty<OverlayView>(), Array.Empty<MonitorInfo>(),
@@ -102,7 +113,7 @@ public sealed record InputOptions(
     bool LongPressRightClick,
     bool KeepUpright,
     bool Haptics,
-    LaserMode LaserMode = LaserMode.DoubleClick,
+    LaserMode LaserMode = LaserMode.Always,
     PointerPose PointerPose = PointerPose.Tip,
     float PointerPitchDeg = 0f)
 {

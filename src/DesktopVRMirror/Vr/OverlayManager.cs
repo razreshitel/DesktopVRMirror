@@ -172,7 +172,7 @@ sealed class OverlayManager : IDisposable
         o.Dirty = false;
     }
 
-    public void Update(Devices devices, float dt, bool allClickThrough)
+    public void Update(Devices devices, float dt, bool allClickThrough, bool allHidden)
     {
         devices.TryHmd(out var hmd);
         var ctx = _dev.Context;
@@ -183,7 +183,7 @@ sealed class OverlayManager : IDisposable
 
             UpdateInput(o, allClickThrough);
             CopyFrame(o, ctx);
-            UpdateVisibility(o, devices, hmd, dt);
+            UpdateVisibility(o, devices, hmd, dt, allHidden);
         }
     }
 
@@ -213,7 +213,7 @@ sealed class OverlayManager : IDisposable
         while (OpenVR.Overlay.PollNextOverlayEvent(o.Overlay.Handle, ref ev, EventSize)) { }
     }
 
-    static void UpdateVisibility(MirrorOverlay o, Devices devices, Matrix4x4 hmd, float dt)
+    static void UpdateVisibility(MirrorOverlay o, Devices devices, Matrix4x4 hmd, float dt, bool hidden)
     {
         var anchor = o.Anchor;
         var idx = devices.IndexFor(anchor);
@@ -228,7 +228,7 @@ sealed class OverlayManager : IDisposable
         o.Fade = target > o.Fade ? MathF.Min(target, o.Fade + step) : MathF.Max(target, o.Fade - step);
 
         var alpha = o.S.Alpha * o.Fade;
-        var visible = o.S.Enabled && o.HasFrame && deviceOk && o.Fade > 0.01f;
+        var visible = !hidden && o.S.Enabled && o.HasFrame && deviceOk && o.Fade > 0.01f;
         if (MathF.Abs(alpha - o.AppliedAlpha) > 0.002f)
         {
             o.Overlay.Alpha = alpha;

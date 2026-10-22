@@ -60,6 +60,8 @@ sealed class Settings
     public float[]? SpaceOrigin { get; set; }
     public InputOptions Input { get; set; } = InputOptions.Default;
     public bool InteractMode { get; set; }
+    public WatchSettings Watch { get; set; } = WatchSettings.Default;
+    public bool AllHidden { get; set; }
 }
 
 sealed class SettingsStore

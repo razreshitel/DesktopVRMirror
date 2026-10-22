@@ -38,6 +38,18 @@ public static class ActionIds
     public const string Recenter = "windows.recenter";
     public const string ToggleGridView = "windows.grid";
     public const string ToggleInteract = "input.interact";
+    public const string HideAll = "windows.hideAll";
+    public const string ResetSelected = "windows.resetSelected";
+    public const string ResetAll = "windows.resetAll";
+    public const string UndoReset = "windows.undoReset";
+    public const string SelectedLock = "selected.lock";
+    public const string SelectedClickThrough = "selected.clickThrough";
+    public const string SelectedToHand = "selected.toHand";
+    public const string SelectedFaceMe = "selected.faceMe";
+    public const string SelectedClose = "selected.close";
+    public const string ToggleKeyboard = "keyboard.toggle";
+    public const string NextLayout = "layouts.next";
+    public const string ToggleWatch = "watch.toggle";
     public const string OpenSettings = "app.settings";
     public const string Quit = "app.quit";
 }

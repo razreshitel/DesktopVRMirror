@@ -61,5 +61,10 @@ public interface IBackend
 
     void SetInputOptions(InputOptions options);
 
+    void SetWatch(WatchSettings watch);
+
+    // watch page switch
+    void SetWatchPage(int page);
+
     void SetTheme(string themeId);
 }
