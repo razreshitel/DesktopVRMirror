@@ -254,7 +254,7 @@ sealed class OverlayManager : IDisposable
         o.Fade = target > o.Fade ? MathF.Min(target, o.Fade + step) : MathF.Max(target, o.Fade - step);
 
         var alpha = o.S.Alpha * o.Fade;
-        var visible = !hidden && o.S.Enabled && o.HasFrame && deviceOk && o.Fade > 0.01f;
+        var visible = !hidden && !o.S.Hidden && o.S.Enabled && o.HasFrame && deviceOk && o.Fade > 0.01f;
         if (MathF.Abs(alpha - o.AppliedAlpha) > 0.002f)
         {
             o.Overlay.Alpha = alpha;

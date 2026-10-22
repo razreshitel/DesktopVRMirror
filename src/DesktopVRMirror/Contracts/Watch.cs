@@ -67,6 +67,8 @@ public sealed record BatteryInfo(
     BatterySource Source,
     DateTime UpdatedAt);
 
+public sealed record NamedWatchPreset(string Name, WatchSettings Watch);
+
 public sealed record WatchStatus(
     // watch is shown right now
     bool Visible,

@@ -38,6 +38,9 @@ public sealed record OverlayView(
 {
     public OverlayPlacement Placement { get; init; } = OverlayPlacement.Default;
 
+    // user turned it off, still in the active list
+    public bool Hidden { get; init; }
+
     // false: window closed or monitor gone
     public bool SourceAvailable { get; init; } = true;
 }
@@ -63,6 +66,7 @@ public sealed record AppState(
     public bool GridView { get; init; }
     public InputStatus Input { get; init; } = InputStatus.Default;
     public WatchSettings Watch { get; init; } = WatchSettings.Default;
+    public IReadOnlyList<NamedWatchPreset> WatchUserPresets { get; init; } = Array.Empty<NamedWatchPreset>();
     public KeyboardSettings Keyboard { get; init; } = KeyboardSettings.Default;
     public KeyboardStatus KeyboardStatus { get; init; } = KeyboardStatus.Hidden;
     public WatchStatus WatchStatus { get; init; } = new(false, false, 0);
@@ -118,7 +122,9 @@ public sealed record InputOptions(
     LaserMode LaserMode = LaserMode.Always,
     PointerPose PointerPose = PointerPose.Tip,
     float PointerPitchDeg = 0f,
-    float PointerYawDeg = 0f)
+    float PointerYawDeg = 0f,
+    // ignore hand tracking, controllers only
+    bool ControllersOnly = true)
 {
     public static readonly InputOptions Default = new(true, true, true, true, true, true);
 }

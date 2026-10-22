@@ -114,6 +114,7 @@ public sealed class FakeBackend : IBackend
                 Cursor = p.Cursor ?? o.Cursor,
                 Locked = p.Locked ?? o.Locked,
                 ClickThrough = p.ClickThrough ?? o.ClickThrough,
+                Hidden = p.Hidden ?? o.Hidden,
                 Anchor = anchor,
                 Placement = pl with
                 {
@@ -170,6 +171,16 @@ public sealed class FakeBackend : IBackend
     public void SetWatch(WatchSettings watch)
     {
         lock (_lock) _state = _state with { Watch = watch };
+    }
+
+    public void SaveWatchPreset(string name)
+    {
+        lock (_lock) _state = _state with { WatchUserPresets = _state.WatchUserPresets.Where(p => p.Name != name).Append(new NamedWatchPreset(name, _state.Watch)).ToList() };
+    }
+
+    public void DeleteWatchPreset(string name)
+    {
+        lock (_lock) _state = _state with { WatchUserPresets = _state.WatchUserPresets.Where(p => p.Name != name).ToList() };
     }
 
     public void SetWatchPage(int page)

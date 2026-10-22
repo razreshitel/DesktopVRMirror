@@ -20,7 +20,12 @@ sealed partial class App
     void RegisterActions()
     {
         Actions.Register(new ActionInfo(ActionIds.Quit, "Выход", "power", Stop));
-        Actions.Register(new ActionInfo(ActionIds.OpenSettings, "Настройки", "settings", () => SettingsRequested?.Invoke()));
+        // in VR: dashboard tab, else desktop window
+        Actions.Register(new ActionInfo(ActionIds.OpenSettings, "Настройки", "settings", () => Post(() =>
+        {
+            if (_vr.Running && _dashboard != null) Valve.VR.OpenVR.Overlay.ShowDashboard(DashboardPanel.Key);
+            else SettingsRequested?.Invoke();
+        })));
         Actions.Register(new ActionInfo(ActionIds.ToggleAllLocked, "Заблокировать все окна", "lock",
             () => Post(() => { _settings.Value.AllLocked = !_settings.Value.AllLocked; _settings.MarkDirty(); }),
             () => _settings.Value.AllLocked));
@@ -259,6 +264,7 @@ sealed partial class App
         if (p.Cursor is { } cu) s.Cursor = cu;
         if (p.Locked is { } l) s.Locked = l;
         if (p.ClickThrough is { } ct) s.ClickThrough = ct;
+        if (p.Hidden is { } hd) s.Hidden = hd;
         if (p.WristTurnOnly is { } wt) s.WristTurnOnly = wt;
         if (p.WristAngleDeg is { } wa) s.WristAngle = Math.Clamp(wa, Limits.WristAngleMin, Limits.WristAngleMax);
         if (p.Anchor is { } an && an != s.Anchor) SetAnchor(s, an);
@@ -347,6 +353,22 @@ sealed partial class App
             Hand = watch.Hand == AnchorKind.RightHand ? AnchorKind.RightHand : AnchorKind.LeftHand,
         };
         _watchPage = Math.Clamp(_watchPage, 0, Math.Max(0, watch.Pages.Count - 1));
+        _settings.MarkDirty();
+    });
+
+    public void SaveWatchPreset(string name) => Post(() =>
+    {
+        name = name.Trim();
+        if (name.Length == 0) return;
+        var list = _settings.Value.WatchPresets;
+        list.RemoveAll(p => p.Name == name);
+        list.Add(new NamedWatchPreset(name, _settings.Value.Watch with { PresetId = "user:" + name }));
+        _settings.MarkDirty();
+    });
+
+    public void DeleteWatchPreset(string name) => Post(() =>
+    {
+        _settings.Value.WatchPresets.RemoveAll(p => p.Name == name);
         _settings.MarkDirty();
     });
 
@@ -477,6 +499,7 @@ sealed partial class App
             Controllers = _vr.Running ? _devices.Controllers : new ControllerStatus(false, false),
             GridView = _grid,
             Watch = s.Watch,
+            WatchUserPresets = s.WatchPresets.ToList(),
             Keyboard = s.Keyboard,
             KeyboardStatus = KeyboardStatusNow(),
             WatchStatus = new WatchStatus(_watch?.Visible ?? false, _watch?.Hovered ?? false, _watchPage),
@@ -513,6 +536,7 @@ sealed partial class App
             live?.Texture.Width is > 0 ? live.Texture.Width : srcW, live?.Texture.Height is > 0 ? live.Texture.Height : srcH, fps, os.Cursor)
         {
             Placement = new OverlayPlacement(os.Preset, pos, VrMath.ToEulerDeg(q), os.WristTurnOnly, os.WristAngle),
+            Hidden = os.Hidden,
             SourceAvailable = available,
         };
     }

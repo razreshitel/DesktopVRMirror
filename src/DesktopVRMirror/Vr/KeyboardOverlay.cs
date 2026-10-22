@@ -87,6 +87,8 @@ sealed class KeyboardOverlay : IMovable, IDisposable
 
     public void Preview(Matrix4x4 world, float width, Devices devices)
     {
+        // grab keeps position, facing decides rotation
+        if (_s.FaceUser) world = VrMath.Pose(world.Translation, Quaternion.CreateFromRotationMatrix(_world));
         _world = world;
         _width = width;
         _dirty = true;
@@ -101,7 +103,8 @@ sealed class KeyboardOverlay : IMovable, IDisposable
     public void Update(IBackend backend, Devices devices, float dt, bool grabbed)
     {
         if (!Visible) return;
-        if (_s.FaceUser && !grabbed && devices.TryHmd(out var hmd)) FaceToward(hmd.Translation, dt);
+        // snap while dragged, smooth otherwise
+        if (_s.FaceUser && devices.TryHmd(out var hmd)) FaceToward(hmd.Translation, grabbed ? 1f : dt * 8f);
         var w = TexWidth;
         var h = Math.Max(64, (int)(TexWidth * _s.AspectHW));
         if (_tex.Ensure(w, h))
@@ -134,7 +137,7 @@ sealed class KeyboardOverlay : IMovable, IDisposable
     }
 
     // smooth turn to the viewer
-    void FaceToward(Vector3 eye, float dt)
+    void FaceToward(Vector3 eye, float t)
     {
         var pos = _world.Translation;
         var z = eye - pos;
@@ -146,7 +149,7 @@ sealed class KeyboardOverlay : IMovable, IDisposable
         var target = Quaternion.CreateFromRotationMatrix(new Matrix4x4(x.X, x.Y, x.Z, 0, y.X, y.Y, y.Z, 0, z.X, z.Y, z.Z, 0, 0, 0, 0, 1));
         Matrix4x4.Decompose(_world, out _, out var cur, out _);
         if (MathF.Abs(Quaternion.Dot(cur, target)) > 0.99999f) return;
-        var q = Quaternion.Slerp(cur, target, MathF.Min(1f, dt * 8f));
+        var q = Quaternion.Slerp(cur, target, MathF.Min(1f, t));
         _world = VrMath.Pose(pos, q);
         _dirty = true;
     }

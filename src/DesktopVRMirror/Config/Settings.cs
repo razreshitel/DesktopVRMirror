@@ -22,6 +22,9 @@ class OverlaySettings
 
     // stacking, higher is on top
     public long Order { get; set; }
+
+    // in the active list but not shown
+    public bool Hidden { get; set; }
     public float[]? Position { get; set; }
     public float[]? Rotation { get; set; }
 
@@ -65,6 +68,7 @@ sealed class Settings
     public bool InteractMode { get; set; }
     public WatchSettings Watch { get; set; } = WatchSettings.Default;
     public KeyboardSettings Keyboard { get; set; } = KeyboardSettings.Default;
+    public List<NamedWatchPreset> WatchPresets { get; set; } = new();
     public bool AllHidden { get; set; }
 }
 

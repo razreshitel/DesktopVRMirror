@@ -73,7 +73,34 @@ sealed class VrInput
     }
 
     // blocking: window_grab set with overlay priority
-    public void Update(bool block, PointerPose poseSource, float pitchDeg, float yawDeg)
+    readonly Dictionary<uint, bool> _isHand = new();
+
+    // hand tracking shows up as a controller with a hand model
+    bool IsHandTracking(uint device)
+    {
+        if (device == OpenVR.k_unTrackedDeviceIndexInvalid) return true;
+        if (_isHand.TryGetValue(device, out var v)) return v;
+        var sb = new System.Text.StringBuilder(256);
+        var err = ETrackedPropertyError.TrackedProp_Success;
+        string Prop(ETrackedDeviceProperty p)
+        {
+            sb.Clear();
+            OpenVR.System.GetStringTrackedDeviceProperty(device, p, sb, 256, ref err);
+            return err == ETrackedPropertyError.TrackedProp_Success ? sb.ToString() : "";
+        }
+        var type = Prop(ETrackedDeviceProperty.Prop_ControllerType_String);
+        var model = Prop(ETrackedDeviceProperty.Prop_ModelNumber_String);
+        var render = Prop(ETrackedDeviceProperty.Prop_RenderModelName_String);
+        v = $"{type} {model} {render}".Contains("hand", StringComparison.OrdinalIgnoreCase);
+        _isHand[device] = v;
+        Log.Info($"Input device {device}: type={type} model={model} render={render} hand={v}");
+        return v;
+    }
+
+    // device roles change when tracking switches
+    public void ResetDeviceCache() => _isHand.Clear();
+
+    public void Update(bool block, PointerPose poseSource, float pitchDeg, float yawDeg, bool controllersOnly = true)
     {
         if (!Ready) return;
         Blocking = block;
@@ -115,6 +142,13 @@ sealed class VrInput
             var a = new InputAnalogActionData_t();
             OpenVR.Input.GetAnalogActionData(block ? _gStick : _scroll, ref a, AnalogSize, _hands[h]);
             hi.Stick = a.bActive ? new Vector2(a.x, a.y) : Vector2.Zero;
+
+            if (controllersOnly && pose.bActive && IsHandTracking(hi.Device))
+            {
+                hi.PoseValid = false;
+                hi.Click = hi.Grip = hi.Alt = hi.Mid = hi.StickClick = default;
+                hi.Stick = Vector2.Zero;
+            }
         }
     }
 

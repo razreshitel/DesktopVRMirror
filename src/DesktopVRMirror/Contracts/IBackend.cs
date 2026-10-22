@@ -13,6 +13,7 @@ public sealed record OverlayPatch(
     bool? Cursor = null,
     bool? Locked = null,
     bool? ClickThrough = null,
+    bool? Hidden = null,
     AnchorKind? Anchor = null,
     HandPreset? Preset = null,
     Vector3? Position = null,
@@ -62,6 +63,10 @@ public interface IBackend
     void SetInputOptions(InputOptions options);
 
     void SetWatch(WatchSettings watch);
+
+    // user presets keep layout and position on the hand
+    void SaveWatchPreset(string name);
+    void DeleteWatchPreset(string name);
 
     // watch page switch
     void SetWatchPage(int page);

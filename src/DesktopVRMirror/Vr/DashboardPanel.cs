@@ -12,6 +12,7 @@ namespace DesktopVRMirror.Vr;
 sealed class DashboardPanel : IDisposable
 {
     public const int Width = 1280, Height = 800;
+    public const string Key = "dvrm.dashboard";
     static readonly uint EventSize = (uint)Marshal.SizeOf<VREvent_t>();
 
     readonly ulong _main, _thumb;
@@ -23,7 +24,7 @@ sealed class DashboardPanel : IDisposable
 
     public DashboardPanel(D3DDevice dev, IUiFrontend ui)
     {
-        Overlay.Check(OpenVR.Overlay.CreateDashboardOverlay("dvrm.dashboard", "DesktopVRMirror", ref _main, ref _thumb), "CreateDashboardOverlay");
+        Overlay.Check(OpenVR.Overlay.CreateDashboardOverlay(Key, "DesktopVRMirror", ref _main, ref _thumb), "CreateDashboardOverlay");
         OpenVR.Overlay.SetOverlayWidthInMeters(_main, 2.2f);
         OpenVR.Overlay.SetOverlayInputMethod(_main, VROverlayInputMethod.Mouse);
         var scale = new HmdVector2_t { v0 = Width, v1 = Height };
