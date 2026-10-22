@@ -8,7 +8,8 @@ namespace DesktopVRMirror.Input;
 // UI Automation focus: is a text field focused
 sealed class FocusWatcher : IDisposable
 {
-    public sealed record FocusInfo(bool IsEdit, IntPtr Window, string Title, bool FromVrClick);
+    // ListLike: autocomplete lists and menus near a field
+    public sealed record FocusInfo(bool IsEdit, IntPtr Window, string Title, bool FromVrClick, bool ListLike);
 
     UIA3Automation? _automation;
     FlaUI.Core.EventHandlers.FocusChangedEventHandlerBase? _handler;
@@ -46,7 +47,9 @@ sealed class FocusWatcher : IDisposable
             var fromVr = Environment.TickCount64 - InputInjector.LastInjectTicks < 700;
             var fg = GetForegroundWindow();
             var title = Capture.WindowSource.TitleOf(fg);
-            Changed?.Invoke(new FocusInfo(IsEdit(e), fg, title, fromVr));
+            var ct = e.Properties.ControlType.ValueOrDefault;
+            var listLike = ct is ControlType.ListItem or ControlType.List or ControlType.MenuItem or ControlType.Menu or ControlType.DataItem;
+            Changed?.Invoke(new FocusInfo(IsEdit(e), fg, title, fromVr, listLike));
         }
         catch
         {

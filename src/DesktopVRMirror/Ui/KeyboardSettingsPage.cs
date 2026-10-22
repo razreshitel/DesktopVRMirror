@@ -160,6 +160,9 @@ public sealed class KeyboardSettingsPage
             Widgets.Small(c, "Автопоказ при фокусе в поле ввода (после клика: только после клика контроллером)");
             var auto = Widgets.Segmented(c, "autoshow", AutoShowNames, (int)k.AutoShow);
             if (auto >= 0) Set(c, k with { AutoShow = (KeyboardAutoShow)auto });
+            var autoHide = k.AutoHide;
+            if (Widgets.ToggleRow(c, "##autohide", "Прятать самой", ref autoHide, "Когда фокус ушёл с поля ввода или открыто другое окно", true, 0, rowH))
+                Set(c, k with { AutoHide = autoHide });
 
             Widgets.Space(c, 0.5f);
             var labelW = c.IsDashboard ? 170f : 130f;
@@ -171,7 +174,7 @@ public sealed class KeyboardSettingsPage
                 Set(c, k with { Alpha = alpha / 100f });
 
             var face = k.FaceUser;
-            if (Widgets.ToggleRow(c, "##face", "Поворачиваться к пользователю", ref face, "При показе клавиатура смотрит на вас", true, 0, rowH))
+            if (Widgets.ToggleRow(c, "##face", "Поворачиваться к пользователю", ref face, "При перетаскивании клавиатура смотрит на вас", true, 0, rowH))
                 Set(c, k with { FaceUser = face });
             var remember = k.RememberPosition;
             if (Widgets.ToggleRow(c, "##remember", "Запоминать место", ref remember, null, true, 0, rowH))

@@ -24,6 +24,9 @@ public sealed record KeyboardSettings(
     // set once the user moved it
     public bool PositionSaved { get; init; }
 
+    // hide when focus leaves the text field
+    public bool AutoHide { get; init; } = true;
+
     // face the HMD while dragged
     public bool FaceUser { get; init; } = true;
     public Vector3 Position { get; init; } = new(0, 1.0f, -0.6f);

@@ -20,6 +20,7 @@ sealed partial class App
     string? _kbTargetTitle;
     bool _focusIsEdit, _autoShown, _targetIsGame;
     IntPtr _shownFor;
+    long _leftFieldAt;
     readonly Dictionary<string, long> _held = new();
 
     void StartKeyboard()
@@ -64,7 +65,10 @@ sealed partial class App
                 _autoShown = true;
             }
             _shownFor = f.Window;
+            _leftFieldAt = 0;
         }
+        else if (f.IsEdit || f.ListLike) _leftFieldAt = 0;
+        else if (_leftFieldAt == 0) _leftFieldAt = Environment.TickCount64;
     }
 
     float _kbDt;
@@ -82,11 +86,17 @@ sealed partial class App
         }
         // last active non-game window
         var fg = Native.GetForegroundWindow();
-        // auto-shown: hide only on switching to another window
-        if (_autoShown && _keyboard.Visible && fg != IntPtr.Zero && fg != _shownFor && !IsGame(fg))
+        // auto-shown: hide on window switch or after leaving the field for 1 s
+        if (_autoShown && _keyboard.Visible && _settings.Value.Keyboard.AutoHide)
         {
-            _keyboard.Hide();
-            _autoShown = false;
+            var switched = fg != IntPtr.Zero && fg != _shownFor && !IsGame(fg);
+            var left = _leftFieldAt != 0 && Environment.TickCount64 - _leftFieldAt > 1000;
+            if (switched || left)
+            {
+                _keyboard.Hide();
+                _autoShown = false;
+                _leftFieldAt = 0;
+            }
         }
         if (fg != IntPtr.Zero && fg != _kbTarget && !IsGame(fg))
         {
