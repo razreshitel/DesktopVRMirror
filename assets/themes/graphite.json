@@ -1,0 +1,25 @@
+{
+  "id": "graphite",
+  "name": "Графит",
+  "rounding": 8,
+  "panelAlpha": 1.0,
+  "colors": {
+    "bg": "#15171B",
+    "panel": "#23262C",
+    "panelBorder": "#34383F",
+    "text": "#ECEEF1",
+    "textMuted": "#9AA1AB",
+    "accent": "#3B82F6",
+    "accentText": "#FFFFFF",
+    "good": "#3DBB6E",
+    "warn": "#E0A82E",
+    "bad": "#E5484D",
+    "keyBg": "#2E3238",
+    "keyBgPressed": "#3B82F6",
+    "keyText": "#ECEEF1",
+    "keyModBg": "#3A3F47",
+    "laser": "#3B82F6",
+    "cursor": "#FFFFFF",
+    "toastBg": "#2A2E35"
+  }
+}
