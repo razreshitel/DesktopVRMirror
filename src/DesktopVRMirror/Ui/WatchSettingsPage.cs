@@ -34,6 +34,9 @@ public sealed class WatchSettingsPage
             _envApplied = true;
             var env = Environment.GetEnvironmentVariable("DVRM_UI_WATCH_PRESET");
             if (!string.IsNullOrEmpty(env)) Set(c, WatchPresets.Apply(c.Backend.State.Watch, WatchPresets.Find(env)));
+            // screenshots: DVRM_UI_USER_PRESET=<name> saves one
+            var user = Environment.GetEnvironmentVariable("DVRM_UI_USER_PRESET");
+            if (!string.IsNullOrEmpty(user)) c.Backend.SaveWatchPreset(user);
         }
         var w = c.Backend.State.Watch;
         Widgets.Heading(c, "Часы");
@@ -222,26 +225,25 @@ public sealed class WatchSettingsPage
         var presets = c.State.WatchUserPresets;
         Widgets.Space(c, 0.5f);
         if (presets.Count == 0) Widgets.Small(c, "Пока нет сохранённых пресетов");
-        var rowBtn = c.IsDashboard ? 150f : 115f;
-        var rowH = c.M.RowH * 0.85f;
         foreach (var p in presets)
         {
             ImGui.PushID(p.Name);
-            var x = ImGui.GetCursorPosX();
-            var y = ImGui.GetCursorPosY();
             var w = ImGui.GetContentRegionAvail().X;
-            ImGui.SetCursorPosY(y + (rowH - c.M.FontSize) / 2f);
-            Widgets.Bold(c, Widgets.Ellipsis(p.Name, w - rowBtn * 2 - c.M.Gap * 3));
-            ImGui.SetCursorPos(new Vector2(x + w - rowBtn * 2 - c.M.Gap, y));
-            if (Widgets.BigButton(c, "Применить", rowBtn))
+            Widgets.Bold(c, Widgets.Ellipsis(p.Name, w));
+            var bw = (w - c.M.Gap * 2) / 3f;
+            if (Widgets.BigButton(c, "Применить", bw, accent: true))
             {
                 Set(c, p.Watch);
                 c.Backend.SetWatchPage(0);
                 _selWidget = -1;
                 _selCell = null;
             }
-            ImGui.SetCursorPos(new Vector2(x + w - rowBtn, y));
-            if (Widgets.BigButton(c, "Удалить", rowBtn, danger: true)) c.Backend.DeleteWatchPreset(p.Name);
+            ImGui.SameLine(0, c.M.Gap);
+            // overwrite with current watch
+            if (Widgets.BigButton(c, "Сохранить", bw)) c.Backend.SaveWatchPreset(p.Name);
+            ImGui.SameLine(0, c.M.Gap);
+            if (Widgets.BigButton(c, "Удалить", bw, danger: true)) c.Backend.DeleteWatchPreset(p.Name);
+            Widgets.Space(c, 0.4f);
             ImGui.PopID();
         }
         Widgets.EndPanel();

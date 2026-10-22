@@ -143,7 +143,7 @@ public sealed class MonitorPage
         var labelW = c.IsDashboard ? 150f : 115f;
 
         var bat = m.BatteryToasts;
-        if (Widgets.ToggleRow(c, "##battoast", "Тост при низком заряде", ref bat, null, true, 0, rowH))
+        if (Widgets.ToggleRow(c, "##battoast", "Уведомление при низком заряде", ref bat, null, true, 0, rowH))
             c.Backend.SetMonitor(m with { BatteryToasts = bat });
         var warn = (float)m.BatteryWarnPct;
         if (Widgets.StepSliderRow(c, "##warn", "Предупредить", ref warn, 5f, 60f, 1f, "%.0f %%", labelW))
@@ -151,19 +151,18 @@ public sealed class MonitorPage
         var crit = (float)m.BatteryCriticalPct;
         if (Widgets.StepSliderRow(c, "##crit", "Критично", ref crit, 1f, MathF.Max(1f, warn - 1f), 1f, "%.0f %%", labelW))
             c.Backend.SetMonitor(m with { BatteryCriticalPct = (int)crit });
-        Hint(c, "Шлем, контроллеры и трекеры: тост на каждом пороге, вибрация по настройке ввода.");
+        Hint(c, "Шлем, контроллеры и трекеры: уведомление на каждом пороге, вибрация по настройке ввода.");
 
         Widgets.Space(c, 0.5f);
         var fps = m.FpsDropToast;
-        if (Widgets.ToggleRow(c, "##fpstoast", "Тост при просадке FPS", ref fps, null, true, 0, rowH))
+        if (Widgets.ToggleRow(c, "##fpstoast", "Уведомление при просадке FPS", ref fps, null, true, 0, rowH))
             c.Backend.SetMonitor(m with { FpsDropToast = fps });
         Hint(c, "Когда FPS игры ниже 90 процентов частоты шлема дольше 5 секунд.");
 
         Widgets.Space(c, 0.5f);
-        if (Widgets.BigButton(c, "Проверить тост", c.IsDashboard ? 220 : 170))
-            c.Backend.ShowToast(new Toast(0, "Проверка уведомлений", "Так выглядит тост перед глазами", ToastLevel.Info, DateTime.Now.AddSeconds(8)) { Icon = "info", Source = "test" });
-        ImGui.SameLine(0, c.M.Gap);
-        Widgets.Small(c, c.State.Toasts.Count == 0 ? "Сейчас тостов нет" : $"Сейчас показано: {c.State.Toasts.Count}");
+        if (Widgets.BigButton(c, "Показать пробное уведомление", c.IsDashboard ? 330 : 260))
+            c.Backend.ShowToast(new Toast(0, "Проверка уведомлений", "Так выглядит уведомление перед глазами", ToastLevel.Info, DateTime.Now.AddSeconds(8)) { Icon = "info", Source = "test" });
+        Widgets.Small(c, c.State.Toasts.Count == 0 ? "Уведомлений сейчас нет" : $"Уведомлений сейчас: {c.State.Toasts.Count}");
         Widgets.EndPanel();
     }
 }
