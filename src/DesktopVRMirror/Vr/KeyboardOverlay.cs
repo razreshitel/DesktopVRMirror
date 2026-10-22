@@ -103,8 +103,8 @@ sealed class KeyboardOverlay : IMovable, IDisposable
     public void Update(IBackend backend, Devices devices, float dt, bool grabbed)
     {
         if (!Visible) return;
-        // snap while dragged, smooth otherwise
-        if (_s.FaceUser && devices.TryHmd(out var hmd)) FaceToward(hmd.Translation, grabbed ? 1f : dt * 8f);
+        // face the user only while dragged
+        if (_s.FaceUser && grabbed && devices.TryHmd(out var hmd)) FaceToward(hmd.Translation, 1f);
         var w = TexWidth;
         var h = Math.Max(64, (int)(TexWidth * _s.AspectHW));
         if (_tex.Ensure(w, h))

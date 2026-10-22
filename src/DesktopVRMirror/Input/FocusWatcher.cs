@@ -61,8 +61,8 @@ sealed class FocusWatcher : IDisposable
         if (ct == ControlType.Edit) return true;
         if (ct is ControlType.Document or ControlType.ComboBox or ControlType.Custom or ControlType.Pane)
         {
+            // web pages are Documents too, need a writable value
             if (e.Patterns.Value.IsSupported && !e.Patterns.Value.Pattern.IsReadOnly.ValueOrDefault) return true;
-            if (ct == ControlType.Document && e.Patterns.Text.IsSupported) return true;
         }
         return false;
     }

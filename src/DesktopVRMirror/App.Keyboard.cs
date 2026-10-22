@@ -19,6 +19,7 @@ sealed partial class App
     IntPtr _kbTarget;
     string? _kbTargetTitle;
     bool _focusIsEdit, _autoShown, _targetIsGame;
+    IntPtr _shownFor;
     readonly Dictionary<string, long> _held = new();
 
     void StartKeyboard()
@@ -62,11 +63,7 @@ sealed partial class App
                 _keyboard.Show(_devices);
                 _autoShown = true;
             }
-        }
-        else if (!f.IsEdit && _autoShown && _keyboard != null && !game)
-        {
-            _keyboard.Hide();
-            _autoShown = false;
+            _shownFor = f.Window;
         }
     }
 
@@ -85,6 +82,12 @@ sealed partial class App
         }
         // last active non-game window
         var fg = Native.GetForegroundWindow();
+        // auto-shown: hide only on switching to another window
+        if (_autoShown && _keyboard.Visible && fg != IntPtr.Zero && fg != _shownFor && !IsGame(fg))
+        {
+            _keyboard.Hide();
+            _autoShown = false;
+        }
         if (fg != IntPtr.Zero && fg != _kbTarget && !IsGame(fg))
         {
             _kbTarget = fg;

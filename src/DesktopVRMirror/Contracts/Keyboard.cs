@@ -24,7 +24,7 @@ public sealed record KeyboardSettings(
     // set once the user moved it
     public bool PositionSaved { get; init; }
 
-    // turn toward the HMD, keep position
+    // face the HMD while dragged
     public bool FaceUser { get; init; } = true;
     public Vector3 Position { get; init; } = new(0, 1.0f, -0.6f);
     public Vector3 RotationDeg { get; init; } = new(-30f, 0, 0);
