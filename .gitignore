@@ -9,3 +9,4 @@ third_party/bin/
 third_party/openvr/
 appdata-copy/
 .worktrees/
+*.lnk
