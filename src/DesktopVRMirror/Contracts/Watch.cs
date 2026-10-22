@@ -35,6 +35,9 @@ public sealed record WatchSettings(
     public string PresetId { get; init; } = "standard";
     public float WristAngleDeg { get; init; } = 45f;
 
+    // false: grab and move along the arm
+    public bool Locked { get; init; } = true;
+
     public static readonly WatchSettings Default = new(true, AnchorKind.LeftHand, WatchSide.Back, WatchVisibility.WristTurn,
         true, 0.16f, 1f, Vector3.Zero, Vector3.Zero, 4, 3, Array.Empty<WatchPage>());
 }

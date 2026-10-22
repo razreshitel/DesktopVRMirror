@@ -139,7 +139,7 @@ sealed partial class App
             ClassName = win.ClassName,
             Title = win.Info.Title,
             Width = Math.Clamp(0.5f * MathF.Max(1f, aspect), 0.4f, 1.2f),
-            Transform = Placement.InFront(_devices, 1f),
+            Transform = Placement.InFront(_devices, Placement.SpawnDistance),
         };
         _settings.Value.Windows[key] = ws;
         _bound[key] = win;
@@ -325,7 +325,7 @@ sealed partial class App
         var s = Find(overlayId);
         if (s == null) return;
         s.Anchor = AnchorKind.World;
-        s.Transform = Placement.InFront(_devices, 1f);
+        s.Transform = Placement.InFront(_devices, Placement.SpawnDistance);
         Changed(overlayId);
     }
 
@@ -388,7 +388,7 @@ sealed partial class App
         if (_watch != null)
         {
             _watch.Hovered = _interaction.HoveredId == _watch.Id;
-            _watch.Configure(_settings.Value.Watch, _watchPage);
+            if (!_interaction.WatchGrabbing) _watch.Configure(_settings.Value.Watch, _watchPage);
             _watch.Update(dt, _devices, this);
         }
     }

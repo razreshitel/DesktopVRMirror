@@ -61,14 +61,44 @@ sealed class WatchOverlay : ILaserTarget, IDisposable
 
     public void ToggleButtonVisibility() => _buttonVisible = !_buttonVisible;
 
+    Matrix4x4 BaseT => _s.Side == WatchSide.Back
+        ? VrMath.Pose(new Vector3(0f, 0.035f, 0.11f), new Vector3(-70f, 0f, 0f))
+        : VrMath.Pose(new Vector3(0f, -0.03f, 0.11f), new Vector3(70f, 180f, 0f));
+
     // relative to raw controller pose
     Matrix4x4 Placement()
     {
-        var baseT = _s.Side == WatchSide.Back
-            ? VrMath.Pose(new Vector3(0f, 0.035f, 0.11f), new Vector3(-70f, 0f, 0f))
-            : VrMath.Pose(new Vector3(0f, -0.03f, 0.11f), new Vector3(70f, 180f, 0f));
-        var t = VrMath.Pose(_s.Offset, _s.RotationDeg) * baseT;
+        var t = VrMath.Pose(_s.Offset, _s.RotationDeg) * BaseT;
         return _s.Hand == AnchorKind.RightHand ? VrMath.MirrorX(t) : t;
+    }
+
+    public bool Grabbable => AcceptsLaser && !_s.Locked;
+    public WatchSettings Settings => _s;
+
+    public bool TryWorld(Devices devices, out Matrix4x4 world)
+    {
+        world = Matrix4x4.Identity;
+        if (!devices.TryPose(devices.IndexFor(_s.Hand), out var ctrl)) return false;
+        world = Placement() * ctrl;
+        return true;
+    }
+
+    // world pose back to offset + rotation
+    public WatchSettings FromWorld(Matrix4x4 world, Devices devices, float width)
+    {
+        if (!devices.TryPose(devices.IndexFor(_s.Hand), out var ctrl)) return _s;
+        var rel = world * VrMath.Invert(ctrl);
+        if (_s.Hand == AnchorKind.RightHand) rel = VrMath.MirrorX(rel);
+        var local = rel * VrMath.Invert(BaseT);
+        Matrix4x4.Decompose(local, out _, out var q, out var p);
+        return _s with { Offset = p, RotationDeg = VrMath.ToEulerDeg(q), WidthMeters = width };
+    }
+
+    // live drag, not saved yet
+    public void Preview(WatchSettings s)
+    {
+        _s = s;
+        _dirty = true;
     }
 
     public void Update(float dt, Devices devices, IBackend backend)

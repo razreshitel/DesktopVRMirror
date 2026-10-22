@@ -299,6 +299,9 @@ static class Placement
 {
     public static readonly Vector3 Front = new(0, 1.4f, -2f);
 
+    // new and reset windows
+    public const float SpawnDistance = 1.5f;
+
     // mirror desktop layout around primary
     public static (Matrix4x4 transform, float width) ForMonitor(MonitorInfo mon, MonitorInfo primary, float primaryWidth)
     {

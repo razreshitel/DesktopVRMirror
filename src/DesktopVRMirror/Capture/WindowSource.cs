@@ -62,10 +62,23 @@ static class WindowSource
             var cls = new StringBuilder(256);
             GetClassName(h, cls, cls.Capacity);
             GetClientRect(h, out var r);
-            list.Add(new Window(h, new WindowInfo(IdOf(h), title.ToString(), ProcessName(pid), r.R - r.L, r.B - r.T, IsIconic(h)), cls.ToString()));
+            list.Add(new Window(h, new WindowInfo(IdOf(h), Clean(title.ToString()), ProcessName(pid), r.R - r.L, r.B - r.T, IsIconic(h)), cls.ToString()));
             return true;
         }, IntPtr.Zero);
         return list;
+    }
+
+    // drop invisible format marks
+    public static string Clean(string s)
+    {
+        var sb = new StringBuilder(s.Length);
+        foreach (var ch in s)
+        {
+            var cat = char.GetUnicodeCategory(ch);
+            if (cat is System.Globalization.UnicodeCategory.Format or System.Globalization.UnicodeCategory.Control) continue;
+            sb.Append(ch);
+        }
+        return sb.ToString().Trim();
     }
 
     static string ProcessName(uint pid)
