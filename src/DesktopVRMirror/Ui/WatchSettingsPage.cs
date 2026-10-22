@@ -180,6 +180,71 @@ public sealed class WatchSettingsPage
             }
         }
         Widgets.EndPanel();
+
+        Widgets.Space(c);
+        DrawUserPresets(c);
+    }
+
+    readonly byte[] _nameBuf = new byte[96];
+
+    string NameText()
+    {
+        var n = Array.IndexOf(_nameBuf, (byte)0);
+        return System.Text.Encoding.UTF8.GetString(_nameBuf, 0, n < 0 ? _nameBuf.Length : n).Trim();
+    }
+
+    unsafe void DrawUserPresets(UiContext c)
+    {
+        if (!Widgets.BeginPanel(c, "##wuser"))
+        {
+            Widgets.EndPanel();
+            return;
+        }
+        Widgets.SectionLabel(c, "МОИ ПРЕСЕТЫ");
+        ImGui.PushFont(c.Fonts.Regular, c.M.SmallSize);
+        Widgets.MutedWrapped(c, "Сохраняются раскладка, сетка, кликабельность, размер, смещение и поворот на руке.");
+        ImGui.PopFont();
+        Widgets.Space(c, 0.25f);
+
+        var btnW = c.IsDashboard ? 250f : 190f;
+        var avail = ImGui.GetContentRegionAvail().X;
+        ImGui.SetNextItemWidth(avail - btnW - c.M.Gap);
+        fixed (byte* p = _nameBuf)
+            ImGui.InputTextWithHint("##pname", "Название пресета", p, (nuint)_nameBuf.Length, ImGuiInputTextFlags.None);
+        ImGui.SameLine(0, c.M.Gap);
+        var name = NameText();
+        if (Widgets.BigButton(c, "Сохранить текущие", btnW, accent: true, enabled: name.Length > 0))
+        {
+            c.Backend.SaveWatchPreset(name);
+            Array.Clear(_nameBuf);
+        }
+
+        var presets = c.State.WatchUserPresets;
+        Widgets.Space(c, 0.5f);
+        if (presets.Count == 0) Widgets.Small(c, "Пока нет сохранённых пресетов");
+        var rowBtn = c.IsDashboard ? 150f : 115f;
+        var rowH = c.M.RowH * 0.85f;
+        foreach (var p in presets)
+        {
+            ImGui.PushID(p.Name);
+            var x = ImGui.GetCursorPosX();
+            var y = ImGui.GetCursorPosY();
+            var w = ImGui.GetContentRegionAvail().X;
+            ImGui.SetCursorPosY(y + (rowH - c.M.FontSize) / 2f);
+            Widgets.Bold(c, Widgets.Ellipsis(p.Name, w - rowBtn * 2 - c.M.Gap * 3));
+            ImGui.SetCursorPos(new Vector2(x + w - rowBtn * 2 - c.M.Gap, y));
+            if (Widgets.BigButton(c, "Применить", rowBtn))
+            {
+                Set(c, p.Watch);
+                c.Backend.SetWatchPage(0);
+                _selWidget = -1;
+                _selCell = null;
+            }
+            ImGui.SetCursorPos(new Vector2(x + w - rowBtn, y));
+            if (Widgets.BigButton(c, "Удалить", rowBtn, danger: true)) c.Backend.DeleteWatchPreset(p.Name);
+            ImGui.PopID();
+        }
+        Widgets.EndPanel();
     }
 
     // editor column
