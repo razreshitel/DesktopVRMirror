@@ -22,10 +22,21 @@ public static class WatchCatalog
     public const string AddWindow = "addwindow";
     public const string WatchLock = "watchlock";
     public const string ButtonPrefix = "btn:";
+    public const string Cpu = "cpu";
+    public const string Gpu = "gpu";
+    public const string Ram = "ram";
+    public const string Vram = "vram";
+    public const string GpuTemp = "gputemp";
+    public const string GpuPower = "gpupower";
 
     // time widget options
     public const string OptFormat12 = "format12";
     public const string OptSeconds = "seconds";
+
+    // metric view: number | bar | graph
+    public const string OptView = "view";
+
+    public static bool HasView(string type) => type is Cpu or Gpu or Ram or Vram or GpuTemp or GpuPower or Fps or Reproj;
 
     static readonly (string Id, string Title)[] Buttons =
     {
@@ -53,6 +64,12 @@ public static class WatchCatalog
             new(Fps, "FPS", WidgetGroup.Info, 1, 1),
             new(FrameTime, "Время кадра", WidgetGroup.Info, 1, 1),
             new(Reproj, "Репроекция", WidgetGroup.Info, 1, 1),
+            new(Cpu, "Процессор (CPU)", WidgetGroup.Info, 1, 1),
+            new(Gpu, "Видеокарта (GPU)", WidgetGroup.Info, 1, 1),
+            new(Ram, "Память (RAM)", WidgetGroup.Info, 1, 1),
+            new(Vram, "Видеопамять (VRAM)", WidgetGroup.Info, 1, 1),
+            new(GpuTemp, "Температура GPU", WidgetGroup.Info, 1, 1),
+            new(GpuPower, "Мощность GPU", WidgetGroup.Info, 1, 1),
             new(Batteries, "Батареи", WidgetGroup.Info, 2, 1),
             new(BatteryHmd, "Батарея шлема", WidgetGroup.Info, 1, 1),
             new(BatteryLeft, "Батарея левого", WidgetGroup.Info, 1, 1),

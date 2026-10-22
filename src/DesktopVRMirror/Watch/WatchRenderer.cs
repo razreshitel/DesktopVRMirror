@@ -63,9 +63,17 @@ public sealed class WatchRenderer
         {
             case WatchCatalog.Time: DrawTime(f, w, min, max); break;
             case WatchCatalog.Date: DrawDate(f, w, min, max); break;
-            case WatchCatalog.Fps: DrawFps(f, min, max); break;
+            case WatchCatalog.Fps: DrawFps(f, w, min, max); break;
             case WatchCatalog.FrameTime: DrawFrameTime(f, min, max); break;
-            case WatchCatalog.Reproj: DrawReproj(f, min, max); break;
+            case WatchCatalog.Reproj: DrawReproj(f, w, min, max); break;
+            case WatchCatalog.Cpu:
+            case WatchCatalog.Gpu:
+            case WatchCatalog.Ram:
+            case WatchCatalog.Vram:
+            case WatchCatalog.GpuTemp:
+            case WatchCatalog.GpuPower:
+                DrawMetric(f, w, min, max);
+                break;
             case WatchCatalog.Batteries: DrawBatteries(f, w, min, max); break;
             case WatchCatalog.BatteryHmd: DrawBattery(f, min, max, BatteryDevice.Hmd, "Шлем"); break;
             case WatchCatalog.BatteryLeft: DrawBattery(f, min, max, BatteryDevice.LeftController, "Левый"); break;
@@ -236,14 +244,26 @@ public sealed class WatchRenderer
         Text(f.Fonts.Regular, s2, new Vector2(cx - m2.X / 2f, y + s1 + s2 * 0.3f), f.T.TextMuted, line2);
     }
 
-    static void DrawFps(Frame f, Vector2 min, Vector2 max)
+    static void DrawFps(Frame f, WatchWidget w, Vector2 min, Vector2 max)
     {
         var st = f.State.Stats;
         var hz = st.DisplayHz > 0 ? st.DisplayHz : f.State.Vr.DisplayHz;
         var has = st.AppFps > 0;
         var ratio = hz > 0 && has ? st.AppFps / hz : 0f;
         var col = !has ? f.T.TextMuted : ratio >= 0.95f ? f.T.Good : ratio >= 0.8f ? f.T.Warn : f.T.Bad;
-        StatTile(f, min, max, "FPS", has ? st.AppFps.ToString("0", Inv) : "--", col, hz > 0 ? $"из {hz:0}" : null);
+        var value = has ? st.AppFps.ToString("0", Inv) : "--";
+        switch (ViewOf(w))
+        {
+            case MetricView.Graph:
+                GraphTile(f, min, max, "FPS", value, col, Series(f, HistoryKeys.Fps), hz > 0 ? hz * 1.1f : 120f);
+                break;
+            case MetricView.Bar:
+                BarTile(f, min, max, "FPS", value, col, hz > 0 ? ratio : 0f);
+                break;
+            default:
+                StatTile(f, min, max, "FPS", value, col, hz > 0 ? $"из {hz:0}" : null);
+                break;
+        }
     }
 
     static void DrawFrameTime(Frame f, Vector2 min, Vector2 max)
@@ -257,13 +277,139 @@ public sealed class WatchRenderer
         StatTile(f, min, max, "Кадр, мс", has ? st.GpuMs.ToString("0.0", Inv) : "--", col, has ? $"GPU, CPU {st.CpuMs:0.0}" : null);
     }
 
-    static void DrawReproj(Frame f, Vector2 min, Vector2 max)
+    static void DrawReproj(Frame f, WatchWidget w, Vector2 min, Vector2 max)
     {
         var st = f.State.Stats;
         var has = st.DisplayHz > 0 || st.AppFps > 0;
         var p = st.ReprojectionPct;
         var col = !has ? f.T.TextMuted : p < 5f ? f.T.Good : p < 10f ? f.T.Warn : f.T.Bad;
-        StatTile(f, min, max, "Репроекция", has ? $"{p:0}%" : "--", col, has ? $"проп. {st.DroppedPerSec}/с" : null);
+        var value = has ? $"{p:0}%" : "--";
+        switch (ViewOf(w))
+        {
+            case MetricView.Graph:
+                GraphTile(f, min, max, "Репроекция", value, col, Series(f, HistoryKeys.Reproj), 30f);
+                break;
+            case MetricView.Bar:
+                BarTile(f, min, max, "Репроекция", value, col, p / 30f);
+                break;
+            default:
+                StatTile(f, min, max, "Репроекция", value, col, has ? $"проп. {st.DroppedPerSec}/с" : null);
+                break;
+        }
+    }
+
+    // pc metrics
+
+    enum MetricView { Number, Bar, Graph }
+
+    static MetricView ViewOf(WatchWidget w) =>
+        w.Options.TryGetValue(WatchCatalog.OptView, out var v) ? v switch { "bar" => MetricView.Bar, "graph" => MetricView.Graph, _ => MetricView.Number } : MetricView.Number;
+
+    static float[]? Series(Frame f, string key) => f.State.History.Series.TryGetValue(key, out var s) ? s : null;
+
+    // label, value, bar fraction, color, history key and scale
+    sealed record Metric(string Label, string Value, string? Sub, float Frac, Vector4 Color, string? HistoryKey, float HistMax, bool Has);
+
+    static Vector4 Level(Frame f, float v, float warn, float bad) => v >= bad ? f.T.Bad : v >= warn ? f.T.Warn : f.T.Good;
+
+    static Metric MetricFor(Frame f, string type)
+    {
+        var pc = f.State.Pc;
+        switch (type)
+        {
+            case WatchCatalog.Cpu:
+            {
+                var has = !float.IsNaN(pc.CpuPct);
+                return new Metric("CPU", has ? $"{pc.CpuPct:0}%" : "--", null, has ? pc.CpuPct / 100f : 0, has ? Level(f, pc.CpuPct, 85, 95) : f.T.TextMuted, HistoryKeys.Cpu, 100f, has);
+            }
+            case WatchCatalog.Gpu:
+            {
+                var has = !float.IsNaN(pc.GpuPct);
+                return new Metric("GPU", has ? $"{pc.GpuPct:0}%" : "--", null, has ? pc.GpuPct / 100f : 0, has ? Level(f, pc.GpuPct, 90, 97) : f.T.TextMuted, HistoryKeys.Gpu, 100f, has);
+            }
+            case WatchCatalog.Ram:
+            {
+                var has = !float.IsNaN(pc.RamUsedGb) && pc.RamTotalGb > 0;
+                var pct = has ? pc.RamUsedGb / pc.RamTotalGb * 100f : 0;
+                return new Metric("RAM", has ? $"{pc.RamUsedGb:0.0} ГБ" : "--", has ? $"из {pc.RamTotalGb:0.#} ГБ" : null, pct / 100f, has ? Level(f, pct, 85, 95) : f.T.TextMuted, HistoryKeys.Ram, 100f, has);
+            }
+            case WatchCatalog.Vram:
+            {
+                var has = !float.IsNaN(pc.VramUsedGb) && pc.VramTotalGb > 0;
+                var pct = has ? pc.VramUsedGb / pc.VramTotalGb * 100f : 0;
+                return new Metric("VRAM", has ? $"{pc.VramUsedGb:0.0} ГБ" : "--", has ? $"из {pc.VramTotalGb:0.#} ГБ" : null, pct / 100f, has ? Level(f, pct, 85, 95) : f.T.TextMuted, HistoryKeys.Vram, 100f, has);
+            }
+            case WatchCatalog.GpuTemp:
+            {
+                var has = !float.IsNaN(pc.GpuTempC);
+                return new Metric("GPU °C", has ? $"{pc.GpuTempC:0}°" : "--", null, has ? pc.GpuTempC / 100f : 0, has ? Level(f, pc.GpuTempC, 80, 87) : f.T.TextMuted, HistoryKeys.GpuTemp, 100f, has);
+            }
+            default:
+            {
+                var has = !float.IsNaN(pc.GpuPowerW);
+                return new Metric("GPU Вт", has ? $"{pc.GpuPowerW:0}" : "--", has ? "ватт" : null, 0, has ? f.T.Text : f.T.TextMuted, null, 0, has);
+            }
+        }
+    }
+
+    static void DrawMetric(Frame f, WatchWidget w, Vector2 min, Vector2 max)
+    {
+        var m = MetricFor(f, w.Type);
+        if (!m.Has)
+        {
+            StatTile(f, min, max, m.Label, "нет данных", f.T.TextMuted, null);
+            return;
+        }
+        var view = ViewOf(w);
+        if (view == MetricView.Graph && m.HistoryKey != null) GraphTile(f, min, max, m.Label, m.Value, m.Color, Series(f, m.HistoryKey), m.HistMax);
+        else if (view == MetricView.Bar && m.HistoryKey != null) BarTile(f, min, max, m.Label, m.Value, m.Color, m.Frac);
+        else StatTile(f, min, max, m.Label, m.Value, m.Color, m.Sub);
+    }
+
+    static void BarTile(Frame f, Vector2 min, Vector2 max, string label, string value, Vector4 col, float frac)
+    {
+        StatTile(f, min, max, label, value, col, null);
+        var pad = f.Cell * 0.09f;
+        var barH = f.Cell * 0.06f;
+        Bar(f, new Vector2(min.X + pad, max.Y - pad - barH), new Vector2(max.X - pad, max.Y - pad), frac, col == f.T.Text ? f.T.Good : col);
+    }
+
+    // label top-left, value top-right, 60 s bars below
+    static void GraphTile(Frame f, Vector2 min, Vector2 max, string label, string value, Vector4 col, float[]? series, float maxV)
+    {
+        Tile(f, min, max);
+        var pad = f.Cell * 0.09f;
+        var small = f.Cell * 0.14f;
+        var tall = max.Y - min.Y > f.Cell * 1.5f;
+        var valueSize = tall ? f.Cell * 0.3f : small * 1.5f;
+        Text(f.Fonts.Regular, small, min + new Vector2(pad, pad * 0.8f), f.T.TextMuted, label);
+        var vw = Measure(f.Fonts.Bold, valueSize, value).X;
+        Text(f.Fonts.Bold, valueSize, new Vector2(max.X - pad - vw, min.Y + pad * 0.5f), col, value);
+        var top = min.Y + pad * 0.6f + MathF.Max(small * 1.3f, valueSize * 1.1f);
+        Graph(f, new Vector2(min.X + pad, top), new Vector2(max.X - pad, max.Y - pad), series, maxV, col == f.T.Text ? f.T.Good : col);
+    }
+
+    static void Graph(Frame f, Vector2 min, Vector2 max, float[]? series, float maxV, Vector4 col)
+    {
+        var dl = ImGui.GetWindowDrawList();
+        dl.AddRectFilled(min, max, U32(UiTheme.Mix(f.T.Panel, f.T.Text, 0.06f)), f.Cell * 0.04f);
+        if (series == null || series.Length == 0 || maxV <= 0)
+        {
+            Centered(f.Fonts.Regular, f.Cell * 0.11f, (min + max) / 2f, f.T.TextMuted, "нет истории");
+            return;
+        }
+        var n = series.Length;
+        var bw = (max.X - min.X) / n;
+        var h = max.Y - min.Y;
+        for (var i = 0; i < n; i++)
+        {
+            var v = series[i];
+            if (float.IsNaN(v)) continue;
+            var frac = Math.Clamp(v / maxV, 0f, 1f);
+            var x0 = min.X + i * bw;
+            var top = max.Y - MathF.Max(1f, h * frac);
+            dl.AddRectFilled(new Vector2(x0, top), new Vector2(x0 + bw * 0.8f, max.Y), U32(UiTheme.WithAlpha(col, i == n - 1 ? 1f : 0.55f)));
+        }
     }
 
     static Vector4 BatteryColor(Frame f, float pct) => pct <= 0.1f ? f.T.Bad : pct <= 0.2f ? f.T.Warn : f.T.Text;
