@@ -53,11 +53,6 @@ sealed partial class App
     void OnFocus(FocusWatcher.FocusInfo f)
     {
         var game = IsGame(f.Window);
-        if (!game && f.Window != IntPtr.Zero)
-        {
-            _kbTarget = f.Window;
-            _kbTargetTitle = f.Title;
-        }
         _focusIsEdit = f.IsEdit && !game;
         var mode = _settings.Value.Keyboard.AutoShow;
         if (_focusIsEdit && (mode == KeyboardAutoShow.Always || (mode == KeyboardAutoShow.AfterVrClick && f.FromVrClick)))
@@ -75,8 +70,11 @@ sealed partial class App
         }
     }
 
-    void UpdateKeyboard()
+    float _kbDt;
+
+    void UpdateKeyboard(float dt)
     {
+        _kbDt = dt;
         if (_keyboard == null) return;
         var now = Environment.TickCount64;
         foreach (var (code, next) in _held.ToList())
@@ -85,27 +83,32 @@ sealed partial class App
             if (EnsureTarget()) TextSender.Key(code, true);
             _held[code] = now + RepeatEvery;
         }
+        // last active non-game window
+        var fg = Native.GetForegroundWindow();
+        if (fg != IntPtr.Zero && fg != _kbTarget && !IsGame(fg))
+        {
+            _kbTarget = fg;
+            _kbTargetTitle = Capture.WindowSource.TitleOf(fg);
+        }
         _keyboard.Hovered = _interaction?.HoveredId == _keyboard.Id;
-        if (_interaction?.MovingId != _keyboard.Id) _keyboard.Configure(_settings.Value.Keyboard);
-        _keyboard.Update(this);
+        var moving = _interaction?.MovingId == _keyboard.Id;
+        if (!moving) _keyboard.Configure(_settings.Value.Keyboard);
+        _keyboard.Update(this, _devices, _kbDt, moving);
         _targetIsGame = IsGame(Native.GetForegroundWindow()) && (_kbTarget == IntPtr.Zero || !Native.IsWindow(_kbTarget));
     }
 
-    // typing goes to the target, never into the game
+    // active window, or the last one if the game took focus
     bool EnsureTarget()
     {
         var fg = Native.GetForegroundWindow();
+        if (!IsGame(fg)) return true;
         if (_kbTarget != IntPtr.Zero && Native.IsWindow(_kbTarget))
         {
-            if (fg != _kbTarget) FocusGuard.Focus(_kbTarget);
+            FocusGuard.Focus(_kbTarget);
             return true;
         }
-        if (IsGame(fg))
-        {
-            Log.Warn("Keyboard: no target window, foreground is the VR game");
-            return false;
-        }
-        return true;
+        Log.Warn("Keyboard: no target window, foreground is the VR game");
+        return false;
     }
 
     public void SetKeyboard(KeyboardSettings keyboard) => Post(() =>

@@ -52,7 +52,7 @@ sealed class KeyboardOverlay : IMovable, IDisposable
         var placeChanged = s.Position != _s.Position || s.RotationDeg != _s.RotationDeg;
         _s = s;
         _width = s.WidthMeters;
-        if (placeChanged && s.RememberPosition) _world = VrMath.Pose(s.Position, s.RotationDeg);
+        if (placeChanged && s.RememberPosition && s.PositionSaved) _world = VrMath.Pose(s.Position, s.RotationDeg);
         _dirty = true;
     }
 
@@ -60,7 +60,7 @@ sealed class KeyboardOverlay : IMovable, IDisposable
     {
         if (Visible) return;
         Visible = true;
-        if (_s.RememberPosition) _world = VrMath.Pose(_s.Position, _s.RotationDeg);
+        if (_s.RememberPosition && _s.PositionSaved) _world = VrMath.Pose(_s.Position, _s.RotationDeg);
         else
         {
             // low, tilted toward the user
@@ -95,12 +95,13 @@ sealed class KeyboardOverlay : IMovable, IDisposable
     public void Commit()
     {
         Matrix4x4.Decompose(_world, out _, out var q, out var p);
-        Committed?.Invoke(_s with { Position = p, RotationDeg = VrMath.ToEulerDeg(q), WidthMeters = _width });
+        Committed?.Invoke(_s with { Position = p, RotationDeg = VrMath.ToEulerDeg(q), WidthMeters = _width, PositionSaved = true });
     }
 
-    public void Update(IBackend backend)
+    public void Update(IBackend backend, Devices devices, float dt, bool grabbed)
     {
         if (!Visible) return;
+        if (_s.FaceUser && !grabbed && devices.TryHmd(out var hmd)) FaceToward(hmd.Translation, dt);
         var w = TexWidth;
         var h = Math.Max(64, (int)(TexWidth * _s.AspectHW));
         if (_tex.Ensure(w, h))
@@ -130,6 +131,24 @@ sealed class KeyboardOverlay : IMovable, IDisposable
             _overlay.Visible = true;
             _shown = true;
         }
+    }
+
+    // smooth turn to the viewer
+    void FaceToward(Vector3 eye, float dt)
+    {
+        var pos = _world.Translation;
+        var z = eye - pos;
+        if (z.LengthSquared() < 1e-4f) return;
+        z = Vector3.Normalize(z);
+        if (MathF.Abs(z.Y) > 0.98f) return;
+        var x = Vector3.Normalize(Vector3.Cross(Vector3.UnitY, z));
+        var y = Vector3.Cross(z, x);
+        var target = Quaternion.CreateFromRotationMatrix(new Matrix4x4(x.X, x.Y, x.Z, 0, y.X, y.Y, y.Z, 0, z.X, z.Y, z.Z, 0, 0, 0, 0, 1));
+        Matrix4x4.Decompose(_world, out _, out var cur, out _);
+        if (MathF.Abs(Quaternion.Dot(cur, target)) > 0.99999f) return;
+        var q = Quaternion.Slerp(cur, target, MathF.Min(1f, dt * 8f));
+        _world = VrMath.Pose(pos, q);
+        _dirty = true;
     }
 
     public void Move(Vector2 uv)

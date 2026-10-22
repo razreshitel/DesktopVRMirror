@@ -19,7 +19,13 @@ public sealed record KeyboardSettings(
     public float AspectHW { get; init; } = 0.33f;
 
     // false: every show places it in front of the user
-    public bool RememberPosition { get; init; }
+    public bool RememberPosition { get; init; } = true;
+
+    // set once the user moved it
+    public bool PositionSaved { get; init; }
+
+    // turn toward the HMD, keep position
+    public bool FaceUser { get; init; } = true;
     public Vector3 Position { get; init; } = new(0, 1.0f, -0.6f);
     public Vector3 RotationDeg { get; init; } = new(-30f, 0, 0);
     public float Alpha { get; init; } = 1f;

@@ -399,7 +399,7 @@ sealed partial class App
             if (_interaction.MovingId != _watch.Id) _watch.Configure(_settings.Value.Watch, _watchPage);
             _watch.Update(dt, _devices, this);
         }
-        UpdateKeyboard();
+        UpdateKeyboard(dt);
     }
 
     public void SetTheme(string themeId) => Post(() =>
