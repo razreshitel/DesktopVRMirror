@@ -68,6 +68,7 @@ sealed class Settings
     public bool InteractMode { get; set; }
     public WatchSettings Watch { get; set; } = WatchSettings.Default;
     public KeyboardSettings Keyboard { get; set; } = KeyboardSettings.Default;
+    public QualitySettings Quality { get; set; } = QualitySettings.Default;
     public List<NamedWatchPreset> WatchPresets { get; set; } = new();
     public bool AllHidden { get; set; }
 }

@@ -188,6 +188,11 @@ public sealed class FakeBackend : IBackend
         lock (_lock) _state = _state with { WatchStatus = _state.WatchStatus with { Page = Math.Max(0, page) } };
     }
 
+    public void SetQuality(QualitySettings quality)
+    {
+        lock (_lock) _state = _state with { Quality = quality };
+    }
+
     public void SetTheme(string themeId)
     {
         lock (_lock) _state = _state with { ThemeId = themeId };

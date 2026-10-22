@@ -68,6 +68,7 @@ public sealed record AppState(
     public WatchSettings Watch { get; init; } = WatchSettings.Default;
     public IReadOnlyList<NamedWatchPreset> WatchUserPresets { get; init; } = Array.Empty<NamedWatchPreset>();
     public KeyboardSettings Keyboard { get; init; } = KeyboardSettings.Default;
+    public QualitySettings Quality { get; init; } = QualitySettings.Default;
     public KeyboardStatus KeyboardStatus { get; init; } = KeyboardStatus.Hidden;
     public WatchStatus WatchStatus { get; init; } = new(false, false, 0);
     public VrStats Stats { get; init; } = VrStats.Empty;

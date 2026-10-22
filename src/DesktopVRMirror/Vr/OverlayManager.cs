@@ -22,6 +22,8 @@ sealed class MirrorOverlay : IDisposable
     public IntPtr SourceHandle { get; set; }
     public bool Dirty = true;
     public int Frames;
+    public long LastCopyTicks;
+    public bool Paused;
 
     public bool AppliedCursor;
     public uint AppliedDevice = OpenVR.k_unTrackedDeviceIndexInvalid;
@@ -198,6 +200,9 @@ sealed class OverlayManager : IDisposable
         o.Dirty = false;
     }
 
+    public QualitySettings Quality = QualitySettings.Default;
+    public float DisplayHz = 90f;
+
     public void Update(Devices devices, float dt, bool allClickThrough, bool allHidden)
     {
         devices.TryHmd(out var hmd);
@@ -208,19 +213,28 @@ sealed class OverlayManager : IDisposable
             if (o.Dirty) Apply(o, devices);
 
             UpdateInput(o, allClickThrough);
-            CopyFrame(o, ctx);
+            CopyFrame(o, ctx, allHidden);
             UpdateVisibility(o, devices, hmd, dt, allHidden);
         }
     }
 
-    void CopyFrame(MirrorOverlay o, Vortice.Direct3D11.ID3D11DeviceContext ctx)
+    void CopyFrame(MirrorOverlay o, Vortice.Direct3D11.ID3D11DeviceContext ctx, bool allHidden)
     {
         if (o.Capture == null) return;
+        // not pulling frames stalls the capture
+        var invisible = allHidden || o.S.Hidden || !o.S.Enabled || o.Fade <= 0.01f;
+        o.Paused = Quality.PauseHidden && o.HasFrame && invisible;
+        if (o.Paused) return;
+        var fps = Quality.CaptureFps > 0 ? Quality.CaptureFps : DisplayHz;
+        var now = Environment.TickCount64;
+        if (fps > 0 && now - o.LastCopyTicks < 1000f / fps - 1) return;
         using var frame = o.Capture.TryGetFrame();
         if (frame == null) return;
-        var resized = o.Texture.Ensure(frame.Width, frame.Height);
+        o.LastCopyTicks = now;
+        var resized = o.Texture.Ensure(frame.Width, frame.Height, Quality.Mipmaps);
         var box = new Vortice.Mathematics.Box(0, 0, 0, frame.Width, frame.Height, 1);
         ctx.CopySubresourceRegion(o.Texture.Texture!, 0, 0, 0, 0, frame.Texture, 0, box);
+        if (o.Texture.Mips) o.Texture.GenerateMips();
         o.Overlay.SetTexture(o.Texture.Texture!.NativePointer);
         o.Frames++;
         if (resized) Log.Info($"{o.Id} texture {frame.Width}x{frame.Height}");

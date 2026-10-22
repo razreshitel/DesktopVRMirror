@@ -424,6 +424,12 @@ sealed partial class App
         UpdateKeyboard(dt);
     }
 
+    public void SetQuality(QualitySettings quality) => Post(() =>
+    {
+        _settings.Value.Quality = quality with { CaptureFps = Math.Clamp(quality.CaptureFps, 0, 240) };
+        _settings.MarkDirty();
+    });
+
     public void SetTheme(string themeId) => Post(() =>
     {
         _settings.Value.Theme = themeId;
@@ -501,6 +507,7 @@ sealed partial class App
             Watch = s.Watch,
             WatchUserPresets = s.WatchPresets.ToList(),
             Keyboard = s.Keyboard,
+            Quality = s.Quality,
             KeyboardStatus = KeyboardStatusNow(),
             WatchStatus = new WatchStatus(_watch?.Visible ?? false, _watch?.Hovered ?? false, _watchPage),
             Stats = _vr.Running ? _stats.Current : VrStats.Empty,

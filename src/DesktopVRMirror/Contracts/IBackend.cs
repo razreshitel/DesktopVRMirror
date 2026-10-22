@@ -84,5 +84,7 @@ public interface IBackend
     // KLID like 00000419, applied to the target window
     void SetWindowsLayout(string klid);
 
+    void SetQuality(QualitySettings quality);
+
     void SetTheme(string themeId);
 }

@@ -104,6 +104,8 @@ sealed partial class App : IBackend, IDisposable
                     if (_stop.IsSet) break;
                     _devices.Update();
                     _overlays!.Sync(_settings.Value, _monitors, _bound);
+                    _overlays.Quality = _settings.Value.Quality;
+                    _overlays.DisplayHz = _vr.DisplayHz;
                     _overlays.Update(_devices, dt, _settings.Value.AllClickThrough, _settings.Value.AllHidden);
                     _stats.Tick(_vr.DisplayHz);
                     _batteries.Tick();
