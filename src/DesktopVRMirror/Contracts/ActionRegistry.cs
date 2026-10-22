@@ -1,0 +1,41 @@
+namespace DesktopVRMirror.Contracts;
+
+public sealed record ActionInfo(string Id, string Title, string Icon, Action Invoke, Func<bool>? IsActive = null);
+
+public sealed class ActionRegistry
+{
+    readonly Dictionary<string, ActionInfo> _actions = new();
+    readonly object _lock = new();
+
+    public void Register(ActionInfo action)
+    {
+        lock (_lock) _actions[action.Id] = action;
+    }
+
+    public ActionInfo? Get(string id)
+    {
+        lock (_lock) return _actions.GetValueOrDefault(id);
+    }
+
+    public IReadOnlyList<ActionInfo> All()
+    {
+        lock (_lock) return _actions.Values.ToList();
+    }
+
+    public bool Invoke(string id)
+    {
+        var a = Get(id);
+        if (a == null) return false;
+        a.Invoke();
+        return true;
+    }
+}
+
+public static class ActionIds
+{
+    public const string ToggleAllLocked = "windows.lockAll";
+    public const string ToggleAllClickThrough = "windows.clickThroughAll";
+    public const string Recenter = "windows.recenter";
+    public const string OpenSettings = "app.settings";
+    public const string Quit = "app.quit";
+}

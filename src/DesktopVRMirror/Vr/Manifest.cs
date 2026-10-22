@@ -1,0 +1,28 @@
+using DesktopVRMirror.Config;
+using Valve.VR;
+
+namespace DesktopVRMirror.Vr;
+
+static class Manifest
+{
+    public const string AppKey = "razreshitel.DesktopVRMirror";
+
+    public static bool IsRegistered => OpenVR.Applications.IsApplicationInstalled(AppKey);
+
+    public static string Register()
+    {
+        var err = OpenVR.Applications.AddApplicationManifest(Paths.ManifestFile, false);
+        if (err != EVRApplicationError.None) return $"AddApplicationManifest: {err}";
+        err = OpenVR.Applications.SetApplicationAutoLaunch(AppKey, true);
+        if (err != EVRApplicationError.None) return $"SetApplicationAutoLaunch: {err}";
+        Log.Info($"Manifest registered: {Paths.ManifestFile}");
+        return "ok";
+    }
+
+    public static string Unregister()
+    {
+        var err = OpenVR.Applications.RemoveApplicationManifest(Paths.ManifestFile);
+        Log.Info($"Manifest removed: {err}");
+        return err == EVRApplicationError.None ? "ok" : err.ToString();
+    }
+}

@@ -1,0 +1,17 @@
+{
+  "source": "builtin",
+  "applications": [
+    {
+      "app_key": "razreshitel.DesktopVRMirror",
+      "launch_type": "binary",
+      "binary_path_windows": "DesktopVRMirror.exe",
+      "is_dashboard_overlay": true,
+      "strings": {
+        "en_us": {
+          "name": "DesktopVRMirror",
+          "description": "Desktop and window overlays for SteamVR"
+        }
+      }
+    }
+  ]
+}
