@@ -246,6 +246,23 @@ public static class Widgets
         ImGui.PopFont();
     }
 
+    // "-" or "+" button, glyph drawn centered
+    public static bool StepButton(UiContext c, string id, Vector2 size, bool plus, bool enabled = true)
+    {
+        if (!enabled) ImGui.BeginDisabled();
+        var pos = ImGui.GetCursorScreenPos();
+        var clicked = ImGui.Button(id, size);
+        if (!enabled) ImGui.EndDisabled();
+        var dl = ImGui.GetWindowDrawList();
+        var center = pos + size / 2f;
+        var half = MathF.Round(MathF.Min(size.X, size.Y) * 0.22f);
+        var th = MathF.Max(2f, MathF.Round(c.M.FontSize * 0.1f));
+        var col = U32(enabled ? c.T.Text : c.T.TextMuted);
+        dl.AddRectFilled(new Vector2(center.X - half, center.Y - th / 2f), new Vector2(center.X + half, center.Y + th / 2f), col);
+        if (plus) dl.AddRectFilled(new Vector2(center.X - th / 2f, center.Y - half), new Vector2(center.X + th / 2f, center.Y + half), col);
+        return clicked;
+    }
+
     // label, "-" slider "+", fine step
     public static bool StepSliderRow(UiContext c, string id, string label, ref float v, float min, float max, float step, string format, float labelW = 0)
     {
@@ -257,32 +274,51 @@ public static class Widgets
         var gap = c.M.Gap * 0.5f;
         var x = ImGui.GetCursorPosX();
         var y = ImGui.GetCursorPosY();
-        ImGui.SetCursorPosY(y + fp.Y);
+        ImGui.SetCursorPos(new Vector2(x, y + fp.Y));
         ImGui.TextUnformatted(label);
-        ImGui.SetCursorPos(new Vector2(x + labelW, y));
         ImGui.PushID(id);
         var changed = false;
-        ImGui.PushFont(c.Fonts.Bold, c.M.FontSize * 1.25f);
-        if (ImGui.Button("-", new Vector2(btnW, h)))
+        ImGui.SetCursorPos(new Vector2(x + labelW, y));
+        if (StepButton(c, "##minus", new Vector2(btnW, h), false))
         {
             v = MathF.Max(min, v - step);
             changed = true;
         }
-        ImGui.PopFont();
-        ImGui.SameLine(0, gap);
+        ImGui.SetCursorPos(new Vector2(x + labelW + btnW + gap, y));
         ImGui.SetNextItemWidth(avail - labelW - (btnW + gap) * 2);
         changed |= ImGui.SliderFloat("##s", ref v, min, max, format, ImGuiSliderFlags.AlwaysClamp);
-        ImGui.SameLine(0, gap);
-        ImGui.PushFont(c.Fonts.Bold, c.M.FontSize * 1.25f);
-        if (ImGui.Button("+", new Vector2(btnW, h)))
+        ImGui.SetCursorPos(new Vector2(x + avail - btnW, y));
+        if (StepButton(c, "##plus", new Vector2(btnW, h), true))
         {
             v = MathF.Min(max, v + step);
             changed = true;
         }
-        ImGui.PopFont();
         ImGui.PopID();
         if (changed) v = MathF.Round(v / step) * step;
         return changed;
+    }
+
+    // "-" value "+", returns -1, 0, +1; width out
+    public static int IntStepper(UiContext c, string id, int value, int min, int max, float btn, out float width)
+    {
+        var gap = c.M.Gap * 0.5f;
+        var x = ImGui.GetCursorPosX();
+        var y = ImGui.GetCursorPosY();
+        ImGui.PushFont(c.Fonts.Bold, c.M.FontSize);
+        var numW = MathF.Max(ImGui.CalcTextSize("88").X, ImGui.CalcTextSize(value.ToString()).X);
+        var tw = ImGui.CalcTextSize(value.ToString()).X;
+        ImGui.PopFont();
+        var delta = 0;
+        ImGui.PushID(id);
+        ImGui.SetCursorPos(new Vector2(x, y));
+        if (StepButton(c, "##minus", new Vector2(btn, btn), false, value > min)) delta = -1;
+        ImGui.SetCursorPos(new Vector2(x + btn + gap + (numW - tw) / 2f, y + (btn - c.M.FontSize) / 2f));
+        Bold(c, value.ToString());
+        ImGui.SetCursorPos(new Vector2(x + btn + gap + numW + gap, y));
+        if (StepButton(c, "##plus", new Vector2(btn, btn), true, value < max)) delta = 1;
+        ImGui.PopID();
+        width = btn * 2 + gap * 2 + numW;
+        return delta;
     }
 
     // two label+slider columns, aligned

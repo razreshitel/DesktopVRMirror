@@ -20,6 +20,7 @@ public static class WatchCatalog
     public const string BatteryRight = "battery.right";
     public const string Selected = "selected";
     public const string AddWindow = "addwindow";
+    public const string WatchLock = "watchlock";
     public const string ButtonPrefix = "btn:";
 
     // time widget options
@@ -57,6 +58,7 @@ public static class WatchCatalog
             new(BatteryLeft, "Батарея левого", WidgetGroup.Info, 1, 1),
             new(BatteryRight, "Батарея правого", WidgetGroup.Info, 1, 1),
             new(AddWindow, "Добавить окно", WidgetGroup.Button, 1, 1),
+            new(WatchLock, "Замок часов", WidgetGroup.Button, 1, 1),
             new(Selected, "Выбранное окно", WidgetGroup.Button, 2, 2),
         };
         foreach (var (id, title) in Buttons) list.Add(new WidgetKind(ButtonType(id), title, WidgetGroup.Button, 1, 1, id));

@@ -99,6 +99,13 @@ public sealed class WatchSettingsPage
             var clickable = w.Clickable;
             if (Widgets.ToggleRow(c, "##clickable", "Кликабельные", ref clickable, "Выключено: лазер проходит сквозь, кнопки скрыты"))
                 Set(c, w with { Clickable = clickable });
+
+            var locked = w.Locked;
+            if (Widgets.ToggleRow(c, "##locked", "Заблокировать часы", ref locked, null, true, 0, c.M.RowH * 0.8f))
+                Set(c, w with { Locked = locked });
+            ImGui.PushFont(c.Fonts.Regular, c.M.SmallSize);
+            Widgets.MutedWrapped(c, "Выключено: часы можно схватить grip'ом лазером другой руки и передвинуть по руке, курок + стик меняет размер");
+            ImGui.PopFont();
         }
         Widgets.EndPanel();
 
@@ -255,18 +262,21 @@ public sealed class WatchSettingsPage
         DrawPreview(c, w, page, widgets);
         Widgets.Space(c, 0.5f);
 
-        // grid size
+        // grid size, explicit positions
+        var gx = ImGui.GetCursorPosX();
         var gy = ImGui.GetCursorPosY();
-        ImGui.SetCursorPosY(gy + (btn - c.M.FontSize) / 2f);
+        var textY = gy + (btn - c.M.FontSize) / 2f;
+        ImGui.SetCursorPos(new Vector2(gx, textY));
         Widgets.Muted(c, "Сетка");
-        ImGui.SameLine(0, c.M.Gap);
-        ImGui.SetCursorPosY(gy);
-        GridStepper(c, w, page, widgets, btn, true);
-        ImGui.SameLine(0, c.M.Gap);
+        var lx = gx + ImGui.CalcTextSize("Сетка").X + c.M.Gap;
+        ImGui.SetCursorPos(new Vector2(lx, gy));
+        GridStepper(c, w, widgets, btn, true, out var sw);
+        lx += sw + c.M.Gap;
+        ImGui.SetCursorPos(new Vector2(lx, textY));
         Widgets.Muted(c, "x");
-        ImGui.SameLine(0, c.M.Gap);
-        ImGui.SetCursorPosY(gy);
-        GridStepper(c, w, page, widgets, btn, false);
+        lx += ImGui.CalcTextSize("x").X + c.M.Gap;
+        ImGui.SetCursorPos(new Vector2(lx, gy));
+        GridStepper(c, w, widgets, btn, false, out _);
 
         Widgets.Space(c, 0.5f);
         if (_selWidget >= 0) DrawTools(c, w, page, widgets);
@@ -347,26 +357,16 @@ public sealed class WatchSettingsPage
         Widgets.EndOverlap(origin + new Vector2(0, w.Rows * cell + c.M.Gap * 0.5f));
     }
 
-    void GridStepper(UiContext c, WatchSettings w, int page, IReadOnlyList<WatchWidget> widgets, float btn, bool cols)
+    void GridStepper(UiContext c, WatchSettings w, IReadOnlyList<WatchWidget> widgets, float btn, bool cols, out float width)
     {
         var value = cols ? w.Cols : w.Rows;
         var max = cols ? MaxCols : MaxRows;
-        ImGui.PushID(cols ? "cols" : "rows");
-        if (Widgets.BigButton(c, "-", btn, enabled: value > 1))
-        {
-            var n = value - 1;
-            var ok = widgets.All(o => cols ? o.X + o.W <= n : o.Y + o.H <= n);
-            if (ok) Set(c, cols ? w with { Cols = n } : w with { Rows = n });
-            else Note(c, "Сначала уберите виджеты за новой границей");
-        }
-        ImGui.SameLine(0, c.M.Gap * 0.5f);
-        var ty = ImGui.GetCursorPosY();
-        Widgets.Bold(c, value.ToString());
-        ImGui.SameLine(0, c.M.Gap * 0.5f);
-        ImGui.SetCursorPosY(ty);
-        if (Widgets.BigButton(c, "+", btn, enabled: value < max))
-            Set(c, cols ? w with { Cols = value + 1 } : w with { Rows = value + 1 });
-        ImGui.PopID();
+        var delta = Widgets.IntStepper(c, cols ? "cols" : "rows", value, 1, max, btn, out width);
+        if (delta == 0) return;
+        var n = value + delta;
+        var ok = delta > 0 || widgets.All(o => cols ? o.X + o.W <= n : o.Y + o.H <= n);
+        if (ok) Set(c, cols ? w with { Cols = n } : w with { Rows = n });
+        else Note(c, "Сначала уберите виджеты за новой границей");
     }
 
     void DrawTools(UiContext c, WatchSettings w, int page, IReadOnlyList<WatchWidget> widgets)
