@@ -43,6 +43,17 @@ static class WindowSource
 
     public static bool Exists(IntPtr hwnd) => IsWindow(hwnd);
 
+    public static string TitleOf(IntPtr hwnd)
+    {
+        var len = GetWindowTextLength(hwnd);
+        if (len <= 0) return "";
+        var sb = new StringBuilder(len + 1);
+        GetWindowText(hwnd, sb, sb.Capacity);
+        return Clean(sb.ToString());
+    }
+
+    public static void ProcessIdOf(IntPtr hwnd, out uint pid) => GetWindowThreadProcessId(hwnd, out pid);
+
     public static List<Window> Enumerate()
     {
         var list = new List<Window>();

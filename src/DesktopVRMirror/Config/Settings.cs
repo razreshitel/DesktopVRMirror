@@ -64,6 +64,7 @@ sealed class Settings
     public InputOptions Input { get; set; } = InputOptions.Default;
     public bool InteractMode { get; set; }
     public WatchSettings Watch { get; set; } = WatchSettings.Default;
+    public KeyboardSettings Keyboard { get; set; } = KeyboardSettings.Default;
     public bool AllHidden { get; set; }
 }
 

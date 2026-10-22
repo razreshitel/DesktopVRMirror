@@ -1,0 +1,159 @@
+using DesktopVRMirror.Contracts;
+using DesktopVRMirror.Input;
+using DesktopVRMirror.Vr;
+using Valve.VR;
+
+namespace DesktopVRMirror;
+
+// keyboard backend, runs on VR thread
+sealed partial class App
+{
+    const long RepeatDelay = 400, RepeatEvery = 33;
+    static readonly HashSet<string> NoRepeat = new()
+    {
+        "ShiftLeft", "ShiftRight", "ControlLeft", "ControlRight", "AltLeft", "AltRight", "MetaLeft", "MetaRight", "CapsLock",
+    };
+
+    KeyboardOverlay? _keyboard;
+    FocusWatcher? _focus;
+    IntPtr _kbTarget;
+    string? _kbTargetTitle;
+    bool _focusIsEdit, _autoShown, _targetIsGame;
+    readonly Dictionary<string, long> _held = new();
+
+    void StartKeyboard()
+    {
+        _keyboard = new KeyboardOverlay(_dev!, new Keyboard.KeyboardUi()) { Committed = s => SetKeyboard(s) };
+        _focus = new FocusWatcher();
+        _focus.Changed += f => Post(() => OnFocus(f));
+    }
+
+    void StopKeyboard()
+    {
+        _focus?.Dispose();
+        _focus = null;
+        _keyboard?.Dispose();
+        _keyboard = null;
+    }
+
+    static uint ScenePid()
+    {
+        try { return OpenVR.Applications?.GetCurrentSceneProcessId() ?? 0; }
+        catch { return 0; }
+    }
+
+    static bool IsGame(IntPtr hwnd)
+    {
+        var pid = ScenePid();
+        if (pid == 0 || hwnd == IntPtr.Zero) return false;
+        Capture.WindowSource.ProcessIdOf(hwnd, out var wpid);
+        return wpid == pid;
+    }
+
+    void OnFocus(FocusWatcher.FocusInfo f)
+    {
+        var game = IsGame(f.Window);
+        if (!game && f.Window != IntPtr.Zero)
+        {
+            _kbTarget = f.Window;
+            _kbTargetTitle = f.Title;
+        }
+        _focusIsEdit = f.IsEdit && !game;
+        var mode = _settings.Value.Keyboard.AutoShow;
+        if (_focusIsEdit && (mode == KeyboardAutoShow.Always || (mode == KeyboardAutoShow.AfterVrClick && f.FromVrClick)))
+        {
+            if (_keyboard is { Visible: false })
+            {
+                _keyboard.Show(_devices);
+                _autoShown = true;
+            }
+        }
+        else if (!f.IsEdit && _autoShown && _keyboard != null && !game)
+        {
+            _keyboard.Hide();
+            _autoShown = false;
+        }
+    }
+
+    void UpdateKeyboard()
+    {
+        if (_keyboard == null) return;
+        var now = Environment.TickCount64;
+        foreach (var (code, next) in _held.ToList())
+        {
+            if (now < next) continue;
+            if (EnsureTarget()) TextSender.Key(code, true);
+            _held[code] = now + RepeatEvery;
+        }
+        _keyboard.Hovered = _interaction?.HoveredId == _keyboard.Id;
+        if (_interaction?.MovingId != _keyboard.Id) _keyboard.Configure(_settings.Value.Keyboard);
+        _keyboard.Update(this);
+        _targetIsGame = IsGame(Native.GetForegroundWindow()) && (_kbTarget == IntPtr.Zero || !Native.IsWindow(_kbTarget));
+    }
+
+    // typing goes to the target, never into the game
+    bool EnsureTarget()
+    {
+        var fg = Native.GetForegroundWindow();
+        if (_kbTarget != IntPtr.Zero && Native.IsWindow(_kbTarget))
+        {
+            if (fg != _kbTarget) FocusGuard.Focus(_kbTarget);
+            return true;
+        }
+        if (IsGame(fg))
+        {
+            Log.Warn("Keyboard: no target window, foreground is the VR game");
+            return false;
+        }
+        return true;
+    }
+
+    public void SetKeyboard(KeyboardSettings keyboard) => Post(() =>
+    {
+        _settings.Value.Keyboard = keyboard with
+        {
+            WidthMeters = Math.Clamp(keyboard.WidthMeters, 0.3f, 2f),
+            AspectHW = Math.Clamp(keyboard.AspectHW, 0.1f, 1f),
+            Alpha = Math.Clamp(keyboard.Alpha, Limits.AlphaMin, 1f),
+        };
+        _settings.MarkDirty();
+    });
+
+    public void ShowKeyboard(bool show) => Post(() =>
+    {
+        if (_keyboard == null) return;
+        if (show) _keyboard.Show(_devices);
+        else _keyboard.Hide();
+        _autoShown = false;
+    });
+
+    public void TypeText(string text) => Post(() =>
+    {
+        if (EnsureTarget()) TextSender.Text(text);
+    });
+
+    public void Key(string code, bool down) => Post(() =>
+    {
+        if (!TextSender.IsKnown(code)) return;
+        if (down)
+        {
+            if (!EnsureTarget()) return;
+            TextSender.Key(code, true);
+            if (!NoRepeat.Contains(code)) _held[code] = Environment.TickCount64 + RepeatDelay;
+        }
+        else
+        {
+            _held.Remove(code);
+            TextSender.Key(code, false);
+        }
+    });
+
+    public void SetWindowsLayout(string klid) => Post(() =>
+    {
+        var target = _kbTarget != IntPtr.Zero && Native.IsWindow(_kbTarget) ? _kbTarget : Native.GetForegroundWindow();
+        if (!IsGame(target)) TextSender.SetLayout(target, klid);
+    });
+
+    KeyboardStatus KeyboardStatusNow() => new(_keyboard?.Visible ?? false,
+        _kbTarget != IntPtr.Zero && Native.IsWindow(_kbTarget) ? _kbTargetTitle : null, _focusIsEdit, _targetIsGame);
+}

@@ -165,9 +165,10 @@ sealed partial class App : IBackend, IDisposable
             _interaction = new Interaction(_vrInput) { Options = _settings.Value.Input, InteractMode = _settings.Value.InteractMode };
             _interaction.ToggleClickThroughAll += () => { _settings.Value.AllClickThrough = !_settings.Value.AllClickThrough; _settings.MarkDirty(); };
             _interaction.FaceRequested += id => FaceMeNow(id);
-            _interaction.WatchMoved += s => SetWatch(s);
+            StartKeyboard();
             _watch = new WatchOverlay(_dev!, new Watch.WatchUi())
             {
+                Committed = s => SetWatch(s),
                 Haptic = hand => _vrInput.Haptic(hand == Contracts.AnchorKind.RightHand ? Hand.Right : Hand.Left, 0.02f, 0.35f),
             };
         }
@@ -259,6 +260,7 @@ sealed partial class App : IBackend, IDisposable
         _windowTarget = null;
         _dashboard?.Dispose();
         _dashboard = null;
+        StopKeyboard();
         _watch?.Dispose();
         _watch = null;
         _interaction?.Dispose();

@@ -1,0 +1,158 @@
+using System.Numerics;
+using DesktopVRMirror.Contracts;
+using DesktopVRMirror.Gfx;
+using DesktopVRMirror.Input;
+using Valve.VR;
+using Vortice.Direct3D11;
+
+namespace DesktopVRMirror.Vr;
+
+// keyboard overlay in the world
+sealed class KeyboardOverlay : IMovable, IDisposable
+{
+    public const int TexWidth = 1600;
+
+    readonly D3DDevice _dev;
+    readonly Overlay _overlay;
+    readonly ImGuiSurface _surface;
+    readonly OverlayTexture _tex;
+    ID3D11RenderTargetView? _rtv;
+    KeyboardSettings _s = KeyboardSettings.Default;
+    Matrix4x4 _world = Matrix4x4.CreateTranslation(0, 1, -0.6f);
+    float _width = KeyboardSettings.Default.WidthMeters;
+    bool _shown, _dirty = true;
+    long _lastRender;
+
+    public bool Visible { get; private set; }
+    public bool Hovered { get; set; }
+    public Action<KeyboardSettings>? Committed;
+
+    public KeyboardOverlay(D3DDevice dev, IUiFrontend ui)
+    {
+        _dev = dev;
+        _overlay = new Overlay("dvrm.keyboard", "DesktopVRMirror keyboard");
+        _overlay.SortOrder = 200;
+        _tex = new OverlayTexture(dev);
+        _surface = new ImGuiSurface(dev, ui, UiSurfaceKind.Keyboard);
+    }
+
+    public string Id => "keyboard";
+    public ulong Handle => _overlay.Handle;
+    public bool AcceptsLaser => _shown;
+    public bool AlwaysActive => true;
+    public AnchorKind Anchor => AnchorKind.World;
+    public float AspectHW => _s.AspectHW;
+    public bool Grabbable => _shown;
+    public float Width => _width;
+    public (float Min, float Max) WidthRange => (0.3f, 2f);
+
+    public void Configure(KeyboardSettings s)
+    {
+        if (s == _s) return;
+        var placeChanged = s.Position != _s.Position || s.RotationDeg != _s.RotationDeg;
+        _s = s;
+        _width = s.WidthMeters;
+        if (placeChanged && s.RememberPosition) _world = VrMath.Pose(s.Position, s.RotationDeg);
+        _dirty = true;
+    }
+
+    public void Show(Devices devices)
+    {
+        if (Visible) return;
+        Visible = true;
+        if (_s.RememberPosition) _world = VrMath.Pose(_s.Position, _s.RotationDeg);
+        else
+        {
+            // low, tilted toward the user
+            var front = Placement.InFront(devices, 0.55f, 0.45f);
+            _world = Matrix4x4.CreateRotationX(-30f * MathF.PI / 180f) * front;
+        }
+        _dirty = true;
+    }
+
+    public void Hide()
+    {
+        Visible = false;
+        if (!_shown) return;
+        _overlay.Visible = false;
+        _shown = false;
+        _surface.Post(new UiMouseLeave());
+    }
+
+    public bool TryWorld(Devices devices, out Matrix4x4 world)
+    {
+        world = _world;
+        return true;
+    }
+
+    public void Preview(Matrix4x4 world, float width, Devices devices)
+    {
+        _world = world;
+        _width = width;
+        _dirty = true;
+    }
+
+    public void Commit()
+    {
+        Matrix4x4.Decompose(_world, out _, out var q, out var p);
+        Committed?.Invoke(_s with { Position = p, RotationDeg = VrMath.ToEulerDeg(q), WidthMeters = _width });
+    }
+
+    public void Update(IBackend backend)
+    {
+        if (!Visible) return;
+        var w = TexWidth;
+        var h = Math.Max(64, (int)(TexWidth * _s.AspectHW));
+        if (_tex.Ensure(w, h))
+        {
+            _rtv?.Dispose();
+            _rtv = _dev.Device.CreateRenderTargetView(_tex.Texture!);
+            _dirty = true;
+        }
+        if (_dirty)
+        {
+            _overlay.WidthMeters = _width;
+            _overlay.Alpha = _s.Alpha;
+            _overlay.SetWorldTransform(_world);
+            OpenVR.Overlay.SetOverlayInputMethod(_overlay.Handle, VROverlayInputMethod.None);
+            _dirty = false;
+            _lastRender = 0;
+        }
+        var now = Environment.TickCount64;
+        if (now - _lastRender >= (Hovered ? 15 : 250))
+        {
+            _lastRender = now;
+            _surface.Render(backend, _rtv!, w, h);
+            _overlay.SetTexture(_tex.Texture!.NativePointer);
+        }
+        if (!_shown)
+        {
+            _overlay.Visible = true;
+            _shown = true;
+        }
+    }
+
+    public void Move(Vector2 uv)
+    {
+        _surface.Post(new UiMouseMove(uv.X * _tex.Width, uv.Y * _tex.Height));
+        _lastRender = 0;
+    }
+
+    public void Button(MouseButton b, bool down, Vector2 uv)
+    {
+        Move(uv);
+        _surface.Post(new UiMouseButton((int)b, down));
+    }
+
+    public void Scroll(Vector2 delta) => _surface.Post(new UiWheel(delta.X, delta.Y));
+
+    public void Leave() => _surface.Post(new UiMouseLeave());
+
+    public void Dispose()
+    {
+        _surface.Dispose();
+        _rtv?.Dispose();
+        _tex.Dispose();
+        _overlay.Dispose();
+    }
+}

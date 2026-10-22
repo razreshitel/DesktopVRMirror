@@ -63,6 +63,8 @@ public sealed record AppState(
     public bool GridView { get; init; }
     public InputStatus Input { get; init; } = InputStatus.Default;
     public WatchSettings Watch { get; init; } = WatchSettings.Default;
+    public KeyboardSettings Keyboard { get; init; } = KeyboardSettings.Default;
+    public KeyboardStatus KeyboardStatus { get; init; } = KeyboardStatus.Hidden;
     public WatchStatus WatchStatus { get; init; } = new(false, false, 0);
     public VrStats Stats { get; init; } = VrStats.Empty;
     public IReadOnlyList<BatteryInfo> Batteries { get; init; } = Array.Empty<BatteryInfo>();

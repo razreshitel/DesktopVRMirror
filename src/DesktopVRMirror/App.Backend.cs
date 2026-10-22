@@ -66,6 +66,13 @@ sealed partial class App
         {
             if (_selected != null) RemoveOverlayNow(_selected);
         })));
+        Actions.Register(new ActionInfo(ActionIds.ToggleKeyboard, "Клавиатура", "keyboard", () => Post(() =>
+        {
+            if (_keyboard == null) return;
+            if (_keyboard.Visible) _keyboard.Hide();
+            else _keyboard.Show(_devices);
+            _autoShown = false;
+        }), () => _keyboard?.Visible ?? false));
         Actions.Register(new ActionInfo(ActionIds.ToggleWatch, "Показать часы", "watch", () => Post(() => _watch?.ToggleButtonVisibility())));
     }
 
@@ -377,6 +384,7 @@ sealed partial class App
         var live = _overlays.Overlays;
         foreach (var dead in _targets.Keys.Where(k => !live.Contains(k)).ToList()) _targets.Remove(dead);
         var targets = new List<ILaserTarget>();
+        if (_keyboard is { Visible: true }) targets.Add(_keyboard);
         if (_watch != null) targets.Add(_watch);
         foreach (var o in live)
         {
@@ -388,9 +396,10 @@ sealed partial class App
         if (_watch != null)
         {
             _watch.Hovered = _interaction.HoveredId == _watch.Id;
-            if (!_interaction.WatchGrabbing) _watch.Configure(_settings.Value.Watch, _watchPage);
+            if (_interaction.MovingId != _watch.Id) _watch.Configure(_settings.Value.Watch, _watchPage);
             _watch.Update(dt, _devices, this);
         }
+        UpdateKeyboard();
     }
 
     public void SetTheme(string themeId) => Post(() =>
@@ -468,6 +477,8 @@ sealed partial class App
             Controllers = _vr.Running ? _devices.Controllers : new ControllerStatus(false, false),
             GridView = _grid,
             Watch = s.Watch,
+            Keyboard = s.Keyboard,
+            KeyboardStatus = KeyboardStatusNow(),
             WatchStatus = new WatchStatus(_watch?.Visible ?? false, _watch?.Hovered ?? false, _watchPage),
             Stats = _vr.Running ? _stats.Current : VrStats.Empty,
             Batteries = _vr.Running ? _batteries.Current : Array.Empty<BatteryInfo>(),

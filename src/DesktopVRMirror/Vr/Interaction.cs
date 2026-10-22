@@ -42,9 +42,21 @@ sealed class GrabState
     public Vector3 PointLocal;
 }
 
-sealed class WatchGrab
+// UI overlay the grip can move
+interface IMovable : ILaserTarget
+{
+    bool Grabbable { get; }
+    float Width { get; }
+    (float Min, float Max) WidthRange { get; }
+    bool TryWorld(Devices devices, out Matrix4x4 world);
+    void Preview(Matrix4x4 world, float width, Devices devices);
+    void Commit();
+}
+
+sealed class MoveGrab
 {
     public int Hand;
+    public IMovable Target = null!;
     public Matrix4x4 Offset;
     public float Width;
 }
@@ -74,8 +86,7 @@ sealed class Interaction : IDisposable
     readonly bool[] _stickHoldFired = new bool[2];
     readonly float[] _scrollAcc = new float[2];
     GrabState? _grab;
-    WatchGrab? _watchGrab;
-    WatchOverlay? _watch;
+    MoveGrab? _move;
     int _desktopOwner = -1;
     double _desktopIdleSince;
     double _time;
@@ -87,11 +98,10 @@ sealed class Interaction : IDisposable
     public string? GrabbedId => _grab?.Overlay.Id;
     public ILaserTarget? LastHoveredDesktop { get; private set; }
     public bool Blocking => _input.Blocking;
-    public bool WatchGrabbing => _watchGrab != null;
+    public string? MovingId => _move?.Target.Id;
 
     public event Action? ToggleClickThroughAll;
     public event Action<string>? FaceRequested;
-    public event Action<WatchSettings>? WatchMoved;
 
     public Interaction(VrInput input)
     {
@@ -105,7 +115,7 @@ sealed class Interaction : IDisposable
         _dt = dt;
         var active = InteractMode || Options.LaserMode == LaserMode.Always;
         bool Live(Hit? x) => x is { } v && (active || v.Target.AlwaysActive);
-        var block = _grab != null || _watchGrab != null || (Options.BlockGameWhenPointing && (Live(_hits[0]) || Live(_hits[1])));
+        var block = _grab != null || _move != null || (Options.BlockGameWhenPointing && (Live(_hits[0]) || Live(_hits[1])));
         // engage only with sticks centered, else the game keeps a stale stick
         if (block && !_input.Blocking && (_input.Hands[0].Stick.Length() > 0.2f || _input.Hands[1].Stick.Length() > 0.2f)) block = false;
         _input.Update(block, Options.PointerPose, Options.PointerPitchDeg, Options.PointerYawDeg);
@@ -120,10 +130,9 @@ sealed class Interaction : IDisposable
             _hits[h] = hi.PoseValid && !dashboard ? Cast(h, hi.Pose, targets) : null;
         }
 
-        _watch = targets.OfType<WatchOverlay>().FirstOrDefault();
-        if (_watchGrab != null) UpdateWatchGrab(dt, devices);
+        if (_move != null) UpdateMove(dt, devices);
         else if (_grab != null) UpdateGrab(dt, devices, settings, changed);
-        else if (!TryStartWatchGrab(devices)) TryStartGrab(devices, settings);
+        else if (!TryStartMove(devices)) TryStartGrab(devices, settings);
 
         for (int h = 0; h < 2; h++)
         {
@@ -140,7 +149,7 @@ sealed class Interaction : IDisposable
             }
             else _lasers[h].Hide();
 
-            if (_grab != null || _watchGrab != null || !Live(hit)) SetHover(h, null);
+            if (_grab != null || _move != null || !Live(hit)) SetHover(h, null);
             else Pointer(h, hi, hit);
         }
 
@@ -381,42 +390,50 @@ sealed class Interaction : IDisposable
         changed(o);
     }
 
-    bool TryStartWatchGrab(Devices devices)
+    bool TryStartMove(Devices devices)
     {
         for (int h = 0; h < 2; h++)
         {
             ref var hi = ref _input.Hands[h];
-            if (!hi.Grip.Pressed || _hits[h] is not { Target: WatchOverlay w } || !w.Grabbable) continue;
-            if (!w.TryWorld(devices, out var world)) continue;
+            if (!hi.Grip.Pressed || _hits[h] is not { Target: IMovable m } || !m.Grabbable) continue;
+            if (!m.TryWorld(devices, out var world)) continue;
             SetHover(h, null);
-            _watchGrab = new WatchGrab { Hand = h, Offset = world * VrMath.Invert(hi.Pose), Width = w.Settings.WidthMeters };
+            _move = new MoveGrab { Hand = h, Target = m, Offset = world * VrMath.Invert(hi.Pose), Width = m.Width };
             if (Options.Haptics) _input.Haptic((Hand)h, 0.03f, 0.5f);
             return true;
         }
         return false;
     }
 
-    void UpdateWatchGrab(float dt, Devices devices)
+    void UpdateMove(float dt, Devices devices)
     {
-        var g = _watchGrab!;
+        var g = _move!;
         ref var hi = ref _input.Hands[g.Hand];
-        var w = _watch;
-        if (w == null || !hi.PoseValid)
-        {
-            _watchGrab = null;
-            return;
-        }
+        if (!hi.PoseValid) return;
         var world = g.Offset * hi.Pose;
         var v = Curve(hi.Stick.Y);
-        if (v != 0 && hi.Click.Down) g.Width = Math.Clamp(g.Width * (1f + v * 1.5f * dt), 0.06f, 0.4f);
-        var s = w.FromWorld(world, devices, g.Width);
+        if (v != 0)
+        {
+            if (hi.Click.Down)
+            {
+                var (min, max) = g.Target.WidthRange;
+                g.Width = Math.Clamp(g.Width * (1f + v * 1.5f * dt), min, max);
+            }
+            else
+            {
+                var dir = -Vector3.Normalize(new Vector3(hi.Pose.M31, hi.Pose.M32, hi.Pose.M33));
+                var pos = world.Translation + dir * (v * 2.5f * dt);
+                var dist = Vector3.Dot(pos - hi.Pose.Translation, dir);
+                if (dist is >= 0.1f and <= 5f) world.Translation = pos;
+                g.Offset = world * VrMath.Invert(hi.Pose);
+            }
+        }
+        g.Target.Preview(world, g.Width, devices);
         if (!hi.Grip.Down)
         {
-            _watchGrab = null;
-            WatchMoved?.Invoke(s);
-            return;
+            _move = null;
+            g.Target.Commit();
         }
-        w.Preview(s);
     }
 
     static Matrix4x4 Upright(Matrix4x4 m)

@@ -1,0 +1,42 @@
+using System.Numerics;
+
+namespace DesktopVRMirror.Contracts;
+
+public enum KeyboardAutoShow { Always, AfterVrClick, Never }
+
+// formats and languages are frontend data (ids are file ids)
+public sealed record KeyboardSettings(
+    string FormatId,
+    IReadOnlyList<string> Languages,
+    string Language,
+    bool SyncWindowsLayout,
+    KeyboardAutoShow AutoShow,
+    float WidthMeters,
+    bool Haptics,
+    bool Sound)
+{
+    // texture height / width, set by the frontend per format
+    public float AspectHW { get; init; } = 0.33f;
+
+    // false: every show places it in front of the user
+    public bool RememberPosition { get; init; }
+    public Vector3 Position { get; init; } = new(0, 1.0f, -0.6f);
+    public Vector3 RotationDeg { get; init; } = new(-30f, 0, 0);
+    public float Alpha { get; init; } = 1f;
+
+    public static readonly KeyboardSettings Default = new("75", new[] { "en", "ru" }, "en", true, KeyboardAutoShow.AfterVrClick, 0.9f, true, false);
+}
+
+public sealed record KeyboardStatus(
+    bool Visible,
+    // window that receives typing, null: none
+    string? TargetTitle,
+    // focused element is a text field (UI Automation)
+    bool FocusIsEdit,
+    // foreground is a VR game, typing would go into it
+    bool TargetIsGame)
+{
+    public static readonly KeyboardStatus Hidden = new(false, null, false, false);
+}
+
+public enum TextMode { Unicode, Scancode }

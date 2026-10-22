@@ -151,6 +151,22 @@ public sealed class FakeBackend : IBackend
         lock (_lock) _state = _state with { Input = _state.Input with { Options = options } };
     }
 
+    public void SetKeyboard(KeyboardSettings keyboard)
+    {
+        lock (_lock) _state = _state with { Keyboard = keyboard };
+    }
+
+    public void ShowKeyboard(bool show)
+    {
+        lock (_lock) _state = _state with { KeyboardStatus = _state.KeyboardStatus with { Visible = show } };
+    }
+
+    public void TypeText(string text) { }
+
+    public void Key(string code, bool down) { }
+
+    public void SetWindowsLayout(string klid) { }
+
     public void SetWatch(WatchSettings watch)
     {
         lock (_lock) _state = _state with { Watch = watch };
@@ -194,6 +210,7 @@ public sealed class FakeBackend : IBackend
             new BatteryInfo(BatteryDevice.RightController, "Правый", 0.9f, true, BatterySource.PicoLog, DateTime.Now),
         },
         SelectedOverlayId = _overlays.Keys.FirstOrDefault(),
+        KeyboardStatus = _state.KeyboardStatus with { TargetTitle = "Блокнот", FocusIsEdit = true },
         WatchStatus = _state.WatchStatus with { Visible = true },
     };
 }

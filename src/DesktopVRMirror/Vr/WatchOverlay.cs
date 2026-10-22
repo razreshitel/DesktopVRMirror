@@ -8,7 +8,7 @@ using Vortice.Direct3D11;
 namespace DesktopVRMirror.Vr;
 
 // wrist watch: ImGui surface on a controller
-sealed class WatchOverlay : ILaserTarget, IDisposable
+sealed class WatchOverlay : IMovable, IDisposable
 {
     public const int CellPx = 128;
     const float FadeSeconds = 0.15f;
@@ -94,12 +94,18 @@ sealed class WatchOverlay : ILaserTarget, IDisposable
         return _s with { Offset = p, RotationDeg = VrMath.ToEulerDeg(q), WidthMeters = width };
     }
 
+    public Action<WatchSettings>? Committed;
+    public float Width => _s.WidthMeters;
+    public (float Min, float Max) WidthRange => (0.06f, 0.4f);
+
     // live drag, not saved yet
-    public void Preview(WatchSettings s)
+    public void Preview(Matrix4x4 world, float width, Devices devices)
     {
-        _s = s;
+        _s = FromWorld(world, devices, width);
         _dirty = true;
     }
+
+    public void Commit() => Committed?.Invoke(_s);
 
     public void Update(float dt, Devices devices, IBackend backend)
     {

@@ -1,6 +1,6 @@
 namespace DesktopVRMirror.Contracts;
 
-public enum UiSurfaceKind { Dashboard, Desktop, Watch }
+public enum UiSurfaceKind { Dashboard, Desktop, Watch, Keyboard }
 
 public sealed record UiFrame(
     IBackend Backend,

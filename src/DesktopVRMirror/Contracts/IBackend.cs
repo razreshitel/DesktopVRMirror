@@ -66,5 +66,18 @@ public interface IBackend
     // watch page switch
     void SetWatchPage(int page);
 
+    void SetKeyboard(KeyboardSettings keyboard);
+
+    void ShowKeyboard(bool show);
+
+    // characters via Unicode input, layout independent
+    void TypeText(string text);
+
+    // physical key by web code (KeyA, ShiftLeft, F5...), held keys repeat
+    void Key(string code, bool down);
+
+    // KLID like 00000419, applied to the target window
+    void SetWindowsLayout(string klid);
+
     void SetTheme(string themeId);
 }
