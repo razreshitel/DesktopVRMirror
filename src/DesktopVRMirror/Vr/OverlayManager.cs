@@ -22,7 +22,7 @@ sealed class MirrorOverlay : IDisposable
     public IntPtr SourceHandle { get; set; }
     public bool Dirty = true;
     public int Frames;
-    public long LastCopyTicks;
+    public double NextCopyMs;
     public bool Paused;
 
     public bool AppliedCursor;
@@ -226,12 +226,17 @@ sealed class OverlayManager : IDisposable
         var invisible = allHidden || o.S.Hidden || !o.S.Enabled || o.Fade <= 0.01f;
         o.Paused = Quality.PauseHidden && o.HasFrame && invisible;
         if (o.Paused) return;
-        var fps = Quality.CaptureFps > 0 ? Quality.CaptureFps : DisplayHz;
-        var now = Environment.TickCount64;
-        if (fps > 0 && now - o.LastCopyTicks < 1000f / fps - 1) return;
+        // due-time schedule, no throttle at or above loop rate
+        var now = System.Diagnostics.Stopwatch.GetTimestamp() * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+        var limit = Quality.CaptureFps > 0 && Quality.CaptureFps < DisplayHz - 0.5f;
+        if (limit && now < o.NextCopyMs) return;
         using var frame = o.Capture.TryGetFrame();
         if (frame == null) return;
-        o.LastCopyTicks = now;
+        if (limit)
+        {
+            var interval = 1000.0 / Quality.CaptureFps;
+            o.NextCopyMs = Math.Max(o.NextCopyMs + interval, now - interval);
+        }
         var resized = o.Texture.Ensure(frame.Width, frame.Height, Quality.Mipmaps);
         var box = new Vortice.Mathematics.Box(0, 0, 0, frame.Width, frame.Height, 1);
         ctx.CopySubresourceRegion(o.Texture.Texture!, 0, 0, 0, 0, frame.Texture, 0, box);
