@@ -1,0 +1,487 @@
+using System.Numerics;
+using DesktopVRMirror.Config;
+using DesktopVRMirror.Contracts;
+using DesktopVRMirror.Input;
+using Valve.VR;
+using static DesktopVRMirror.Input.Native;
+
+namespace DesktopVRMirror.Vr;
+
+// something the laser can hit
+interface ILaserTarget
+{
+    string Id { get; }
+    ulong Handle { get; }
+    bool AcceptsLaser { get; }
+    AnchorKind Anchor { get; }
+
+    // visible height / width
+    float AspectHW { get; }
+    void Move(Vector2 uv);
+    void Button(MouseButton b, bool down, Vector2 uv);
+    void Scroll(Vector2 delta);
+    void Leave();
+}
+
+struct Hit
+{
+    public ILaserTarget Target;
+    public Vector3 Point, Normal;
+    public Vector2 Uv;
+    public float Distance;
+}
+
+sealed class GrabState
+{
+    public int Hand;
+    public MirrorOverlay Overlay = null!;
+    public Matrix4x4 Offset;
+    public Vector3 PointLocal;
+}
+
+sealed class PressState
+{
+    public ILaserTarget Target = null!;
+    public Vector2 StartUv, LastUv;
+    public double Time;
+    public bool Sent, Dragging;
+}
+
+// laser, clicks, grab
+sealed class Interaction : IDisposable
+{
+    const float NearGrab = 0.10f, AttachDistance = 0.15f, DeadZone = 0.15f;
+    const double DoubleTap = 0.4, LongPress = 0.8, StickHold = 1.0;
+
+    readonly VrInput _input;
+    readonly FocusGuard _guard = new();
+    readonly LaserVisual[] _lasers;
+    readonly Hit?[] _hits = new Hit?[2];
+    readonly ILaserTarget?[] _hover = new ILaserTarget?[2];
+    readonly PressState?[] _press = new PressState?[2];
+    readonly double[] _lastGrip = new double[2], _lastStick = new double[2], _stickDownAt = new double[2];
+    readonly string?[] _lastGripId = new string?[2];
+    readonly bool[] _stickHoldFired = new bool[2];
+    readonly float[] _scrollAcc = new float[2];
+    GrabState? _grab;
+    int _desktopOwner = -1;
+    double _desktopIdleSince;
+    double _time;
+    float _dt;
+
+    public bool InteractMode { get; set; }
+    public InputOptions Options { get; set; } = InputOptions.Default;
+    public string? HoveredId => _hover[1]?.Id ?? _hover[0]?.Id;
+    public string? GrabbedId => _grab?.Overlay.Id;
+    public ILaserTarget? LastHoveredDesktop { get; private set; }
+    public bool Blocking => _input.Blocking;
+
+    public event Action? ToggleClickThroughAll;
+    public event Action<string>? FaceRequested;
+
+    public Interaction(VrInput input)
+    {
+        _input = input;
+        _lasers = new[] { new LaserVisual("left", 0x5AA0FF, 0xFFFFFF), new LaserVisual("right", 0x5AA0FF, 0xFFFFFF) };
+    }
+
+    public void Update(float dt, Devices devices, IReadOnlyList<ILaserTarget> targets, Settings settings, Action<MirrorOverlay> changed)
+    {
+        _time += dt;
+        _dt = dt;
+        var active = InteractMode || Options.LaserMode == LaserMode.Always;
+        var block = _grab != null || (active && Options.BlockGameWhenPointing && (_hits[0] != null || _hits[1] != null));
+        // engage only with sticks centered, else the game keeps a stale stick
+        if (block && !_input.Blocking && (_input.Hands[0].Stick.Length() > 0.2f || _input.Hands[1].Stick.Length() > 0.2f)) block = false;
+        _input.Update(block, Options.PointerPose, Options.PointerPitchDeg);
+        devices.TryHmd(out var hmd);
+        var hmdPos = hmd.Translation;
+        var dashboard = OpenVR.Overlay.IsDashboardVisible();
+
+        for (int h = 0; h < 2; h++)
+        {
+            ref var hi = ref _input.Hands[h];
+            ModeButtons(h, hi);
+            _hits[h] = hi.PoseValid && !dashboard ? Cast(h, hi.Pose, targets) : null;
+        }
+
+        if (_grab != null) UpdateGrab(dt, devices, settings, changed);
+        else TryStartGrab(devices, settings);
+
+        for (int h = 0; h < 2; h++)
+        {
+            ref var hi = ref _input.Hands[h];
+            var hit = _hits[h];
+            var showLaser = hi.PoseValid && !dashboard && (_grab == null || _grab.Hand == h)
+                && (InteractMode || (Options.LaserMode == LaserMode.Always && (hit != null || _grab != null)));
+            if (showLaser)
+            {
+                var origin = hi.Pose.Translation;
+                var dir = -Vector3.Normalize(new Vector3(hi.Pose.M31, hi.Pose.M32, hi.Pose.M33));
+                var len = hit?.Distance ?? 0.6f;
+                _lasers[h].Show(origin, dir, len, hmdPos, hit?.Point, hit?.Normal ?? Vector3.UnitZ, hi.Click.Down);
+            }
+            else _lasers[h].Hide();
+
+            if (_grab != null || !active) SetHover(h, null);
+            else Pointer(h, hi, hit);
+        }
+
+        // end of desktop interaction
+        var desktopBusy = (_hover[0] is DesktopTarget) || (_hover[1] is DesktopTarget) || _press[0] != null || _press[1] != null;
+        if (desktopBusy) _desktopIdleSince = _time;
+        else if (_time - _desktopIdleSince > 0.3) _guard.End(Options.ReturnCursor, !Options.GiveFocus);
+    }
+
+    Hit? Cast(int hand, Matrix4x4 pose, IReadOnlyList<ILaserTarget> targets)
+    {
+        var origin = pose.Translation;
+        var dir = -Vector3.Normalize(new Vector3(pose.M31, pose.M32, pose.M33));
+        var p = new VROverlayIntersectionParams_t
+        {
+            vSource = new HmdVector3_t { v0 = origin.X, v1 = origin.Y, v2 = origin.Z },
+            vDirection = new HmdVector3_t { v0 = dir.X, v1 = dir.Y, v2 = dir.Z },
+            eOrigin = ETrackingUniverseOrigin.TrackingUniverseStanding,
+        };
+        var own = hand == 0 ? AnchorKind.LeftHand : AnchorKind.RightHand;
+        Hit? best = null;
+        foreach (var t in targets)
+        {
+            if (!t.AcceptsLaser || t.Anchor == own) continue;
+            var r = new VROverlayIntersectionResults_t();
+            if (!OpenVR.Overlay.ComputeOverlayIntersection(t.Handle, ref p, ref r)) continue;
+            if (best != null && r.fDistance >= best.Value.Distance) continue;
+            best = new Hit
+            {
+                Target = t,
+                Point = new Vector3(r.vPoint.v0, r.vPoint.v1, r.vPoint.v2),
+                Normal = new Vector3(r.vNormal.v0, r.vNormal.v1, r.vNormal.v2),
+                // v is in width units around 0.5
+                Uv = new Vector2(r.vUVs.v0, 0.5f - (r.vUVs.v1 - 0.5f) / MathF.Max(0.01f, t.AspectHW)),
+                Distance = r.fDistance,
+            };
+        }
+        return best;
+    }
+
+    void ModeButtons(int h, HandInput hi)
+    {
+        if (hi.StickClick.Pressed)
+        {
+            _stickDownAt[h] = _time;
+            _stickHoldFired[h] = false;
+            if (_time - _lastStick[h] < DoubleTap)
+            {
+                InteractMode = !InteractMode;
+                Log.Info($"Interaction mode {(InteractMode ? "on" : "off")}");
+                if (Options.Haptics) _input.Haptic((Hand)h, 0.05f, 0.5f);
+                _lastStick[h] = 0;
+            }
+            else _lastStick[h] = _time;
+        }
+        if (hi.StickClick.Down && !_stickHoldFired[h] && _time - _stickDownAt[h] > StickHold)
+        {
+            _stickHoldFired[h] = true;
+            _lastStick[h] = 0;
+            ToggleClickThroughAll?.Invoke();
+            if (Options.Haptics) _input.Haptic((Hand)h, 0.1f, 0.6f);
+        }
+    }
+
+    void SetHover(int h, ILaserTarget? t)
+    {
+        if (_hover[h] == t) return;
+        if (_press[h] is { } pr)
+        {
+            Finish(h, pr, pr.LastUv);
+            _press[h] = null;
+        }
+        _hover[h]?.Leave();
+        _hover[h] = t;
+    }
+
+    void Pointer(int h, HandInput hi, Hit? hit)
+    {
+        var t = hit?.Target;
+        // one real cursor: owner hand only
+        if (t is DesktopTarget && _desktopOwner != h && _desktopOwner >= 0 && _hover[_desktopOwner] is DesktopTarget && !hi.Click.Pressed)
+            t = null;
+        SetHover(h, t);
+        if (t == null || hit == null) return;
+        if (t is DesktopTarget)
+        {
+            _desktopOwner = h;
+            LastHoveredDesktop = t;
+            _guard.Begin();
+        }
+        var uv = hit.Value.Uv;
+        t.Move(uv);
+
+        Buttons(h, hi, t, uv);
+
+        if (hi.Alt.Pressed) Click(t, MouseButton.Right, uv, h);
+        if (hi.Mid.Pressed) Click(t, MouseButton.Middle, uv, h);
+
+        var s = Curve(hi.Stick.Y);
+        if (s != 0 && !hi.Grip.Down)
+        {
+            _scrollAcc[h] += s * 90f * _dt;
+            if (MathF.Abs(_scrollAcc[h]) >= 1f)
+            {
+                var steps = MathF.Truncate(_scrollAcc[h]);
+                _scrollAcc[h] -= steps;
+                t.Scroll(new Vector2(0, steps / 6f));
+            }
+        }
+    }
+
+    void Buttons(int h, HandInput hi, ILaserTarget t, Vector2 uv)
+    {
+        var longPress = Options.LongPressRightClick && t is DesktopTarget;
+        if (hi.Click.Pressed)
+        {
+            _press[h] = new PressState { Target = t, StartUv = uv, LastUv = uv, Time = _time };
+            if (!longPress)
+            {
+                t.Button(MouseButton.Left, true, uv);
+                _press[h]!.Sent = true;
+            }
+            if (Options.Haptics) _input.Haptic((Hand)h);
+        }
+        if (_press[h] is not { } pr) return;
+        pr.LastUv = uv;
+        if (!pr.Sent && Vector2.Distance(uv, pr.StartUv) > 0.01f)
+        {
+            t.Button(MouseButton.Left, true, pr.StartUv);
+            t.Move(uv);
+            pr.Sent = pr.Dragging = true;
+        }
+        if (!pr.Sent && _time - pr.Time > LongPress)
+        {
+            Click(t, MouseButton.Right, pr.StartUv, h);
+            _press[h] = null;
+            return;
+        }
+        if (hi.Click.Released)
+        {
+            Finish(h, pr, uv);
+            _press[h] = null;
+        }
+    }
+
+    void Finish(int h, PressState pr, Vector2 uv)
+    {
+        if (!pr.Sent) pr.Target.Button(MouseButton.Left, true, pr.StartUv);
+        pr.Target.Button(MouseButton.Left, false, pr.Sent ? uv : pr.StartUv);
+    }
+
+    void Click(ILaserTarget t, MouseButton b, Vector2 uv, int h)
+    {
+        t.Button(b, true, uv);
+        t.Button(b, false, uv);
+        if (Options.Haptics) _input.Haptic((Hand)h, 0.03f, 0.4f);
+    }
+
+    static float Curve(float v)
+    {
+        var a = MathF.Abs(v);
+        if (a < DeadZone) return 0;
+        var n = (a - DeadZone) / (1 - DeadZone);
+        return MathF.Sign(v) * n * n;
+    }
+
+    void TryStartGrab(Devices devices, Settings settings)
+    {
+        for (int h = 0; h < 2; h++)
+        {
+            ref var hi = ref _input.Hands[h];
+            if (!hi.Grip.Pressed || _hits[h] is not { Target: DesktopTarget dt } hit) continue;
+            if (!InteractMode && Options.LaserMode != LaserMode.Always && hit.Distance > NearGrab) continue;
+            var o = dt.Overlay;
+            if (o.S.Locked || settings.AllLocked || o.Grid != null) continue;
+
+            if (_lastGripId[h] == o.Id && _time - _lastGrip[h] < DoubleTap)
+            {
+                _lastGrip[h] = 0;
+                FaceRequested?.Invoke(o.Id);
+                continue;
+            }
+            _lastGrip[h] = _time;
+            _lastGripId[h] = o.Id;
+
+            if (!OverlayManager.TryWorldPose(o.S, devices, out var world)) continue;
+            SetHover(h, null);
+            _grab = new GrabState
+            {
+                Hand = h,
+                Overlay = o,
+                Offset = world * VrMath.Invert(hi.Pose),
+                PointLocal = Vector3.Transform(hit.Point, VrMath.Invert(world)),
+            };
+            if (Options.Haptics) _input.Haptic((Hand)h, 0.03f, 0.5f);
+            Log.Info($"Grab {o.Id} hand {h}");
+            return;
+        }
+    }
+
+    void UpdateGrab(float dt, Devices devices, Settings settings, Action<MirrorOverlay> changed)
+    {
+        var g = _grab!;
+        ref var hi = ref _input.Hands[g.Hand];
+        var o = g.Overlay;
+        if (!hi.PoseValid) return;
+        if (!hi.Grip.Down || o.S.Locked || settings.AllLocked)
+        {
+            Release(devices, changed);
+            return;
+        }
+
+        var ctrl = hi.Pose;
+        var world = g.Offset * ctrl;
+        var origin = ctrl.Translation;
+        var dir = -Vector3.Normalize(new Vector3(ctrl.M31, ctrl.M32, ctrl.M33));
+        var v = Curve(hi.Stick.Y);
+        if (v != 0)
+        {
+            if (hi.Click.Down)
+            {
+                // around the center
+                o.S.Width = Math.Clamp(o.S.Width * (1f + v * 1.5f * dt), Limits.WidthMin, Limits.WidthMax);
+            }
+            else
+            {
+                var pos = world.Translation + dir * (v * 2.5f * dt);
+                var dist = Vector3.Dot(pos - origin, dir);
+                if (dist is >= 0.2f and <= 10f) world.Translation = pos;
+            }
+        }
+        if (Options.KeepUpright && o.S.Anchor == AnchorKind.World) world = Upright(world);
+        g.Offset = world * VrMath.Invert(ctrl);
+        SetAnchorRelative(o, world, devices);
+        changed(o);
+    }
+
+    static Matrix4x4 Upright(Matrix4x4 m)
+    {
+        var z = new Vector3(m.M31, m.M32, m.M33);
+        var scale = z.Length();
+        z /= scale;
+        if (MathF.Abs(z.Y) > 0.98f) return m;
+        var x = Vector3.Normalize(Vector3.Cross(Vector3.UnitY, z));
+        var y = Vector3.Cross(z, x);
+        return new Matrix4x4(x.X, x.Y, x.Z, 0, y.X, y.Y, y.Z, 0, z.X, z.Y, z.Z, 0, m.M41, m.M42, m.M43, 1);
+    }
+
+    static void SetAnchorRelative(MirrorOverlay o, Matrix4x4 world, Devices devices)
+    {
+        if (o.S.Anchor == AnchorKind.World) o.S.Transform = world;
+        else if (devices.TryPose(devices.IndexFor(o.S.Anchor), out var dev)) o.S.Transform = world * VrMath.Invert(dev);
+    }
+
+    void Release(Devices devices, Action<MirrorOverlay> changed)
+    {
+        var g = _grab!;
+        _grab = null;
+        var o = g.Overlay;
+        if (OverlayManager.TryWorldPose(o.S, devices, out var world))
+        {
+            // drop near the other hand: attach
+            var other = g.Hand == 0 ? AnchorKind.RightHand : AnchorKind.LeftHand;
+            if (o.S.Anchor != other && devices.TryPose(devices.IndexFor(other), out var otherPose)
+                && Vector3.Distance(otherPose.Translation, world.Translation) < AttachDistance)
+            {
+                o.S.Anchor = other;
+                o.S.Preset = HandPreset.Custom;
+                o.S.Transform = world * VrMath.Invert(otherPose);
+                if (Options.Haptics) _input.Haptic(other == AnchorKind.LeftHand ? Hand.Left : Hand.Right, 0.06f, 0.6f);
+                Log.Info($"{o.Id} attached to {other}");
+            }
+        }
+        changed(o);
+        Log.Info($"Release {o.Id}");
+    }
+
+    public void Dispose()
+    {
+        foreach (var l in _lasers) l.Dispose();
+    }
+}
+
+// desktop source behind an overlay
+sealed class DesktopTarget : ILaserTarget
+{
+    readonly Func<InputOptions> _options;
+    (int x, int y) _last = (int.MinValue, 0);
+    long _lastMove;
+
+    public MirrorOverlay Overlay { get; }
+    public DesktopTarget(MirrorOverlay o, Func<InputOptions> options)
+    {
+        Overlay = o;
+        _options = options;
+    }
+
+    public string Id => Overlay.Id;
+    public ulong Handle => Overlay.Overlay.Handle;
+    public bool AcceptsLaser => Overlay.AppliedVisible && Overlay.AppliedInteractive == true;
+
+    public float AspectHW
+    {
+        get
+        {
+            var t = Overlay.Texture;
+            var c = Overlay.S.Crop;
+            return t.Width > 0 ? t.Height * (c.V1 - c.V0) / (t.Width * (c.U1 - c.U0)) : 0.5625f;
+        }
+    }
+    public AnchorKind Anchor => Overlay.Anchor;
+    bool UsePost => Overlay.Source == SourceKind.Window && !_options().GiveFocus;
+
+    bool Map(Vector2 uv, out int x, out int y)
+    {
+        x = y = 0;
+        if (!ScreenMap.SourceRect(Overlay.Source, Overlay.SourceHandle, out var r)) return false;
+        var c = Overlay.S.Crop;
+        (x, y) = ScreenMap.ToScreen(r, c.U0 + uv.X * (c.U1 - c.U0), c.V0 + uv.Y * (c.V1 - c.V0));
+        return true;
+    }
+
+    public void Move(Vector2 uv)
+    {
+        if (!Map(uv, out var x, out var y)) return;
+        if ((x, y) == _last || Environment.TickCount64 - _lastMove < 8) return;
+        _last = (x, y);
+        _lastMove = Environment.TickCount64;
+        if (UsePost) InputInjector.PostMouse(Overlay.SourceHandle, x, y, WM_MOUSEMOVE);
+        else InputInjector.MoveTo(x, y);
+    }
+
+    public void Button(MouseButton b, bool down, Vector2 uv)
+    {
+        if (!Map(uv, out var x, out var y)) return;
+        _last = (x, y);
+        if (UsePost)
+        {
+            var msg = b switch
+            {
+                MouseButton.Left => down ? WM_LBUTTONDOWN : WM_LBUTTONUP,
+                MouseButton.Right => down ? WM_RBUTTONDOWN : WM_RBUTTONUP,
+                _ => down ? WM_MBUTTONDOWN : WM_MBUTTONUP,
+            };
+            InputInjector.PostMouse(Overlay.SourceHandle, x, y, msg, keys: down && b == MouseButton.Left ? 1u : 0u);
+            return;
+        }
+        if (down && Overlay.Source == SourceKind.Window) FocusGuard.Focus(Overlay.SourceHandle);
+        InputInjector.Button(b, down, x, y);
+    }
+
+    public void Scroll(Vector2 delta)
+    {
+        var d = (int)(delta.Y * 120);
+        if (d == 0) return;
+        if (UsePost && _last.x != int.MinValue) InputInjector.PostMouse(Overlay.SourceHandle, _last.x, _last.y, WM_MOUSEWHEEL, d);
+        else InputInjector.Wheel(d, false);
+    }
+
+    public void Leave() => _last = (int.MinValue, 0);
+}

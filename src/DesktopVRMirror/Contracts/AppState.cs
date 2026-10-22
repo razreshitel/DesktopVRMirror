@@ -61,6 +61,7 @@ public sealed record AppState(
     public IReadOnlyList<WindowInfo> Windows { get; init; } = Array.Empty<WindowInfo>();
     public ControllerStatus Controllers { get; init; } = new(false, false);
     public bool GridView { get; init; }
+    public InputStatus Input { get; init; } = InputStatus.Default;
 
     public static readonly AppState Empty = new(
         Array.Empty<OverlayView>(), Array.Empty<MonitorInfo>(),
@@ -87,4 +88,33 @@ public sealed record OverlayPlacement(
     float WristAngleDeg)
 {
     public static readonly OverlayPlacement Default = new(HandPreset.Custom, System.Numerics.Vector3.Zero, System.Numerics.Vector3.Zero, true, 45f);
+}
+
+// DoubleClick: stick double click shows lasers; Always: laser when pointing at a window
+public enum LaserMode { DoubleClick, Always }
+
+public enum PointerPose { Tip, Raw, Aim }
+
+public sealed record InputOptions(
+    bool BlockGameWhenPointing,
+    bool GiveFocus,
+    bool ReturnCursor,
+    bool LongPressRightClick,
+    bool KeepUpright,
+    bool Haptics,
+    LaserMode LaserMode = LaserMode.DoubleClick,
+    PointerPose PointerPose = PointerPose.Tip,
+    float PointerPitchDeg = 0f)
+{
+    public static readonly InputOptions Default = new(true, true, true, true, true, true);
+}
+
+public sealed record InputStatus(
+    bool InteractMode,
+    string? HoveredOverlayId,
+    string? GrabbedOverlayId,
+    bool BlockingGame,
+    InputOptions Options)
+{
+    public static readonly InputStatus Default = new(false, null, null, false, InputOptions.Default);
 }

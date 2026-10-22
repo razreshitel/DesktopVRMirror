@@ -9,6 +9,32 @@ namespace DesktopVRMirror;
 // math checks without VR
 static class SelfTest
 {
+    // live: ray into an overlay's top-left quadrant
+    public static void UvProbe(IEnumerable<MirrorOverlay> overlays)
+    {
+        foreach (var o in overlays)
+        {
+            if (!o.AppliedVisible || o.Texture.Width == 0) continue;
+            var world = o.Grid ?? o.S.Transform;
+            if (o.Anchor != AnchorKind.World) continue;
+            var w = o.S.Width;
+            var h = w * o.Texture.Height / o.Texture.Width;
+            var local = new Vector3(-w / 4f, h / 4f, 0);
+            var target = Vector3.Transform(local, world);
+            var normal = Vector3.Normalize(new Vector3(world.M31, world.M32, world.M33));
+            var src = target + normal * 1f;
+            var p = new Valve.VR.VROverlayIntersectionParams_t
+            {
+                vSource = new Valve.VR.HmdVector3_t { v0 = src.X, v1 = src.Y, v2 = src.Z },
+                vDirection = new Valve.VR.HmdVector3_t { v0 = -normal.X, v1 = -normal.Y, v2 = -normal.Z },
+                eOrigin = Valve.VR.ETrackingUniverseOrigin.TrackingUniverseStanding,
+            };
+            var r = new Valve.VR.VROverlayIntersectionResults_t();
+            var ok = Valve.VR.OpenVR.Overlay.ComputeOverlayIntersection(o.Overlay.Handle, ref p, ref r);
+            Log.Info($"UvProbe {o.Id}: hit={ok} raw uv=({r.vUVs.v0:0.###},{r.vUVs.v1:0.###}) expect top-left quarter");
+        }
+    }
+
     public static int Run(string outFile)
     {
         var sb = new StringBuilder();

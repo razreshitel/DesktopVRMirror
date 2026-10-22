@@ -62,6 +62,7 @@ static class Program
         var tray = new TrayIcon(app);
         app.Start();
         if (args.Contains("--show-settings")) app.Actions.Invoke(Contracts.ActionIds.OpenSettings);
+        if (args.Contains("--dev-uvprobe")) app.DevUvProbe();
         var dev = Array.IndexOf(args, "--dev-window");
         if (dev >= 0 && dev + 1 < args.Length)
             app.DevAttachWindow(args[dev + 1], args.Length > dev + 2 && args[dev + 2] == "right");

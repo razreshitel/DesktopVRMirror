@@ -20,9 +20,22 @@ sealed partial class App : IBackend, IDisposable
     D3DDevice? _dev;
     OverlayManager? _overlays;
     DashboardPanel? _dashboard;
+    VrInput? _vrInput;
+    Interaction? _interaction;
+    readonly Dictionary<MirrorOverlay, DesktopTarget> _targets = new();
     Thread? _thread;
     long _nextConnect;
     double _lastFrame;
+    long _uvProbeAt;
+
+    public void DevUvProbe() => Post(() =>
+    {
+        _uvProbeAt = Environment.TickCount64 + 4000;
+        _uvProbeRestore = _settings.Value.Monitors.Where(m => !m.Value.Enabled).Select(m => m.Key).ToList();
+        foreach (var k in _uvProbeRestore) _settings.Value.Monitors[k].Enabled = true;
+    });
+
+    List<string>? _uvProbeRestore;
 
     List<MonitorSource.Monitor> _monitors = new();
     List<WindowSource.Window> _windows = new();
@@ -87,6 +100,13 @@ sealed partial class App : IBackend, IDisposable
                     _devices.Update();
                     _overlays!.Sync(_settings.Value, _monitors, _bound);
                     _overlays.Update(_devices, dt, _settings.Value.AllClickThrough);
+                    UpdateInteraction(dt);
+                    if (_uvProbeAt > 0 && Environment.TickCount64 > _uvProbeAt)
+                    {
+                        _uvProbeAt = 0;
+                        SelfTest.UvProbe(_overlays.Overlays);
+                        foreach (var k in _uvProbeRestore ?? new()) _settings.Value.Monitors[k].Enabled = false;
+                    }
                     _dashboard?.Update(this);
                 }
 
@@ -133,6 +153,17 @@ sealed partial class App : IBackend, IDisposable
         catch (Exception ex)
         {
             Log.Error("Dashboard panel", ex);
+        }
+        try
+        {
+            _vrInput = new VrInput();
+            _interaction = new Interaction(_vrInput) { Options = _settings.Value.Input, InteractMode = _settings.Value.InteractMode };
+            _interaction.ToggleClickThroughAll += () => { _settings.Value.AllClickThrough = !_settings.Value.AllClickThrough; _settings.MarkDirty(); };
+            _interaction.FaceRequested += id => FaceMeNow(id);
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Interaction setup", ex);
         }
     }
 
@@ -218,6 +249,10 @@ sealed partial class App : IBackend, IDisposable
         _windowTarget = null;
         _dashboard?.Dispose();
         _dashboard = null;
+        _interaction?.Dispose();
+        _interaction = null;
+        _vrInput = null;
+        _targets.Clear();
         _overlays?.Dispose();
         _overlays = null;
         _vr.Dispose();

@@ -37,6 +37,7 @@ public static class ActionIds
     public const string ToggleAllClickThrough = "windows.clickThroughAll";
     public const string Recenter = "windows.recenter";
     public const string ToggleGridView = "windows.grid";
+    public const string ToggleInteract = "input.interact";
     public const string OpenSettings = "app.settings";
     public const string Quit = "app.quit";
 }

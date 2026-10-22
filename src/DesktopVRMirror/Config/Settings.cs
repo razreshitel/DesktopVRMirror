@@ -58,6 +58,8 @@ sealed class Settings
 
     // recenter frame: yaw rad, x, z
     public float[]? SpaceOrigin { get; set; }
+    public InputOptions Input { get; set; } = InputOptions.Default;
+    public bool InteractMode { get; set; }
 }
 
 sealed class SettingsStore

@@ -1,0 +1,123 @@
+{
+  "default_bindings": [
+    {
+      "controller_type": "pico_controller",
+      "binding_url": "bindings_pico_controller.json"
+    },
+    {
+      "controller_type": "oculus_touch",
+      "binding_url": "bindings_oculus_touch.json"
+    },
+    {
+      "controller_type": "knuckles",
+      "binding_url": "bindings_knuckles.json"
+    },
+    {
+      "controller_type": "vive_controller",
+      "binding_url": "bindings_vive_controller.json"
+    },
+    {
+      "controller_type": "generic",
+      "binding_url": "bindings_generic.json"
+    }
+  ],
+  "actions": [
+    {
+      "name": "/actions/main/in/pointer",
+      "type": "pose"
+    },
+    {
+      "name": "/actions/main/in/pointer_raw",
+      "type": "pose"
+    },
+    {
+      "name": "/actions/main/in/pointer_aim",
+      "type": "pose"
+    },
+    {
+      "name": "/actions/main/out/haptic",
+      "type": "vibration"
+    },
+    {
+      "name": "/actions/main/in/click",
+      "type": "boolean"
+    },
+    {
+      "name": "/actions/main/in/grip",
+      "type": "boolean"
+    },
+    {
+      "name": "/actions/main/in/alt",
+      "type": "boolean"
+    },
+    {
+      "name": "/actions/main/in/mid",
+      "type": "boolean"
+    },
+    {
+      "name": "/actions/main/in/stickclick",
+      "type": "boolean"
+    },
+    {
+      "name": "/actions/main/in/scroll",
+      "type": "vector2"
+    },
+    {
+      "name": "/actions/window_grab/in/g_click",
+      "type": "boolean"
+    },
+    {
+      "name": "/actions/window_grab/in/g_grip",
+      "type": "boolean"
+    },
+    {
+      "name": "/actions/window_grab/in/g_alt",
+      "type": "boolean"
+    },
+    {
+      "name": "/actions/window_grab/in/g_mid",
+      "type": "boolean"
+    },
+    {
+      "name": "/actions/window_grab/in/g_stickclick",
+      "type": "boolean"
+    },
+    {
+      "name": "/actions/window_grab/in/g_stick",
+      "type": "vector2"
+    }
+  ],
+  "action_sets": [
+    {
+      "name": "/actions/main",
+      "usage": "leftright"
+    },
+    {
+      "name": "/actions/window_grab",
+      "usage": "leftright"
+    }
+  ],
+  "localization": [
+    {
+      "language_tag": "en_US",
+      "/actions/main": "Overlay interaction",
+      "/actions/window_grab": "Window grab (blocks game input)",
+      "/actions/main/in/pointer": "Laser pose (tip)",
+      "/actions/main/in/pointer_raw": "Laser pose (raw)",
+      "/actions/main/in/pointer_aim": "Laser pose (aim)",
+      "/actions/main/out/haptic": "Haptics",
+      "/actions/main/in/click": "Click (left button)",
+      "/actions/main/in/grip": "Grab window",
+      "/actions/main/in/alt": "Right button",
+      "/actions/main/in/mid": "Middle button",
+      "/actions/main/in/stickclick": "Stick click (double: interaction mode, hold: click through all)",
+      "/actions/main/in/scroll": "Scroll / distance / size",
+      "/actions/window_grab/in/g_click": "Click (left button)",
+      "/actions/window_grab/in/g_grip": "Grab window",
+      "/actions/window_grab/in/g_alt": "Right button",
+      "/actions/window_grab/in/g_mid": "Middle button",
+      "/actions/window_grab/in/g_stickclick": "Stick click (double: interaction mode, hold: click through all)",
+      "/actions/window_grab/in/g_stick": "Scroll / distance / size"
+    }
+  ]
+}

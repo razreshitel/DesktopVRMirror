@@ -25,6 +25,14 @@ sealed partial class App
             () => _settings.Value.AllClickThrough));
         Actions.Register(new ActionInfo(ActionIds.ToggleGridView, "Все окна", "grid", () => Post(ToggleGrid), () => _grid));
         Actions.Register(new ActionInfo(ActionIds.Recenter, "Перецентровать", "target", () => Post(Recenter)));
+        Actions.Register(new ActionInfo(ActionIds.ToggleInteract, "Режим взаимодействия", "pointer",
+            () => Post(() =>
+            {
+                _settings.Value.InteractMode = !_settings.Value.InteractMode;
+                if (_interaction != null) _interaction.InteractMode = _settings.Value.InteractMode;
+                _settings.MarkDirty();
+            }),
+            () => _settings.Value.InteractMode));
     }
 
     IEnumerable<(string id, OverlaySettings s)> AllOverlaySettings()
@@ -220,6 +228,45 @@ sealed partial class App
         Changed(overlayId);
     });
 
+    public void FaceMe(string overlayId) => Post(() => FaceMeNow(overlayId));
+
+    void FaceMeNow(string overlayId)
+    {
+        var s = Find(overlayId);
+        if (s == null || !_devices.TryHmd(out var hmd) || !OverlayManager.TryWorldPose(s, _devices, out var world)) return;
+        var pos = world.Translation;
+        var z = hmd.Translation - pos;
+        if (z.LengthSquared() < 1e-6f) return;
+        z = Vector3.Normalize(z);
+        var x = MathF.Abs(z.Y) > 0.98f ? Vector3.UnitX : Vector3.Normalize(Vector3.Cross(Vector3.UnitY, z));
+        var y = Vector3.Cross(z, x);
+        var faced = new Matrix4x4(x.X, x.Y, x.Z, 0, y.X, y.Y, y.Z, 0, z.X, z.Y, z.Z, 0, pos.X, pos.Y, pos.Z, 1);
+        if (s.Anchor == AnchorKind.World) s.Transform = faced;
+        else if (_devices.TryPose(_devices.IndexFor(s.Anchor), out var dev)) s.Transform = faced * VrMath.Invert(dev);
+        Changed(overlayId);
+    }
+
+    public void SetInputOptions(InputOptions options) => Post(() =>
+    {
+        _settings.Value.Input = options;
+        if (_interaction != null) _interaction.Options = options;
+        _settings.MarkDirty();
+    });
+
+    void UpdateInteraction(float dt)
+    {
+        if (_interaction == null || _overlays == null) return;
+        var live = _overlays.Overlays;
+        foreach (var dead in _targets.Keys.Where(k => !live.Contains(k)).ToList()) _targets.Remove(dead);
+        var targets = new List<ILaserTarget>();
+        foreach (var o in live)
+        {
+            if (!_targets.TryGetValue(o, out var t)) _targets[o] = t = new DesktopTarget(o, () => _settings.Value.Input);
+            targets.Add(t);
+        }
+        _interaction.Update(dt, _devices, targets, _settings.Value, o => Changed(o.Id));
+    }
+
     public void SetTheme(string themeId) => Post(() =>
     {
         _settings.Value.Theme = themeId;
@@ -294,6 +341,7 @@ sealed partial class App
             Windows = _windows.Select(w => w.Info).ToList(),
             Controllers = _vr.Running ? _devices.Controllers : new ControllerStatus(false, false),
             GridView = _grid,
+            Input = new InputStatus(s.InteractMode, _interaction?.HoveredId, _interaction?.GrabbedId, _interaction?.Blocking ?? false, s.Input),
         };
     }
 

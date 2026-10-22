@@ -56,5 +56,10 @@ public interface IBackend
     // 1 m in front of the user
     void ResetPosition(string overlayId);
 
+    // turn to face the user, keep position
+    void FaceMe(string overlayId);
+
+    void SetInputOptions(InputOptions options);
+
     void SetTheme(string themeId);
 }

@@ -32,6 +32,7 @@ public sealed class FakeBackend : IBackend
         Actions.Register(new ActionInfo(ActionIds.ToggleAllClickThrough, "Клик сквозь все окна", "pointer-off", () => Toggle(1), () => _state.AllClickThrough));
         Actions.Register(new ActionInfo(ActionIds.ToggleGridView, "Все окна", "grid", () => Toggle(2), () => _grid));
         Actions.Register(new ActionInfo(ActionIds.Recenter, "Перецентровать", "target", () => { }));
+        Actions.Register(new ActionInfo(ActionIds.ToggleInteract, "Режим взаимодействия", "pointer", () => Toggle(3), () => _state.Input.InteractMode));
         SetMonitorEnabled(_monitors[0].Id, true);
         AddWindow(_windows[0].Id);
         UpdateOverlay(new OverlayPatch("win:w0", Anchor: AnchorKind.LeftHand, Preset: HandPreset.Watch));
@@ -133,6 +134,13 @@ public sealed class FakeBackend : IBackend
     public void ResetPosition(string overlayId) =>
         UpdateOverlay(new OverlayPatch(overlayId, Anchor: AnchorKind.World, Position: new Vector3(0, 1.5f, -1f), RotationDeg: Vector3.Zero));
 
+    public void FaceMe(string overlayId) { }
+
+    public void SetInputOptions(InputOptions options)
+    {
+        lock (_lock) _state = _state with { Input = _state.Input with { Options = options } };
+    }
+
     public void SetTheme(string themeId)
     {
         lock (_lock) _state = _state with { ThemeId = themeId };
@@ -144,7 +152,8 @@ public sealed class FakeBackend : IBackend
         {
             if (which == 0) _state = _state with { AllLocked = !_state.AllLocked };
             else if (which == 1) _state = _state with { AllClickThrough = !_state.AllClickThrough };
-            else _grid = !_grid;
+            else if (which == 2) _grid = !_grid;
+            else _state = _state with { Input = _state.Input with { InteractMode = !_state.Input.InteractMode } };
             Rebuild();
         }
     }
