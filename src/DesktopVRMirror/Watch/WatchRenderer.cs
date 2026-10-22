@@ -1,0 +1,552 @@
+using System.Globalization;
+using System.Numerics;
+using DesktopVRMirror.Contracts;
+using DesktopVRMirror.Theme;
+using Hexa.NET.ImGui;
+
+namespace DesktopVRMirror.Watch;
+
+// draws widget tiles, shared by watch and editor
+public sealed class WatchRenderer
+{
+    public sealed class Frame
+    {
+        public IBackend Backend = null!;
+        public AppState State = null!;
+        public UiTheme T = null!;
+        public UiFonts Fonts = null!;
+        public Vector2 Origin;
+        public float Cell;
+        public bool Interactive;
+        public double Time;
+        // editor: buttons even when not clickable
+        public bool ShowAll;
+    }
+
+    static readonly CultureInfo Ru = CultureInfo.GetCultureInfo("ru-RU");
+    static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
+    const float HoldSeconds = 1f;
+
+    double _holdStart = -1;
+    bool _holdFired;
+
+    public bool PickerOpen { get; set; }
+
+    public static float Gap(float cell) => MathF.Max(2f, cell * 0.04f);
+
+    public static (Vector2 Min, Vector2 Max) TileRect(Frame f, WatchWidget w)
+    {
+        var g = Gap(f.Cell);
+        var min = f.Origin + new Vector2(w.X * f.Cell + g, w.Y * f.Cell + g);
+        var max = f.Origin + new Vector2((w.X + w.W) * f.Cell - g, (w.Y + w.H) * f.Cell - g);
+        return (min, max);
+    }
+
+    public static bool Shown(WatchSettings s, WatchWidget w) => s.Clickable || !WatchCatalog.IsButton(w.Type);
+
+    public void Draw(Frame f, IReadOnlyList<WatchWidget> widgets)
+    {
+        for (var i = 0; i < widgets.Count; i++)
+        {
+            var w = widgets[i];
+            if (!f.ShowAll && !Shown(f.State.Watch, w)) continue;
+            ImGui.PushID(i);
+            DrawWidget(f, w);
+            ImGui.PopID();
+        }
+    }
+
+    void DrawWidget(Frame f, WatchWidget w)
+    {
+        var (min, max) = TileRect(f, w);
+        switch (w.Type)
+        {
+            case WatchCatalog.Time: DrawTime(f, w, min, max); break;
+            case WatchCatalog.Date: DrawDate(f, w, min, max); break;
+            case WatchCatalog.Fps: DrawFps(f, min, max); break;
+            case WatchCatalog.FrameTime: DrawFrameTime(f, min, max); break;
+            case WatchCatalog.Reproj: DrawReproj(f, min, max); break;
+            case WatchCatalog.Batteries: DrawBatteries(f, w, min, max); break;
+            case WatchCatalog.BatteryHmd: DrawBattery(f, min, max, BatteryDevice.Hmd, "Шлем"); break;
+            case WatchCatalog.BatteryLeft: DrawBattery(f, min, max, BatteryDevice.LeftController, "Левый"); break;
+            case WatchCatalog.BatteryRight: DrawBattery(f, min, max, BatteryDevice.RightController, "Правый"); break;
+            case WatchCatalog.AddWindow: DrawAddWindow(f, min, max); break;
+            case WatchCatalog.Selected: DrawSelected(f, w, min, max); break;
+            default:
+                if (WatchCatalog.ActionOf(w.Type) is { } actionId) DrawActionButton(f, min, max, actionId);
+                else Unknown(f, w, min, max);
+                break;
+        }
+    }
+
+    // text helpers
+
+    static uint U32(Vector4 c) => ImGuiTheme.U32(c);
+
+    static Vector2 Measure(ImFontPtr font, float size, string s)
+    {
+        ImGui.PushFont(font, size);
+        var v = ImGui.CalcTextSize(s);
+        ImGui.PopFont();
+        return v;
+    }
+
+    static void Text(ImFontPtr font, float size, Vector2 pos, Vector4 col, string s)
+    {
+        ImGui.PushFont(font, size);
+        ImGui.GetWindowDrawList().AddText(pos, U32(col), s);
+        ImGui.PopFont();
+    }
+
+    static float Fit(ImFontPtr font, float size, float maxW, string s, float minSize)
+    {
+        while (size > minSize && Measure(font, size, s).X > maxW) size *= 0.92f;
+        return size;
+    }
+
+    static void Centered(ImFontPtr font, float size, Vector2 center, Vector4 col, string s)
+    {
+        var m = Measure(font, size, s);
+        Text(font, size, center - m / 2f, col, s);
+    }
+
+    static List<string> Wrap(ImFontPtr font, float size, string text, float maxW)
+    {
+        var lines = new List<string>();
+        var line = "";
+        foreach (var word in text.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var test = line.Length == 0 ? word : line + " " + word;
+            if (line.Length > 0 && Measure(font, size, test).X > maxW)
+            {
+                lines.Add(line);
+                line = word;
+            }
+            else line = test;
+        }
+        if (line.Length > 0) lines.Add(line);
+        return lines;
+    }
+
+    static void WrappedCentered(ImFontPtr font, float size, Vector2 center, float maxW, Vector4 col, string text)
+    {
+        var lines = Wrap(font, size, text, maxW);
+        var lineH = size * 1.1f;
+        var y = center.Y - lineH * lines.Count / 2f;
+        foreach (var l in lines)
+        {
+            var m = Measure(font, size, l);
+            Text(font, size, new Vector2(center.X - m.X / 2f, y), col, l);
+            y += lineH;
+        }
+    }
+
+    static string Ellipsis(ImFontPtr font, float size, string s, float maxW)
+    {
+        if (Measure(font, size, s).X <= maxW) return s;
+        var n = s.Length;
+        while (n > 1 && Measure(font, size, s[..n] + "...").X > maxW) n--;
+        return s[..n].TrimEnd() + "...";
+    }
+
+    static bool Opt(WatchWidget w, string key) => w.Options.TryGetValue(key, out var v) && v == "true";
+
+    // tile background
+    static void Tile(Frame f, Vector2 min, Vector2 max, Vector4? fill = null, Vector4? border = null)
+    {
+        var dl = ImGui.GetWindowDrawList();
+        var r = f.Cell * 0.12f;
+        var bg = fill ?? UiTheme.WithAlpha(f.T.Panel, f.T.PanelAlpha);
+        dl.AddRectFilled(min, max, U32(bg), r);
+        dl.AddRect(min, max, U32(border ?? f.T.PanelBorder), r, ImDrawFlags.None, MathF.Max(1f, f.Cell * 0.012f));
+    }
+
+    static void Bar(Frame f, Vector2 min, Vector2 max, float frac, Vector4 col)
+    {
+        var dl = ImGui.GetWindowDrawList();
+        var r = (max.Y - min.Y) / 2f;
+        dl.AddRectFilled(min, max, U32(UiTheme.Mix(f.T.Panel, f.T.Text, 0.15f)), r);
+        if (frac > 0) dl.AddRectFilled(min, new Vector2(min.X + (max.X - min.X) * Math.Clamp(frac, 0f, 1f), max.Y), U32(col), r);
+    }
+
+    // label top-left, value centered, sub bottom-left
+    static void StatTile(Frame f, Vector2 min, Vector2 max, string label, string value, Vector4 valueCol, string? sub)
+    {
+        Tile(f, min, max);
+        var pad = f.Cell * 0.09f;
+        var w = max.X - min.X - pad * 2;
+        var h = max.Y - min.Y;
+        var small = f.Cell * 0.14f;
+        Text(f.Fonts.Regular, small, min + new Vector2(pad, pad * 0.8f), f.T.TextMuted, label);
+        var big = Fit(f.Fonts.Bold, MathF.Min(h * 0.42f, f.Cell * 0.5f), w, value, f.Cell * 0.12f);
+        var center = new Vector2((min.X + max.X) / 2f, min.Y + h * 0.52f);
+        Centered(f.Fonts.Bold, big, center, valueCol, value);
+        if (sub != null)
+        {
+            var s = Fit(f.Fonts.Regular, small, w, sub, f.Cell * 0.09f);
+            Text(f.Fonts.Regular, s, new Vector2(min.X + pad, max.Y - pad * 0.8f - s), f.T.TextMuted, sub);
+        }
+    }
+
+    void DrawTime(Frame f, WatchWidget w, Vector2 min, Vector2 max)
+    {
+        Tile(f, min, max);
+        var now = DateTime.Now;
+        var h12 = Opt(w, WatchCatalog.OptFormat12);
+        var sec = Opt(w, WatchCatalog.OptSeconds);
+        var text = now.ToString(h12 ? (sec ? "h:mm:ss" : "h:mm") : (sec ? "HH:mm:ss" : "HH:mm"), Inv);
+        var suffix = h12 ? (now.Hour < 12 ? "AM" : "PM") : null;
+        var pad = f.Cell * 0.08f;
+        var innerW = max.X - min.X - pad * 2;
+        var smallSize = f.Cell * 0.16f;
+        var suffixW = suffix == null ? 0 : Measure(f.Fonts.Regular, smallSize, suffix).X + pad * 0.5f;
+        var size = Fit(f.Fonts.Bold, (max.Y - min.Y) * 0.62f, innerW - suffixW, text, f.Cell * 0.15f);
+        var m = Measure(f.Fonts.Bold, size, text);
+        var x = (min.X + max.X - m.X - suffixW) / 2f;
+        var y = (min.Y + max.Y - m.Y) / 2f;
+        Text(f.Fonts.Bold, size, new Vector2(x, y), f.T.Text, text);
+        if (suffix != null) Text(f.Fonts.Regular, smallSize, new Vector2(x + m.X + pad * 0.5f, y + m.Y - smallSize * 1.15f), f.T.TextMuted, suffix);
+    }
+
+    static void DrawDate(Frame f, WatchWidget w, Vector2 min, Vector2 max)
+    {
+        Tile(f, min, max);
+        var now = DateTime.Now;
+        var wide = w.W >= 2;
+        var line1 = wide ? now.ToString("d MMMM", Ru) : now.ToString("d MMM", Ru).Replace(".", "");
+        var line2 = wide ? now.ToString("dddd", Ru) : now.ToString("ddd", Ru);
+        var h = max.Y - min.Y;
+        var innerW = max.X - min.X - f.Cell * 0.16f;
+        var s1 = Fit(f.Fonts.Bold, MathF.Min(h * 0.34f, f.Cell * 0.34f), innerW, line1, f.Cell * 0.12f);
+        var s2 = Fit(f.Fonts.Regular, MathF.Min(h * 0.22f, f.Cell * 0.2f), innerW, line2, f.Cell * 0.1f);
+        var total = s1 + s2 * 1.3f;
+        var cx = (min.X + max.X) / 2f;
+        var y = (min.Y + max.Y - total) / 2f;
+        var m1 = Measure(f.Fonts.Bold, s1, line1);
+        Text(f.Fonts.Bold, s1, new Vector2(cx - m1.X / 2f, y), f.T.Text, line1);
+        var m2 = Measure(f.Fonts.Regular, s2, line2);
+        Text(f.Fonts.Regular, s2, new Vector2(cx - m2.X / 2f, y + s1 + s2 * 0.3f), f.T.TextMuted, line2);
+    }
+
+    static void DrawFps(Frame f, Vector2 min, Vector2 max)
+    {
+        var st = f.State.Stats;
+        var hz = st.DisplayHz > 0 ? st.DisplayHz : f.State.Vr.DisplayHz;
+        var has = st.AppFps > 0;
+        var ratio = hz > 0 && has ? st.AppFps / hz : 0f;
+        var col = !has ? f.T.TextMuted : ratio >= 0.95f ? f.T.Good : ratio >= 0.8f ? f.T.Warn : f.T.Bad;
+        StatTile(f, min, max, "FPS", has ? st.AppFps.ToString("0", Inv) : "--", col, hz > 0 ? $"из {hz:0}" : null);
+    }
+
+    static void DrawFrameTime(Frame f, Vector2 min, Vector2 max)
+    {
+        var st = f.State.Stats;
+        var hz = st.DisplayHz > 0 ? st.DisplayHz : f.State.Vr.DisplayHz;
+        var budget = hz > 0 ? 1000f / hz : 0f;
+        var has = st.GpuMs > 0 || st.CpuMs > 0;
+        var worst = MathF.Max(st.GpuMs, st.CpuMs);
+        var col = !has || budget <= 0 ? (has ? f.T.Text : f.T.TextMuted) : worst <= budget * 0.85f ? f.T.Good : worst <= budget ? f.T.Warn : f.T.Bad;
+        StatTile(f, min, max, "Кадр, мс", has ? st.GpuMs.ToString("0.0", Inv) : "--", col, has ? $"GPU, CPU {st.CpuMs:0.0}" : null);
+    }
+
+    static void DrawReproj(Frame f, Vector2 min, Vector2 max)
+    {
+        var st = f.State.Stats;
+        var has = st.DisplayHz > 0 || st.AppFps > 0;
+        var p = st.ReprojectionPct;
+        var col = !has ? f.T.TextMuted : p < 5f ? f.T.Good : p < 10f ? f.T.Warn : f.T.Bad;
+        StatTile(f, min, max, "Репроекция", has ? $"{p:0}%" : "--", col, has ? $"проп. {st.DroppedPerSec}/с" : null);
+    }
+
+    static Vector4 BatteryColor(Frame f, float pct) => pct <= 0.1f ? f.T.Bad : pct <= 0.2f ? f.T.Warn : f.T.Text;
+
+    static BatteryInfo? Battery(Frame f, BatteryDevice d) => f.State.Batteries.FirstOrDefault(b => b.Device == d);
+
+    static void DrawBattery(Frame f, Vector2 min, Vector2 max, BatteryDevice device, string fallbackName)
+    {
+        var b = Battery(f, device);
+        var name = b?.Name ?? fallbackName;
+        if (b == null)
+        {
+            StatTile(f, min, max, name, "нет данных", f.T.TextMuted, null);
+            return;
+        }
+        var col = BatteryColor(f, b.Percent);
+        StatTile(f, min, max, name, $"{b.Percent * 100f:0}%", col, b.Charging ? "заряжается" : null);
+        var pad = f.Cell * 0.09f;
+        var barH = f.Cell * 0.05f;
+        var yTop = max.Y - pad * 0.8f - barH;
+        if (b.Charging) yTop -= f.Cell * 0.14f + pad * 0.4f;
+        Bar(f, new Vector2(min.X + pad, yTop), new Vector2(max.X - pad, yTop + barH), b.Percent, col == f.T.Text ? f.T.Good : col);
+    }
+
+    static void DrawBatteries(Frame f, WatchWidget w, Vector2 min, Vector2 max)
+    {
+        Tile(f, min, max);
+        var rows = new[]
+        {
+            (BatteryDevice.Hmd, w.W >= 2 ? "Шлем" : "Шлем"),
+            (BatteryDevice.LeftController, w.W >= 2 ? "Левый" : "Лев."),
+            (BatteryDevice.RightController, w.W >= 2 ? "Правый" : "Прав."),
+        };
+        var pad = f.Cell * 0.08f;
+        var innerW = max.X - min.X - pad * 2;
+        var rowH = (max.Y - min.Y - pad * 2) / rows.Length;
+        var size = MathF.Min(f.Cell * 0.15f, rowH * 0.5f);
+        var y = min.Y + pad;
+        foreach (var (device, name) in rows)
+        {
+            var b = Battery(f, device);
+            var col = b == null ? f.T.TextMuted : BatteryColor(f, b.Percent);
+            var pctText = b == null ? "нет" : $"{b.Percent * 100f:0}%" + (b.Charging ? " +" : "");
+            var pctW = Measure(f.Fonts.Bold, size, pctText).X;
+            if (w.W >= 2)
+            {
+                var textY = y + (rowH - size) / 2f;
+                Text(f.Fonts.Regular, size, new Vector2(min.X + pad, textY), f.T.TextMuted, name);
+                Text(f.Fonts.Bold, size, new Vector2(max.X - pad - pctW, textY), col, pctText);
+                var nameW = Measure(f.Fonts.Regular, size, "Правый").X + pad;
+                var barH = MathF.Max(3f, rowH * 0.22f);
+                Bar(f, new Vector2(min.X + pad + nameW, y + (rowH - barH) / 2f), new Vector2(max.X - pad - pctW - pad * 0.6f, y + (rowH + barH) / 2f),
+                    b?.Percent ?? 0, col == f.T.Text ? f.T.Good : col);
+            }
+            else
+            {
+                var textY = y + rowH * 0.08f;
+                Text(f.Fonts.Regular, size, new Vector2(min.X + pad, textY), f.T.TextMuted, name);
+                Text(f.Fonts.Bold, size, new Vector2(max.X - pad - pctW, textY), col, pctText);
+                var barH = MathF.Max(2f, rowH * 0.14f);
+                var barY = y + rowH - barH - rowH * 0.12f;
+                Bar(f, new Vector2(min.X + pad, barY), new Vector2(min.X + pad + innerW, barY + barH), b?.Percent ?? 0, col == f.T.Text ? f.T.Good : col);
+            }
+            y += rowH;
+        }
+    }
+
+    // interactive hit area over a tile
+    static (bool Clicked, bool Hovered, bool Held) Hit(Frame f, string id, Vector2 min, Vector2 max)
+    {
+        if (!f.Interactive) return (false, false, false);
+        ImGui.SetCursorScreenPos(min);
+        var clicked = ImGui.InvisibleButton(id, max - min);
+        return (clicked, ImGui.IsItemHovered(), ImGui.IsItemActive());
+    }
+
+    static void ButtonFace(Frame f, Vector2 min, Vector2 max, bool active, bool hovered, bool held, out Vector4 textCol)
+    {
+        var fill = active ? UiTheme.Mix(f.T.Panel, f.T.Accent, 0.75f) : UiTheme.WithAlpha(f.T.Panel, f.T.PanelAlpha);
+        if (held) fill = f.T.Accent;
+        else if (hovered) fill = UiTheme.Mix(fill, f.T.Text, 0.1f);
+        var border = active || held ? f.T.Accent : f.T.PanelBorder;
+        Tile(f, min, max, fill, border);
+        textCol = active || held ? f.T.AccentText : f.T.Text;
+    }
+
+    void DrawActionButton(Frame f, Vector2 min, Vector2 max, string actionId)
+    {
+        var actions = f.Backend.Actions;
+        var action = actions.Get(actionId);
+        var title = WatchCatalog.Title(WatchCatalog.ButtonType(actionId), actions);
+        var isReset = actionId == ActionIds.ResetAll;
+        var undo = isReset && f.State.ResetUndoAvailable ? actions.Get(ActionIds.UndoReset) : null;
+        if (undo != null)
+        {
+            title = string.IsNullOrWhiteSpace(undo.Title) ? "Вернуть" : undo.Title;
+            action = undo;
+        }
+        var active = action?.IsActive?.Invoke() ?? false;
+        var (clicked, hovered, held) = Hit(f, "##btn", min, max);
+        ButtonFace(f, min, max, active, hovered, held && !isReset, out var textCol);
+        if (action == null) textCol = f.T.TextMuted;
+
+        var size = f.Cell * 0.17f;
+        var center = new Vector2((min.X + max.X) / 2f, (min.Y + max.Y) / 2f);
+        var innerW = max.X - min.X - f.Cell * 0.16f;
+
+        if (isReset && undo == null)
+        {
+            // hold 1 s
+            var progress = 0f;
+            if (held)
+            {
+                if (_holdStart < 0) _holdStart = f.Time;
+                progress = (float)((f.Time - _holdStart) / HoldSeconds);
+                if (progress >= 1f && !_holdFired)
+                {
+                    _holdFired = true;
+                    action?.Invoke();
+                }
+            }
+            else
+            {
+                _holdStart = -1;
+                _holdFired = false;
+            }
+            WrappedCentered(f.Fonts.Bold, size, center - new Vector2(0, f.Cell * 0.08f), innerW, textCol, title);
+            var hint = progress > 0 ? (progress >= 1f ? "сброшено" : "держи...") : "держать 1 с";
+            var hs = f.Cell * 0.12f;
+            Centered(f.Fonts.Regular, hs, new Vector2(center.X, max.Y - f.Cell * 0.2f), f.T.TextMuted, hint);
+            var pad = f.Cell * 0.09f;
+            var barH = f.Cell * 0.05f;
+            Bar(f, new Vector2(min.X + pad, max.Y - pad - barH), new Vector2(max.X - pad, max.Y - pad), progress, f.T.Accent);
+            return;
+        }
+
+        if (clicked && action != null) action.Invoke();
+        WrappedCentered(f.Fonts.Bold, size, center, innerW, textCol, title);
+    }
+
+    void DrawAddWindow(Frame f, Vector2 min, Vector2 max)
+    {
+        var (clicked, hovered, held) = Hit(f, "##add", min, max);
+        ButtonFace(f, min, max, false, hovered, held, out var textCol);
+        if (clicked) PickerOpen = true;
+        var h = max.Y - min.Y;
+        var cx = (min.X + max.X) / 2f;
+        Centered(f.Fonts.Bold, h * 0.4f, new Vector2(cx, min.Y + h * 0.36f), textCol, "+");
+        var size = f.Cell * 0.15f;
+        WrappedCentered(f.Fonts.Bold, size, new Vector2(cx, max.Y - h * 0.24f), max.X - min.X - f.Cell * 0.14f, textCol, "Добавить окно");
+    }
+
+    void DrawSelected(Frame f, WatchWidget w, Vector2 min, Vector2 max)
+    {
+        Tile(f, min, max);
+        var s = f.State;
+        var ov = s.SelectedOverlayId == null ? null : s.Overlays.FirstOrDefault(o => o.Id == s.SelectedOverlayId);
+        var pad = f.Cell * 0.08f;
+        var titleSize = f.Cell * 0.16f;
+        var innerW = max.X - min.X - pad * 2;
+        if (ov == null)
+        {
+            Text(f.Fonts.Regular, f.Cell * 0.14f, min + new Vector2(pad, pad * 0.8f), f.T.TextMuted, "Выбранное окно");
+            WrappedCentered(f.Fonts.Regular, f.Cell * 0.15f, (min + max) / 2f, innerW, f.T.TextMuted, "Наведи лазер на окно");
+            return;
+        }
+        Text(f.Fonts.Bold, titleSize, min + new Vector2(pad, pad * 0.7f), f.T.Text, Ellipsis(f.Fonts.Bold, titleSize, ov.Title, innerW));
+
+        var hand = ov.Anchor is AnchorKind.LeftHand or AnchorKind.RightHand;
+        var canDist = !hand;
+        var b = f.Backend;
+        var actions = b.Actions;
+        var items = new (string Label, bool Enabled, bool Active, Action Act)[]
+        {
+            ("Прозр -", ov.Alpha > Limits.AlphaMin, false, () => b.UpdateOverlay(new OverlayPatch(ov.Id, Alpha: Math.Clamp(ov.Alpha - 0.1f, Limits.AlphaMin, Limits.AlphaMax)))),
+            ("Прозр +", ov.Alpha < Limits.AlphaMax, false, () => b.UpdateOverlay(new OverlayPatch(ov.Id, Alpha: Math.Clamp(ov.Alpha + 0.1f, Limits.AlphaMin, Limits.AlphaMax)))),
+            ("Разм -", ov.WidthMeters > Limits.WidthMin, false, () => b.UpdateOverlay(new OverlayPatch(ov.Id, WidthMeters: Math.Clamp(ov.WidthMeters / 1.1f, Limits.WidthMin, Limits.WidthMax)))),
+            ("Разм +", ov.WidthMeters < Limits.WidthMax, false, () => b.UpdateOverlay(new OverlayPatch(ov.Id, WidthMeters: Math.Clamp(ov.WidthMeters * 1.1f, Limits.WidthMin, Limits.WidthMax)))),
+            ("Ближе", canDist, false, () => b.UpdateOverlay(new OverlayPatch(ov.Id, Position: ov.Placement.Position + new Vector3(0, 0, 0.1f)))),
+            ("Дальше", canDist, false, () => b.UpdateOverlay(new OverlayPatch(ov.Id, Position: ov.Placement.Position - new Vector3(0, 0, 0.1f)))),
+            ("Изгиб -", ov.Curvature > Limits.CurvatureMin, false, () => b.UpdateOverlay(new OverlayPatch(ov.Id, Curvature: Math.Clamp(ov.Curvature - 0.1f, Limits.CurvatureMin, Limits.CurvatureMax)))),
+            ("Изгиб +", ov.Curvature < Limits.CurvatureMax, false, () => b.UpdateOverlay(new OverlayPatch(ov.Id, Curvature: Math.Clamp(ov.Curvature + 0.1f, Limits.CurvatureMin, Limits.CurvatureMax)))),
+            ("Замок", true, ov.Locked, () => { if (!actions.Invoke(ActionIds.SelectedLock)) b.UpdateOverlay(new OverlayPatch(ov.Id, Locked: !ov.Locked)); }),
+            ("Сквозь", true, ov.ClickThrough, () => { if (!actions.Invoke(ActionIds.SelectedClickThrough)) b.UpdateOverlay(new OverlayPatch(ov.Id, ClickThrough: !ov.ClickThrough)); }),
+            ("На руку", true, hand, () =>
+            {
+                if (actions.Invoke(ActionIds.SelectedToHand)) return;
+                if (hand) b.DetachToWorld(ov.Id);
+                else b.UpdateOverlay(new OverlayPatch(ov.Id, Anchor: s.Watch.Hand == AnchorKind.LeftHand ? AnchorKind.RightHand : AnchorKind.LeftHand));
+            }),
+            ("Закрыть", true, false, () => { if (!actions.Invoke(ActionIds.SelectedClose)) b.RemoveOverlay(ov.Id); }),
+        };
+
+        var top = min.Y + pad * 0.7f + titleSize + pad * 0.6f;
+        var areaW = max.X - min.X - pad * 2;
+        var areaH = max.Y - top - pad;
+        var cols = w.W >= 4 ? 6 : w.W >= 3 ? 4 : w.W == 2 ? 4 : 2;
+        var rows = (items.Length + cols - 1) / cols;
+        var g = f.Cell * 0.04f;
+        var bw = (areaW - g * (cols - 1)) / cols;
+        var bh = (areaH - g * (rows - 1)) / rows;
+        var r = f.Cell * 0.07f;
+        var dl = ImGui.GetWindowDrawList();
+        for (var i = 0; i < items.Length; i++)
+        {
+            var it = items[i];
+            var bmin = new Vector2(min.X + pad + (i % cols) * (bw + g), top + (i / cols) * (bh + g));
+            var bmax = bmin + new Vector2(bw, bh);
+            ImGui.PushID(i);
+            var (clicked, hovered, held) = it.Enabled ? Hit(f, "##sb", bmin, bmax) : (false, false, false);
+            ImGui.PopID();
+            var fill = it.Active ? UiTheme.Mix(f.T.Panel, f.T.Accent, 0.75f) : UiTheme.Mix(f.T.Panel, f.T.Text, 0.08f);
+            if (held) fill = f.T.Accent;
+            else if (hovered) fill = UiTheme.Mix(fill, f.T.Text, 0.1f);
+            dl.AddRectFilled(bmin, bmax, U32(fill), r);
+            var col = !it.Enabled ? f.T.TextMuted : it.Active || held ? f.T.AccentText : f.T.Text;
+            var size = Fit(f.Fonts.Bold, MathF.Min(bh * 0.42f, f.Cell * 0.14f), bw - g * 2, it.Label, f.Cell * 0.08f);
+            Centered(f.Fonts.Bold, size, (bmin + bmax) / 2f, col, it.Label);
+            if (clicked) it.Act();
+        }
+    }
+
+    static void Unknown(Frame f, WatchWidget w, Vector2 min, Vector2 max)
+    {
+        Tile(f, min, max);
+        WrappedCentered(f.Fonts.Regular, f.Cell * 0.13f, (min + max) / 2f, max.X - min.X - f.Cell * 0.16f, f.T.TextMuted, "Неизвестный виджет " + w.Type);
+    }
+
+    // empty page hint
+    public static void DrawEmpty(Frame f, int cols, int rows)
+    {
+        var w = new WatchWidget("empty", 0, 0, Math.Max(1, Math.Min(2, cols)), 1);
+        var (min, max) = TileRect(f, w);
+        Tile(f, min, max);
+        WrappedCentered(f.Fonts.Regular, f.Cell * 0.14f, (min + max) / 2f, max.X - min.X - f.Cell * 0.16f, f.T.TextMuted, "Пусто. Добавьте виджеты в настройках, страница Часы.");
+    }
+
+    // monitors + windows list over the whole surface
+    public void DrawPicker(Frame f, Vector2 size)
+    {
+        var s = f.State;
+        var rowH = f.Cell * 0.4f;
+        var fontSize = f.Cell * 0.17f;
+        ImGui.SetCursorScreenPos(f.Origin);
+        ImGui.PushStyleColor(ImGuiCol.ChildBg, UiTheme.WithAlpha(f.T.Panel, f.T.PanelAlpha));
+        ImGui.PushStyleVar(ImGuiStyleVar.ChildRounding, f.Cell * 0.12f);
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(f.Cell * 0.08f, f.Cell * 0.06f));
+        ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(0, f.Cell * 0.02f));
+        ImGui.PushFont(f.Fonts.Regular, fontSize);
+        ImGui.BeginChild("##picker", size, ImGuiChildFlags.Borders | ImGuiChildFlags.AlwaysUseWindowPadding, ImGuiWindowFlags.None);
+
+        ImGui.PushStyleColor(ImGuiCol.Text, f.T.Accent);
+        if (ImGui.Selectable("Отмена", false, ImGuiSelectableFlags.None, new Vector2(0, rowH))) PickerOpen = false;
+        ImGui.PopStyleColor();
+
+        var any = false;
+        foreach (var m in s.Monitors)
+        {
+            if (s.Overlays.Any(o => o.Source == SourceKind.Monitor && o.SourceId == m.Id)) continue;
+            any = true;
+            ImGui.PushID(m.Id);
+            if (ImGui.Selectable($"{m.Name}  {m.Width}x{m.Height}", false, ImGuiSelectableFlags.None, new Vector2(0, rowH)))
+            {
+                f.Backend.SetMonitorEnabled(m.Id, true);
+                PickerOpen = false;
+            }
+            ImGui.PopID();
+        }
+        foreach (var w in s.Windows)
+        {
+            if (s.Overlays.Any(o => o.Source == SourceKind.Window && o.SourceId == w.Id)) continue;
+            any = true;
+            ImGui.PushID(w.Id);
+            var title = Ellipsis(f.Fonts.Regular, fontSize, w.Title, size.X - f.Cell * 0.3f);
+            if (ImGui.Selectable(title + (w.Minimized ? "  (свёрнуто)" : ""), false, ImGuiSelectableFlags.None, new Vector2(0, rowH)))
+            {
+                f.Backend.AddWindow(w.Id);
+                PickerOpen = false;
+            }
+            ImGui.PopID();
+        }
+        if (!any)
+        {
+            ImGui.PushStyleColor(ImGuiCol.Text, f.T.TextMuted);
+            ImGui.TextWrapped("Всё уже добавлено");
+            ImGui.PopStyleColor();
+        }
+
+        ImGui.EndChild();
+        ImGui.PopFont();
+        ImGui.PopStyleVar(3);
+        ImGui.PopStyleColor();
+    }
+}

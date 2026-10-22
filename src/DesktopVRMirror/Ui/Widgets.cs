@@ -187,11 +187,63 @@ public static class Widgets
         var y = ImGui.GetCursorPosY();
         ImGui.SetCursorPosY(y + ImGui.GetStyle().FramePadding.Y);
         ImGui.TextUnformatted(label);
-        ImGui.SameLine(x + labelW);
-        ImGui.SetCursorPosY(y);
+        ImGui.SetCursorPos(new Vector2(x + labelW, y));
         ImGui.SetNextItemWidth(avail - labelW);
         var changed = ImGui.SliderFloat(id, ref v, min, max, format, ImGuiSliderFlags.AlwaysClamp);
         return changed;
+    }
+
+    // list rows
+
+    public static float RowHeight(UiContext c) => c.M.RowH + c.M.SmallSize + c.M.Gap * 0.5f;
+
+    // selectable row background
+    public static bool RowBegin(UiContext c, bool selected, bool selectable, float rowH, out Vector2 start, out Vector2 after)
+    {
+        start = ImGui.GetCursorScreenPos();
+        var avail = ImGui.GetContentRegionAvail().X;
+        var clicked = false;
+        if (selectable)
+        {
+            ImGui.PushStyleVar(ImGuiStyleVar.FrameRounding, c.T.Rounding * 0.75f);
+            clicked = ImGui.Selectable("##row", selected, ImGuiSelectableFlags.AllowOverlap, new Vector2(avail, rowH));
+            ImGui.PopStyleVar();
+        }
+        else ImGui.Dummy(new Vector2(avail, rowH));
+        after = ImGui.GetCursorScreenPos();
+        return clicked;
+    }
+
+    // title + sub line, optional badge
+    public static void RowText(UiContext c, Vector2 start, float rowH, float maxW, string title, bool strong, string sub,
+        Vector4? subColor = null, string? badge = null, Vector4? badgeColor = null)
+    {
+        var textX = start.X + c.M.Gap;
+        var textY = start.Y + (rowH - (c.M.FontSize + c.M.SmallSize + 2)) / 2f;
+        var badgeW = 0f;
+        if (badge != null)
+        {
+            ImGui.PushFont(c.Fonts.Bold, c.M.SmallSize);
+            badgeW = ImGui.CalcTextSize(badge).X + c.M.Gap * 2.4f;
+            ImGui.PopFont();
+        }
+        ImGui.PushFont(c.Fonts.Bold, c.M.FontSize);
+        var t = Ellipsis(title, maxW - badgeW);
+        ImGui.PopFont();
+        ImGui.SetCursorScreenPos(new Vector2(textX, textY));
+        if (strong) Bold(c, t);
+        else Muted(c, t);
+        if (badge != null)
+        {
+            ImGui.SameLine(0, c.M.Gap * 0.75f);
+            Badge(c, badge, badgeColor ?? c.T.Accent);
+        }
+        ImGui.SetCursorScreenPos(new Vector2(textX, textY + c.M.FontSize + 2));
+        ImGui.PushFont(c.Fonts.Regular, c.M.SmallSize);
+        var subT = Ellipsis(sub, maxW);
+        if (subColor.HasValue) Colored(subColor.Value, subT);
+        else Muted(c, subT);
+        ImGui.PopFont();
     }
 
     // label, "-" slider "+", fine step
@@ -207,8 +259,7 @@ public static class Widgets
         var y = ImGui.GetCursorPosY();
         ImGui.SetCursorPosY(y + fp.Y);
         ImGui.TextUnformatted(label);
-        ImGui.SameLine(x + labelW);
-        ImGui.SetCursorPosY(y);
+        ImGui.SetCursorPos(new Vector2(x + labelW, y));
         ImGui.PushID(id);
         var changed = false;
         ImGui.PushFont(c.Fonts.Bold, c.M.FontSize * 1.25f);
