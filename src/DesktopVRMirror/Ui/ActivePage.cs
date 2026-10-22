@@ -211,7 +211,7 @@ public sealed class ActivePage
         if (IconButtons.Draw(c, "##cursor", UiIcon.Cursor, "Курсор", ov.Cursor))
             c.Backend.UpdateOverlay(new OverlayPatch(ov.Id, Cursor: !ov.Cursor));
         ImGui.SameLine(0, gap);
-        if (IconButtons.Draw(c, "##locked", UiIcon.Lock, "Замок", ov.Locked))
+        if (IconButtons.Draw(c, "##locked", ov.Locked ? UiIcon.Lock : UiIcon.Unlock, "Замок", ov.Locked))
             c.Backend.UpdateOverlay(new OverlayPatch(ov.Id, Locked: !ov.Locked));
         ImGui.SameLine(0, gap);
         if (IconButtons.Draw(c, "##through", UiIcon.Through, "Сквозь", ov.ClickThrough))

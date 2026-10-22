@@ -128,6 +128,22 @@ public sealed class ToastUi : IUiFrontend
     {
         dl.AddCircleFilled(c, r, U32(col));
         var th = MathF.Max(2f, r * 0.14f);
+        // Segoe Fluent glyphs when the icon font loaded
+        var fluent = t.Icon switch
+        {
+            "battery" => "",
+            "fps" => null,
+            "info" => "",
+            _ => t.Level == ToastLevel.Info ? "" : "",
+        };
+        if (fluent != null && _fonts.HasIcons)
+        {
+            ImGui.PushFont(_fonts.Icons, r * 1.1f);
+            var fm = ImGui.CalcTextSize(fluent);
+            dl.AddText(c - fm / 2f, U32(fg), fluent);
+            ImGui.PopFont();
+            return;
+        }
         switch (t.Icon)
         {
             case "battery":
