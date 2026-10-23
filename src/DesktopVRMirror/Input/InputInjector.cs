@@ -10,6 +10,24 @@ static class InputInjector
 {
     static readonly int InputSize = Marshal.SizeOf<INPUT>();
 
+    [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(POINT p);
+    [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr hwnd, uint flags);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr hwnd, System.Text.StringBuilder sb, int max);
+
+    static readonly HashSet<string> NotchClasses = new() { "ConsoleWindowClass", "CASCADIA_HOSTING_WINDOW_CLASS", "PseudoConsoleWindow" };
+
+    // apps that drop partial wheel deltas
+    public static bool NotchOnly(IntPtr hwnd)
+    {
+        if (hwnd == IntPtr.Zero) return false;
+        var root = GetAncestor(hwnd, 2);
+        var sb = new System.Text.StringBuilder(64);
+        GetClassName(root != IntPtr.Zero ? root : hwnd, sb, sb.Capacity);
+        return NotchClasses.Contains(sb.ToString());
+    }
+
+    public static bool NotchOnlyAt(int x, int y) => NotchOnly(WindowFromPoint(new POINT { X = x, Y = y }));
+
     // last time we injected, for "click from VR"
     public static long LastInjectTicks { get; private set; }
 

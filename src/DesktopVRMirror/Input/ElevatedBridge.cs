@@ -17,6 +17,7 @@ static class ElevatedBridge
     [DllImport("advapi32.dll")] static extern bool GetTokenInformation(IntPtr token, int cls, out int value, int len, out int ret);
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
     [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Native.POINT p);
+    [DllImport("kernel32.dll")] static extern bool GetNamedPipeClientProcessId(IntPtr pipe, out uint pid);
 
     static NamedPipeClientStream? _pipe;
     static StreamWriter? _writer;
@@ -29,7 +30,8 @@ static class ElevatedBridge
     public static string Start()
     {
         if (Connected) return "ok";
-        var name = $"dvrm-elevated-{Environment.ProcessId}";
+        // fresh name, an old helper may hold one
+        var name = $"dvrm-elevated-{Environment.ProcessId}-{Environment.TickCount64}";
         try
         {
             Process.Start(new ProcessStartInfo(Environment.ProcessPath!, $"--elevated-helper {name} {Environment.ProcessId}")
@@ -114,8 +116,18 @@ static class ElevatedBridge
     // helper process side
     public static int RunHelper(string pipeName, int parentPid)
     {
-        using var server = new NamedPipeServerStream(pipeName, PipeDirection.In, 1, PipeTransmissionMode.Byte, PipeOptions.CurrentUserOnly);
-        server.WaitForConnection();
+        // elevated owner differs, so grant the user explicitly
+        var security = new System.IO.Pipes.PipeSecurity();
+        security.AddAccessRule(new PipeAccessRule(System.Security.Principal.WindowsIdentity.GetCurrent().User!,
+            PipeAccessRights.ReadWrite, System.Security.AccessControl.AccessControlType.Allow));
+        using var server = NamedPipeServerStreamAcl.Create(pipeName, PipeDirection.In, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous, 0, 0, security);
+        if (!server.WaitForConnectionAsync().Wait(30000)) return 1;
+        // only the parent app
+        if (!GetNamedPipeClientProcessId(server.SafePipeHandle.DangerousGetHandle(), out var client) || client != parentPid)
+        {
+            Log.Warn($"Elevated helper: unexpected client {client}");
+            return 1;
+        }
         using var reader = new StreamReader(server, Encoding.UTF8);
         var parent = Process.GetProcessById(parentPid);
         while (!parent.HasExited && reader.ReadLine() is { } line)

@@ -573,6 +573,7 @@ sealed partial class App
             KeyboardStatus = KeyboardStatusNow(),
             WatchStatus = new WatchStatus(_watch?.Visible ?? false, _watch?.Hovered ?? false, _watchPage),
             Stats = _vr.Running ? _stats.Current : VrStats.Empty,
+            Adb = _pc?.Adb ?? AdbState.Off,
             Batteries = _vr.Running ? (_pc?.MergeBatteries(_batteries.Current, s.Monitor) ?? _batteries.Current) : Array.Empty<BatteryInfo>(),
             Pc = _pc?.Stats ?? PcStats.Empty,
             History = _pc?.History ?? StatsHistory.Empty,

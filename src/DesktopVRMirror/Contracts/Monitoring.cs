@@ -32,6 +32,10 @@ public sealed record MonitorSettings(
     int BatteryCriticalPct,
     bool FpsDropToast)
 {
+    // per device kind, under BatteryToasts
+    public bool HmdBatteryToasts { get; init; } = true;
+    public bool ControllerBatteryToasts { get; init; } = true;
+
     // headset battery over adb when the Pico log is silent
     public bool AdbBattery { get; init; } = true;
 

@@ -79,12 +79,33 @@ static class SelfTest
         var st = new Settings
         {
             Watch = WatchSettings.Default with { Locked = false, Offset = new Vector3(0.01f, 0.02f, 0.03f), RotationDeg = new Vector3(5, 6, 7) },
-            Keyboard = KeyboardSettings.Default with { Position = new Vector3(1, 2, 3), PositionSaved = true },
+            Keyboard = KeyboardSettings.Default with { Position = new Vector3(1, 2, 3), PositionSaved = true, Output = KeyboardOutput.VrcChatbox },
+            Monitor = MonitorSettings.Default with { AdbPath = "C:\adb" },
         };
+        st.Watch = st.Watch with { Poke = false };
         var back = System.Text.Json.JsonSerializer.Deserialize<Settings>(System.Text.Json.JsonSerializer.Serialize(st, SettingsStore.Json), SettingsStore.Json)!;
         Check("watch locked survives save", back.Watch.Locked == false);
         Check($"watch offset survives save {back.Watch.Offset}", Near(back.Watch.Offset, st.Watch.Offset, 1e-4f) && Near(back.Watch.RotationDeg, st.Watch.RotationDeg, 1e-3f));
         Check($"keyboard position survives save {back.Keyboard.Position}", Near(back.Keyboard.Position, new Vector3(1, 2, 3), 1e-4f) && back.Keyboard.PositionSaved);
+
+        Check("chatbox mode survives save", back.Keyboard.Output == KeyboardOutput.VrcChatbox && back.Monitor.AdbPath == "C:\adb" && !back.Watch.Poke);
+
+        // OSC: address, tags, string, 4-byte aligned
+        var osc = Input.VrcOsc.Encode("/chatbox/input", "hi", true, false);
+        Check($"osc chatbox bytes {osc.Length}", osc.Length == 28 && Encoding.ASCII.GetString(osc, 16, 4) == ",sTF" && osc[24] == (byte)'h' && osc.Length % 4 == 0);
+
+        // XSO base64 picture
+        using (var bmp = new System.Drawing.Bitmap(300, 150))
+        using (var ms = new MemoryStream())
+        {
+            bmp.SetPixel(0, 0, System.Drawing.Color.FromArgb(255, 10, 20, 30));
+            bmp.Save(ms, System.Drawing.Imaging.ImageFormat.Png);
+            var json = $"{{\"messageType\":1,\"title\":\"t\",\"content\":\"c\",\"useBase64Icon\":true,\"icon\":\"{Convert.ToBase64String(ms.ToArray())}\",\"sourceApp\":\"x\"}}";
+            var toast = Notify.XsoCompatUdpServer.Parse(Encoding.UTF8.GetBytes(json));
+            var img = toast?.Image;
+            Check($"xso base64 icon {img?.Width}x{img?.Height}", img is { Width: 128, Height: 64 } && img.Rgba.Length == 128 * 64 * 4);
+        }
+        sb.AppendLine($"info adb: {Monitor.AdbBattery.Find(null) ?? "not found"}");
 
         File.WriteAllText(outFile, sb.ToString());
         return fails;

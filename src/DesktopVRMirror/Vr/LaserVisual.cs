@@ -93,18 +93,26 @@ sealed class LaserVisual : IDisposable
         _beam.SetWorldTransform(Basis(dir, y, z, mid));
         if (!_beamShown) { _beam.Visible = true; _beamShown = true; }
 
-        if (hit is { } p)
-        {
-            var n = Vector3.Normalize(hitNormal);
-            var up = MathF.Abs(n.Y) > 0.95f ? Vector3.UnitZ : Vector3.UnitY;
-            var cx = Vector3.Normalize(Vector3.Cross(up, n));
-            var cy = Vector3.Cross(n, cx);
-            var dist = Vector3.Distance(origin, p);
-            _cursor.WidthMeters = Math.Clamp(0.012f * dist, 0.008f, 0.08f) * (pressed ? 0.75f : 1f);
-            _cursor.SetWorldTransform(Basis(cx, cy, n, p + n * 0.003f));
-            if (!_cursorShown) { _cursor.Visible = true; _cursorShown = true; }
-        }
+        if (hit is { } p) Cursor(p, hitNormal, Math.Clamp(0.012f * Vector3.Distance(origin, p), 0.008f, 0.08f), pressed);
         else HideCursor();
+    }
+
+    // touch: cursor only
+    public void ShowPoke(Vector3 point, Vector3 normal, bool pressed)
+    {
+        if (_beamShown) { _beam.Visible = false; _beamShown = false; }
+        Cursor(point, normal, 0.01f, pressed);
+    }
+
+    void Cursor(Vector3 p, Vector3 normal, float size, bool pressed)
+    {
+        var n = Vector3.Normalize(normal);
+        var up = MathF.Abs(n.Y) > 0.95f ? Vector3.UnitZ : Vector3.UnitY;
+        var cx = Vector3.Normalize(Vector3.Cross(up, n));
+        var cy = Vector3.Cross(n, cx);
+        _cursor.WidthMeters = size * (pressed ? 0.75f : 1f);
+        _cursor.SetWorldTransform(Basis(cx, cy, n, p + n * 0.003f));
+        if (!_cursorShown) { _cursor.Visible = true; _cursorShown = true; }
     }
 
     static Matrix4x4 Basis(Vector3 x, Vector3 y, Vector3 z, Vector3 t) =>

@@ -22,6 +22,39 @@ sealed partial class App
     IntPtr _shownFor;
     long _leftFieldAt;
     readonly Dictionary<string, long> _held = new();
+    readonly VrcOsc _osc = new();
+    string _draft = "";
+
+    bool ChatboxMode => _settings.Value.Keyboard.Output == KeyboardOutput.VrcChatbox;
+
+    // chatbox draft editing
+    void SetDraft(string d)
+    {
+        if (d.Length > KeyboardStatus.ChatboxMax) d = d[..KeyboardStatus.ChatboxMax];
+        if (d.Length > 0 != _draft.Length > 0) _osc.Typing(d.Length > 0);
+        _draft = d;
+    }
+
+    void ChatboxKey(string code)
+    {
+        switch (code)
+        {
+            case "Backspace":
+                if (_draft.Length > 0) SetDraft(_draft[..(char.IsLowSurrogate(_draft[^1]) && _draft.Length > 1 ? ^2 : ^1)]);
+                break;
+            case "Escape":
+                SetDraft("");
+                break;
+            case "Enter" or "NumpadEnter":
+                if (_draft.Trim().Length == 0) break;
+                _osc.Chatbox(_draft, _settings.Value.Keyboard.ChatboxSound);
+                if (_osc.LastError == null) SetDraft("");
+                break;
+            case "Space":
+                SetDraft(_draft + " ");
+                break;
+        }
+    }
 
     void StartKeyboard()
     {
@@ -166,12 +199,18 @@ sealed partial class App
 
     public void TypeText(string text) => Post(() =>
     {
-        if (EnsureTarget()) TextSender.Text(text);
+        if (ChatboxMode) SetDraft(_draft + text);
+        else if (EnsureTarget()) TextSender.Text(text);
     });
 
     public void Key(string code, bool down) => Post(() =>
     {
         if (!TextSender.IsKnown(code)) return;
+        if (ChatboxMode)
+        {
+            if (down) ChatboxKey(code);
+            return;
+        }
         if (down)
         {
             if (!EnsureTarget()) return;
@@ -192,5 +231,9 @@ sealed partial class App
     });
 
     KeyboardStatus KeyboardStatusNow() => new(_keyboard?.Visible ?? false,
-        _kbTarget != IntPtr.Zero && Native.IsWindow(_kbTarget) ? _kbTargetTitle : null, _focusIsEdit, _targetIsGame);
+        _kbTarget != IntPtr.Zero && Native.IsWindow(_kbTarget) ? _kbTargetTitle : null, _focusIsEdit, _targetIsGame)
+    {
+        ChatboxDraft = _draft,
+        ChatboxError = ChatboxMode ? _osc.LastError : null,
+    };
 }

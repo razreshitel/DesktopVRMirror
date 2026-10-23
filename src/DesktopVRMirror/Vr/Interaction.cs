@@ -20,6 +20,9 @@ interface ILaserTarget
 
     // laser shows on it in any mode
     bool AlwaysActive => false;
+
+    // tip touch presses, needs IMovable
+    bool Pokeable => false;
     void Move(Vector2 uv);
     void Button(MouseButton b, bool down, Vector2 uv);
     void Scroll(Vector2 delta);
@@ -79,6 +82,9 @@ sealed class Interaction : IDisposable
     readonly FocusGuard _guard = new();
     readonly LaserVisual[] _lasers;
     readonly Hit?[] _hits = new Hit?[2];
+    readonly Hit?[] _poke = new Hit?[2];
+    readonly bool[] _pokeDown = new bool[2], _pokeHover = new bool[2], _pokeArmed = new bool[2];
+    readonly Vector2[] _pokeUv = new Vector2[2];
     readonly ILaserTarget?[] _hover = new ILaserTarget?[2];
     readonly PressState?[] _press = new PressState?[2];
     readonly double[] _lastGrip = new double[2], _lastStick = new double[2], _stickDownAt = new double[2];
@@ -128,6 +134,7 @@ sealed class Interaction : IDisposable
             ref var hi = ref _input.Hands[h];
             ModeButtons(h, hi);
             _hits[h] = hi.PoseValid && !dashboard ? Cast(h, hi.Pose, targets) : null;
+            _poke[h] = hi.PoseValid && !dashboard && _grab == null && _move == null ? Poke(h, hi.Pose.Translation, targets, devices, hmdPos) : null;
         }
 
         if (_move != null) UpdateMove(dt, devices);
@@ -137,6 +144,13 @@ sealed class Interaction : IDisposable
         for (int h = 0; h < 2; h++)
         {
             ref var hi = ref _input.Hands[h];
+            if (_poke[h] is { } ph)
+            {
+                PokePointer(h, ph);
+                _lasers[h].ShowPoke(ph.Point, ph.Normal, _pokeDown[h]);
+                continue;
+            }
+            PokePointer(h, null);
             var hit = _hits[h];
             var showLaser = hi.PoseValid && !dashboard && (_grab == null || _grab.Hand == h)
                 && (InteractMode || _grab != null || (hit is { } hv && (Options.LaserMode == LaserMode.Always || hv.Target.AlwaysActive)));
@@ -191,6 +205,66 @@ sealed class Interaction : IDisposable
             };
         }
         return best;
+    }
+
+    const float PokeZone = 0.03f, PokePress = 0.004f, PokeRelease = 0.012f;
+
+    // tip near a pokeable target, Distance is depth in front
+    Hit? Poke(int hand, Vector3 tip, IReadOnlyList<ILaserTarget> targets, Devices devices, Vector3 hmd)
+    {
+        var own = hand == 0 ? AnchorKind.LeftHand : AnchorKind.RightHand;
+        foreach (var t in targets)
+        {
+            if (!t.Pokeable || !t.AcceptsLaser || t.Anchor == own || t is not IMovable m || !m.TryWorld(devices, out var w)) continue;
+            var c = w.Translation;
+            var n = Vector3.Normalize(new Vector3(w.M31, w.M32, w.M33));
+            if (Vector3.Dot(hmd - c, n) < 0) n = -n;
+            var d = Vector3.Dot(tip - c, n);
+            if (d is < -PokeZone or > PokeZone) continue;
+            var src = tip + n * 0.1f;
+            var p = new VROverlayIntersectionParams_t
+            {
+                vSource = new HmdVector3_t { v0 = src.X, v1 = src.Y, v2 = src.Z },
+                vDirection = new HmdVector3_t { v0 = -n.X, v1 = -n.Y, v2 = -n.Z },
+                eOrigin = ETrackingUniverseOrigin.TrackingUniverseStanding,
+            };
+            var r = new VROverlayIntersectionResults_t();
+            if (!OpenVR.Overlay.ComputeOverlayIntersection(t.Handle, ref p, ref r)) continue;
+            var uv = new Vector2(r.vUVs.v0, 0.5f - (r.vUVs.v1 - 0.5f) / MathF.Max(0.01f, t.AspectHW));
+            if (uv.X is < 0f or > 1f || uv.Y is < 0f or > 1f) continue;
+            return new Hit { Target = t, Point = tip - n * d, Normal = n, Uv = uv, Distance = d };
+        }
+        return null;
+    }
+
+    void PokePointer(int h, Hit? hit)
+    {
+        if (hit is not { } p)
+        {
+            if (!_pokeHover[h]) return;
+            if (_pokeDown[h]) _hover[h]?.Button(MouseButton.Left, false, _pokeUv[h]);
+            _pokeDown[h] = _pokeHover[h] = _pokeArmed[h] = false;
+            SetHover(h, null);
+            return;
+        }
+        SetHover(h, p.Target);
+        _pokeHover[h] = true;
+        p.Target.Move(p.Uv);
+        // press only coming from the front
+        if (p.Distance > PokeRelease) _pokeArmed[h] = true;
+        if (!_pokeDown[h] && _pokeArmed[h] && p.Distance < PokePress)
+        {
+            p.Target.Button(MouseButton.Left, true, p.Uv);
+            _pokeDown[h] = true;
+            _pokeArmed[h] = false;
+            if (Options.Haptics) _input.Haptic((Hand)h, 0.03f, 0.5f);
+        }
+        else if (_pokeDown[h] && p.Distance > PokeRelease)
+        {
+            p.Target.Button(MouseButton.Left, false, p.Uv);
+            _pokeDown[h] = false;
+        }
+        _pokeUv[h] = p.Uv;
     }
 
     void ModeButtons(int h, HandInput hi)
@@ -582,10 +656,23 @@ sealed class DesktopTarget : ILaserTarget
         InputInjector.Button(b, down, x, y);
     }
 
+    int _wheelAcc;
+
     public void Scroll(Vector2 delta)
     {
         var d = (int)(delta.Y * 120);
         if (d == 0) return;
+        var notch = Overlay.Source == SourceKind.Window ? InputInjector.NotchOnly(Overlay.SourceHandle)
+            : _last.x != int.MinValue && InputInjector.NotchOnlyAt(_last.x, _last.y);
+        if (notch)
+        {
+            // whole notches only
+            if (Math.Sign(_wheelAcc) != Math.Sign(d)) _wheelAcc = 0;
+            _wheelAcc += d;
+            if (Math.Abs(_wheelAcc) < 120) return;
+            d = _wheelAcc / 120 * 120;
+            _wheelAcc -= d;
+        }
         if (UsePost && _last.x != int.MinValue) InputInjector.PostMouse(Overlay.SourceHandle, _last.x, _last.y, WM_MOUSEWHEEL, d);
         else InputInjector.Wheel(d, false);
     }

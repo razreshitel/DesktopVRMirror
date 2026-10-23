@@ -10,6 +10,7 @@ sealed class PcMonitor : IDisposable
     readonly SystemSampler _sys = new();
     readonly NvmlSampler _nvml = new();
     readonly PicoLogBattery _pico = new();
+    readonly AdbBattery _adb = new();
     readonly Dictionary<string, float[]> _hist = new();
     readonly Dictionary<BatteryDevice, int> _warned = new();
     long _nextSample, _nextBattery, _fpsLowSince;
@@ -18,6 +19,7 @@ sealed class PcMonitor : IDisposable
     public PcStats Stats { get; private set; } = PcStats.Empty;
     public StatsHistory History { get; private set; } = StatsHistory.Empty;
     public event Action<Toast>? Toast;
+    public AdbState Adb => _adb.State;
 
     public PcMonitor()
     {
@@ -33,6 +35,8 @@ sealed class PcMonitor : IDisposable
             _nextBattery = now + 10000;
             _picoBatteries = _pico.Read();
         }
+        // adb only while the Pico log has no headset
+        _adb.Tick(settings.AdbBattery && _picoBatteries.All(b => b.Device != BatteryDevice.Hmd), settings.AdbPath);
         if (now < _nextSample) return;
         _nextSample = now + 1000;
 
@@ -66,6 +70,7 @@ sealed class PcMonitor : IDisposable
         var list = openVr.ToList();
         foreach (var b in _picoBatteries)
             if (list.All(x => x.Device != b.Device)) list.Add(b);
+        if (_adb.Current is { } hmd && list.All(x => x.Device != BatteryDevice.Hmd)) list.Add(hmd);
         if (settings.BatteryToasts) CheckBatteries(list, settings);
         return list;
     }
@@ -74,6 +79,7 @@ sealed class PcMonitor : IDisposable
     {
         foreach (var b in list)
         {
+            if (b.Device == BatteryDevice.Hmd ? !s.HmdBatteryToasts : !s.ControllerBatteryToasts) continue;
             var pct = (int)MathF.Round(b.Percent * 100);
             var level = pct <= s.BatteryCriticalPct ? 2 : pct <= s.BatteryWarnPct ? 1 : 0;
             var prev = _warned.GetValueOrDefault(b.Device);

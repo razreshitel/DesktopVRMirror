@@ -50,7 +50,7 @@ sealed class XsoCompatUdpServer : IDisposable
     }
 
     // tolerant: unknown fields ignored
-    static Toast? Parse(byte[] data)
+    internal static Toast? Parse(byte[] data)
     {
         using var doc = JsonDocument.Parse(Encoding.UTF8.GetString(data));
         var root = doc.RootElement;
@@ -70,11 +70,32 @@ sealed class XsoCompatUdpServer : IDisposable
             _ => ToastLevel.Info,
         };
         var source = Str("sourceApp");
+        var b64 = root.TryGetProperty("useBase64Icon", out var ub) && ub.ValueKind == JsonValueKind.True;
         return new Toast(0, title.Length > 0 ? title : source, content, level, DateTime.Now.AddSeconds(timeout + 1.5))
         {
             Icon = level == ToastLevel.Info ? "info" : null,
             Source = source.Length > 0 ? source : "udp",
+            Image = Picture(icon, b64),
         };
+    }
+
+    // base64 or local file path
+    static ImageData? Picture(string icon, bool base64)
+    {
+        if (icon is "" or "default" or "error" or "warning") return null;
+        try
+        {
+            if (base64)
+            {
+                var comma = icon.IndexOf(',');
+                if (icon.StartsWith("data:") && comma > 0) icon = icon[(comma + 1)..];
+                return Media.ImageDecode.Decode(Convert.FromBase64String(icon), 128);
+            }
+            if (Path.IsPathRooted(icon) && File.Exists(icon) && new FileInfo(icon).Length < 8 << 20)
+                return Media.ImageDecode.Decode(File.ReadAllBytes(icon), 128);
+        }
+        catch (Exception ex) { Log.Warn($"Notification icon: {ex.Message}"); }
+        return null;
     }
 
     public void Dispose()
