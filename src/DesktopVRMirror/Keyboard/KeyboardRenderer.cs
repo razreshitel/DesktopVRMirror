@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Numerics;
 using DesktopVRMirror.Contracts;
 using DesktopVRMirror.Theme;
@@ -34,7 +35,8 @@ public sealed class KeyboardRenderer
 
     // 0 off, 1 once, 2 lock (local layers)
     int _fn, _altGr;
-    bool _capsLock;
+    // screenshots only, real state comes from the backend
+    bool _capsOverride;
     double _lastFnTap = -10, _lastAltGrTap = -10;
     // real modifiers held down: code -> press time
     readonly Dictionary<string, double> _latched = new();
@@ -48,19 +50,45 @@ public sealed class KeyboardRenderer
     public bool LangListOpen { get; private set; }
     public int Fn => _fn;
     public int AltGr => _altGr;
-    public bool CapsLock => _capsLock;
     public IReadOnlyCollection<string> Latched => _latched.Keys;
 
-    bool ShiftDown => _capsLock || _latched.ContainsKey("ShiftLeft") || _latched.ContainsKey("ShiftRight");
+    bool ShiftDown => _latched.ContainsKey("ShiftLeft") || _latched.ContainsKey("ShiftRight");
+
+    // Windows toggle state
+    bool Caps(Frame f) => _capsOverride || f.State.KeyboardStatus.CapsLock;
+
+    // letters: Shift xor Caps Lock
+    bool UpperLetters(Frame f) => ShiftDown ^ Caps(f);
 
     // Ctrl, Alt or Win really down
     bool OsCombo => _latched.Keys.Any(k => !KeyCodes.IsShift(k));
+
+    // screenshots: DVRM_UI_KB_CAPS
+    public void SetCaps(bool on) => _capsOverride = on;
+
+    // culture of the language for case mapping
+    static CultureInfo CultureOf(KeyboardLanguage? lang)
+    {
+        if (lang != null && lang.Klid.Length >= 4 && int.TryParse(lang.Klid[^4..], NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var lcid))
+        {
+            try { return CultureInfo.GetCultureInfo(lcid); }
+            catch (CultureNotFoundException) { }
+        }
+        return CultureInfo.InvariantCulture;
+    }
+
+    // letter key: shift layer is the upper case of the base char
+    static bool IsLetterKey(KeyboardLanguage lang, string code, CultureInfo culture)
+    {
+        var baseCh = lang.Char(code, 0);
+        var shiftCh = lang.Char(code, 1);
+        return baseCh is { Length: 1 } && char.IsLetter(baseCh[0]) && shiftCh != null && shiftCh == baseCh.ToUpper(culture);
+    }
 
     // screenshots and tests, no input sent
     public void SetLayers(int fn, int shift)
     {
         _fn = fn;
-        _capsLock = false;
         _latched.Remove("ShiftLeft");
         _latchOrder.Remove("ShiftLeft");
         _locked.Remove("ShiftLeft");
@@ -212,7 +240,7 @@ public sealed class KeyboardRenderer
 
         // modifier chips, right to left
         var chips = new List<string>();
-        if (_capsLock) chips.Add("Caps");
+        if (Caps(f)) chips.Add("Caps");
         if (_fn == 2) chips.Add("Fn lock");
         else if (_fn == 1) chips.Add("Fn");
         if (_altGr > 0) chips.Add("AltGr");
@@ -320,7 +348,7 @@ public sealed class KeyboardRenderer
         var active = code switch
         {
             KeyCodes.Fn => _fn > 0,
-            "CapsLock" => _capsLock,
+            "CapsLock" => Caps(f),
             _ when KeyCodes.IsAltGr(code) => _altGr > 0 || _latched.ContainsKey(code),
             _ when KeyCodes.IsModifier(code) => _latched.ContainsKey(code),
             _ => false,
@@ -359,8 +387,9 @@ public sealed class KeyboardRenderer
             var ch = f.Lang.Char(code, layer) ?? "";
             var baseCh = f.Lang.Char(code, 0) ?? "";
             var shiftCh = f.Lang.Char(code, 1);
-            var isLetter = baseCh.Length == 1 && char.IsLetter(baseCh[0]) && shiftCh != null && shiftCh == baseCh.ToUpperInvariant();
-            if (isLetter) main = layer == 0 ? baseCh.ToUpperInvariant() : ch;
+            var culture = CultureOf(f.Lang);
+            // letters follow Shift xor Caps
+            if (IsLetterKey(f.Lang, code, culture)) main = UpperLetters(f) ? baseCh.ToUpper(culture) : baseCh.ToLower(culture);
             else
             {
                 main = ch;
@@ -439,11 +468,6 @@ public sealed class KeyboardRenderer
             _langLongFired = false;
             return;
         }
-        if (code == "CapsLock")
-        {
-            _capsLock = !_capsLock;
-            return;
-        }
         var unicodeLang = f.Lang != null && KeyboardPrefs.ModeOf(f.Lang) == TextMode.Unicode;
         if (KeyCodes.IsAltGr(code) && unicodeLang && !OsCombo && !_latched.ContainsKey(code))
         {
@@ -467,8 +491,12 @@ public sealed class KeyboardRenderer
         var fnUsed = sendCode != code || with.Count > 0;
         if (!fnUsed && !OsCombo && unicodeLang && KeyCodes.IsCharacterKey(code))
         {
-            // shift layer char, real Shift may be down too
-            var text = f.Lang!.Char(code, Layer);
+            // letters: case from Shift xor Caps; others: shift layer
+            var culture = CultureOf(f.Lang);
+            var text = IsLetterKey(f.Lang!, code, culture)
+                ? (UpperLetters(f) ? f.Lang!.Char(code, 0)!.ToUpper(culture) : f.Lang!.Char(code, 0)!.ToLower(culture))
+                : f.Lang!.Char(code, Layer);
+            if (_altGr > 0 && IsLetterKey(f.Lang!, code, culture)) text = f.Lang!.Char(code, Layer);
             if (!string.IsNullOrEmpty(text))
             {
                 b.TypeText(text);
@@ -477,8 +505,8 @@ public sealed class KeyboardRenderer
             }
         }
         foreach (var m in with) b.Key(m, true);
-        var realShift = _latched.ContainsKey("ShiftLeft") || _latched.ContainsKey("ShiftRight");
-        var tempShift = !OsCombo && !realShift && _capsLock && KeyCodes.IsCharacterKey(code) && !fnUsed;
+        // Caps Lock is real, Windows applies it
+        var tempShift = false;
         var tempAltGr = !OsCombo && _altGr > 0 && !_latched.ContainsKey("AltRight") && KeyCodes.IsCharacterKey(code) && !fnUsed;
         if (tempShift) b.Key("ShiftLeft", true);
         if (tempAltGr) b.Key("AltRight", true);
@@ -511,7 +539,7 @@ public sealed class KeyboardRenderer
     {
         var b = f.Backend;
         var now = f.Time;
-        if (code == KeyCodes.Fn || code == "CapsLock") return;
+        if (code == KeyCodes.Fn) return;
         if (code == KeyCodes.Lang)
         {
             if (!_langLongFired && !LangListOpen) NextLanguage(f);
