@@ -91,23 +91,17 @@ public sealed class ActivePage
         if (Widgets.BeginPanel(c, "##global"))
         {
             var avail = ImGui.GetContentRegionAvail().X;
-            var third = (avail - c.M.Gap * 2) / 3f;
+            var half = (avail - c.M.Gap) / 2f;
             var rowH = c.M.RowH;
-            ActionToggle(c, "##lockAll", ActionIds.ToggleAllLocked, "Заблокировать все", "Окна нельзя двигать", s.AllLocked, third, rowH);
+            ActionToggle(c, "##clickAll", ActionIds.ToggleAllClickThrough, "Клик сквозь все окна", "Лазер проходит сквозь окна в игру", s.AllClickThrough, half, rowH);
             ImGui.SameLine(0, c.M.Gap);
-            ActionToggle(c, "##clickAll", ActionIds.ToggleAllClickThrough, "Клик сквозь все", "Лазер проходит сквозь окна", s.AllClickThrough, third, rowH);
-            ImGui.SameLine(0, c.M.Gap);
-            ActionToggle(c, "##grid", ActionIds.ToggleGridView, "Все окна (сетка)", "Все окна перед собой", s.GridView, third, rowH);
+            ActionToggle(c, "##grid", ActionIds.ToggleGridView, "Все окна (сетка)", "Все окна перед собой", s.GridView, half, rowH);
 
-            ActionToggle(c, "##interact", ActionIds.ToggleInteract, "Режим взаимодействия", "Лазеры и клики по окнам", s.Input.InteractMode, third, rowH);
-            ImGui.SameLine(0, c.M.Gap);
             var o = s.Input.Options;
             var block = o.BlockGameWhenPointing;
-            ImGui.BeginGroup();
             if (Widgets.ToggleRow(c, "##blockGame", "Лазер останавливается на окнах", ref block,
-                    "Выключено: курок и стик работают одновременно в окне и в игре", true, third * 2 + c.M.Gap, rowH))
+                    "Выключено: курок и стик работают одновременно в окне и в игре", true, 0, rowH))
                 c.Backend.SetInputOptions(o with { BlockGameWhenPointing = block });
-            ImGui.EndGroup();
         }
         Widgets.EndPanel();
     }
@@ -136,11 +130,7 @@ public sealed class ActivePage
             Widgets.EndPanel();
             return;
         }
-        Widgets.SectionLabel(c, "В VR");
-        var mons = s.Overlays.Count(o => o.Source == SourceKind.Monitor);
-        var wins = s.Overlays.Count - mons;
-        Widgets.Small(c, s.Overlays.Count == 0 ? "Пока ничего нет" : $"Мониторов: {mons}, окон: {wins}");
-        Widgets.Space(c, 0.5f);
+        if (s.Overlays.Count == 0) Widgets.Small(c, "Пока ничего нет");
 
         var rowH = Widgets.RowHeight(c);
         foreach (var o in s.Overlays)
@@ -208,17 +198,14 @@ public sealed class ActivePage
 
         // header toggles
         var gap = c.M.Gap * 0.5f;
+        if (IconButtons.Draw(c, "##hidden", ov.Hidden ? UiIcon.EyeOff : UiIcon.Eye, ov.Hidden ? "Показать" : "Скрыть", ov.Hidden))
+            c.Backend.UpdateOverlay(new OverlayPatch(ov.Id, Hidden: !ov.Hidden));
+        ImGui.SameLine(0, gap);
         if (IconButtons.Draw(c, "##cursor", UiIcon.Cursor, "Курсор", ov.Cursor))
             c.Backend.UpdateOverlay(new OverlayPatch(ov.Id, Cursor: !ov.Cursor));
         ImGui.SameLine(0, gap);
         if (IconButtons.Draw(c, "##locked", ov.Locked ? UiIcon.Lock : UiIcon.Unlock, "Замок", ov.Locked))
             c.Backend.UpdateOverlay(new OverlayPatch(ov.Id, Locked: !ov.Locked));
-        ImGui.SameLine(0, gap);
-        if (IconButtons.Draw(c, "##through", UiIcon.Through, "Сквозь", ov.ClickThrough))
-            c.Backend.UpdateOverlay(new OverlayPatch(ov.Id, ClickThrough: !ov.ClickThrough));
-        ImGui.SameLine(0, gap);
-        if (IconButtons.Draw(c, "##hidden", ov.Hidden ? UiIcon.EyeOff : UiIcon.Eye, ov.Hidden ? "Показать" : "Скрыть", ov.Hidden))
-            c.Backend.UpdateOverlay(new OverlayPatch(ov.Id, Hidden: !ov.Hidden));
         var delW = IconButtons.Width(c, "Удалить");
         ImGui.SameLine(ImGui.GetCursorPosX() + ImGui.GetContentRegionAvail().X - delW);
         if (IconButtons.Draw(c, "##remove", UiIcon.Trash, "Удалить", false, danger: true))
