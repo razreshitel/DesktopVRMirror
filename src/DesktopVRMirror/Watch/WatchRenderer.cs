@@ -457,14 +457,17 @@ public sealed class WatchRenderer
         if (!buttons) return;
 
         var gap = pad * 0.5f;
-        var bw = (innerW - gap * 2) / 3f;
+        // stop all fits from 2 cells wide
+        var hasStop = f.Backend.Actions.Get(ActionIds.MediaStopAll) != null && (innerW - gap * 3) / 4f >= f.Cell * 0.36f;
+        var n = hasStop ? 4 : 3;
+        var bw = (innerW - gap * (n - 1)) / n;
         var by = max.Y - pad - bh;
         var glyphs = f.Fonts.HasIcons
             ? new[] { "", m.Playing ? "" : "", "" }
             : new[] { "|<", m.Playing ? "||" : ">", ">|" };
-        var ids = new[] { ActionIds.MediaPrevious, ActionIds.MediaPlayPause, ActionIds.MediaNext };
+        var ids = new[] { ActionIds.MediaPrevious, ActionIds.MediaPlayPause, ActionIds.MediaNext, ActionIds.MediaStopAll };
         var dl = ImGui.GetWindowDrawList();
-        for (var i = 0; i < 3; i++)
+        for (var i = 0; i < n; i++)
         {
             var bmin = new Vector2(min.X + pad + i * (bw + gap), by);
             var bmax = bmin + new Vector2(bw, bh);
@@ -474,8 +477,18 @@ public sealed class WatchRenderer
             var fill = held ? f.T.Accent : UiTheme.Mix(f.T.Panel, f.T.Text, hovered ? 0.16f : 0.08f);
             dl.AddRectFilled(bmin, bmax, U32(fill), f.Cell * 0.07f);
             var col = held ? f.T.AccentText : f.T.Text;
-            var font = f.Fonts.HasIcons ? f.Fonts.Icons : f.Fonts.Bold;
-            Centered(font, bh * (f.Fonts.HasIcons ? 0.55f : 0.5f), (bmin + bmax) / 2f, col, glyphs[i]);
+            if (i == 3)
+            {
+                // stop: solid square
+                var sq = bh * 0.24f;
+                var cen = (bmin + bmax) / 2f;
+                dl.AddRectFilled(cen - new Vector2(sq, sq), cen + new Vector2(sq, sq), U32(col), sq * 0.2f);
+            }
+            else
+            {
+                var font = f.Fonts.HasIcons ? f.Fonts.Icons : f.Fonts.Bold;
+                Centered(font, bh * (f.Fonts.HasIcons ? 0.55f : 0.5f), (bmin + bmax) / 2f, col, glyphs[i]);
+            }
             if (clicked) f.Backend.Actions.Invoke(ids[i]);
         }
     }

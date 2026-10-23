@@ -68,9 +68,13 @@ public sealed class InputPage
             return;
         }
         Widgets.SectionLabel(c, "ОКНА АДМИНИСТРАТОРА");
-        var failed = !e.Running && !string.IsNullOrEmpty(e.LastResult) && e.LastResult != "ok";
-        Widgets.Dot(c, e.Running ? c.T.Good : failed ? c.T.Bad : c.T.TextMuted);
+        // screenshots: DVRM_UI_ELEVATED=pending
+        if (Environment.GetEnvironmentVariable("DVRM_UI_ELEVATED") == "pending") e = new ElevatedStatus(false, null) { Pending = true };
+        var pending = e.Pending && !e.Running;
+        var failed = !pending && !e.Running && !string.IsNullOrEmpty(e.LastResult) && e.LastResult != "ok";
+        Widgets.Dot(c, e.Running ? c.T.Good : pending ? c.T.Warn : failed ? c.T.Bad : c.T.TextMuted);
         if (e.Running) Widgets.Colored(c.T.Good, "Режим администратора включён");
+        else if (pending) Widgets.Colored(c.T.Warn, "Ждёт подтверждения UAC...");
         else if (failed) Widgets.Colored(c.T.Bad, e.LastResult!);
         else Widgets.Muted(c, "Выключен");
         ImGui.PushFont(c.Fonts.Regular, c.M.SmallSize);

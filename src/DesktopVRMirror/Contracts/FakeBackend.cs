@@ -41,7 +41,7 @@ public sealed class FakeBackend : IBackend
             (ActionIds.SelectedClose, "Закрыть окно", "close"), (ActionIds.ToggleWatch, "Показать часы", "watch"),
             (ActionIds.OpenSettings, "Настройки", "settings"),
             (ActionIds.MediaPlayPause, "Пауза / играть", "play"), (ActionIds.MediaNext, "Следующий трек", "next"),
-            (ActionIds.MediaPrevious, "Предыдущий трек", "previous"),
+            (ActionIds.MediaPrevious, "Предыдущий трек", "previous"), (ActionIds.MediaStopAll, "Остановить всё", "stop"),
         })
             Actions.Register(new ActionInfo(id, title, icon, () => { }));
         Actions.Register(new ActionInfo(ActionIds.ToggleInteract, "Режим взаимодействия", "pointer", () => Toggle(3), () => _state.Input.InteractMode));
