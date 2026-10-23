@@ -52,6 +52,8 @@ public sealed class KeyboardUi : IUiFrontend
             var layer = Environment.GetEnvironmentVariable("DVRM_UI_KB_LAYER");
             if (layer == "fn") _renderer.SetLayers(fn: 2, shift: 0);
             else if (layer == "shift") _renderer.SetLayers(fn: 0, shift: 2);
+            // DVRM_UI_KB_CAPS=1 shows Caps Lock on
+            if (Environment.GetEnvironmentVariable("DVRM_UI_KB_CAPS") == "1") _renderer.SetCaps(true);
             // DVRM_UI_KB_OUTPUT=chat, DVRM_UI_KB_DRAFT=<text>
             if (Environment.GetEnvironmentVariable("DVRM_UI_KB_OUTPUT") == "chat")
                 f.Backend.SetKeyboard(f.Backend.State.Keyboard with { Output = KeyboardOutput.VrcChatbox });
