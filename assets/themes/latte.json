@@ -1,0 +1,26 @@
+{
+  "id": "latte",
+  "name": "Латте",
+  "order": 3,
+  "rounding": 10,
+  "panelAlpha": 1.0,
+  "colors": {
+    "bg": "#EFE3D6",
+    "panel": "#FFF9F2",
+    "panelBorder": "#E6D3C2",
+    "text": "#4A2F23",
+    "textMuted": "#7A5644",
+    "accent": "#C69C6D",
+    "accentText": "#3A2416",
+    "good": "#5E8C4A",
+    "warn": "#C27A2C",
+    "bad": "#B23A2E",
+    "keyBg": "#FFFFFF",
+    "keyBgPressed": "#C69C6D",
+    "keyText": "#4A2F23",
+    "keyModBg": "#EFE3D6",
+    "laser": "#6F4E37",
+    "cursor": "#4A2F23",
+    "toastBg": "#FFFFFF"
+  }
+}

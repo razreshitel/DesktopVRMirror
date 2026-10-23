@@ -1,0 +1,26 @@
+{
+  "id": "nord",
+  "name": "Норд",
+  "order": 7,
+  "rounding": 8,
+  "panelAlpha": 1.0,
+  "colors": {
+    "bg": "#2E3440",
+    "panel": "#3B4252",
+    "panelBorder": "#4C566A",
+    "text": "#ECEFF4",
+    "textMuted": "#AEB7C4",
+    "accent": "#88C0D0",
+    "accentText": "#2E3440",
+    "good": "#A3BE8C",
+    "warn": "#EBCB8B",
+    "bad": "#BF616A",
+    "keyBg": "#434C5E",
+    "keyBgPressed": "#88C0D0",
+    "keyText": "#ECEFF4",
+    "keyModBg": "#4C566A",
+    "laser": "#81A1C1",
+    "cursor": "#FFFFFF",
+    "toastBg": "#434C5E"
+  }
+}

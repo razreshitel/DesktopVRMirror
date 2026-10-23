@@ -1,6 +1,7 @@
 {
   "id": "contrast",
   "name": "Высокий контраст",
+  "order": 10,
   "rounding": 2,
   "panelAlpha": 1.0,
   "borderWidth": 3,

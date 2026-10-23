@@ -1,0 +1,26 @@
+{
+  "id": "coffee",
+  "name": "Кофе",
+  "order": 2,
+  "rounding": 10,
+  "panelAlpha": 1.0,
+  "colors": {
+    "bg": "#1B120B",
+    "panel": "#2A1C12",
+    "panelBorder": "#3E2B1E",
+    "text": "#F1E4D3",
+    "textMuted": "#B99E85",
+    "accent": "#C69C6D",
+    "accentText": "#2A1A0E",
+    "good": "#8FA876",
+    "warn": "#D9924A",
+    "bad": "#C8473C",
+    "keyBg": "#342418",
+    "keyBgPressed": "#C69C6D",
+    "keyText": "#F1E4D3",
+    "keyModBg": "#43301F",
+    "laser": "#E0B07A",
+    "cursor": "#FFF3E0",
+    "toastBg": "#342418"
+  }
+}
