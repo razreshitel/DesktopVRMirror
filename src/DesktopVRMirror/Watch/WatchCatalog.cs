@@ -28,6 +28,7 @@ public static class WatchCatalog
     public const string Vram = "vram";
     public const string GpuTemp = "gputemp";
     public const string GpuPower = "gpupower";
+    public const string Media = "media";
 
     // time widget options
     public const string OptFormat12 = "format12";
@@ -70,6 +71,7 @@ public static class WatchCatalog
             new(Vram, "Видеопамять (VRAM)", WidgetGroup.Info, 1, 1),
             new(GpuTemp, "Температура GPU", WidgetGroup.Info, 1, 1),
             new(GpuPower, "Мощность GPU", WidgetGroup.Info, 1, 1),
+            new(Media, "Медиа", WidgetGroup.Info, 2, 1),
             new(Batteries, "Батареи", WidgetGroup.Info, 2, 1),
             new(BatteryHmd, "Батарея шлема", WidgetGroup.Info, 1, 1),
             new(BatteryLeft, "Батарея левого", WidgetGroup.Info, 1, 1),

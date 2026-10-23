@@ -16,6 +16,7 @@ public sealed class WatchUi : IUiFrontend
     string _appliedTheme = "";
     int _appliedVersion = -1;
     double _lastWheel = -10;
+    bool _envTheme;
 
     public void Setup(UiSurfaceKind kind)
     {
@@ -43,6 +44,13 @@ public sealed class WatchUi : IUiFrontend
     public void Draw(UiFrame f)
     {
         WatchPresets.EnsureInitialized(f.Backend);
+        if (!_envTheme)
+        {
+            // screenshots: DVRM_UI_THEME=<id>
+            _envTheme = true;
+            var envTheme = Environment.GetEnvironmentVariable("DVRM_UI_THEME");
+            if (!string.IsNullOrEmpty(envTheme)) f.Backend.SetTheme(envTheme);
+        }
         var s = f.Backend.State;
         var w = s.Watch;
         ApplyTheme(w.ThemeId ?? s.ThemeId);

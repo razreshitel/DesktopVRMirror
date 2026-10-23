@@ -44,7 +44,33 @@ public sealed class InputPage
         DrawStatus(c);
         Widgets.Space(c);
         DrawHelp(c);
+        Widgets.Space(c);
+        DrawElevated(c);
         Widgets.EndColumn();
+    }
+
+    // admin windows helper
+    static void DrawElevated(UiContext c)
+    {
+        var e = c.State.Elevated;
+        if (!Widgets.BeginPanel(c, "##elevated"))
+        {
+            Widgets.EndPanel();
+            return;
+        }
+        Widgets.SectionLabel(c, "ОКНА АДМИНИСТРАТОРА");
+        ImGui.PushFont(c.Fonts.Regular, c.M.SmallSize);
+        Widgets.MutedWrapped(c, "Ввод в окна, запущенные от администратора (диспетчер задач, установщики). Windows спросит разрешение (UAC) один раз за сессию.");
+        ImGui.PopFont();
+        Widgets.Space(c, 0.25f);
+        var failed = !e.Running && !string.IsNullOrEmpty(e.LastResult) && e.LastResult != "ok";
+        Widgets.Dot(c, e.Running ? c.T.Good : failed ? c.T.Bad : c.T.TextMuted);
+        if (e.Running) Widgets.Colored(c.T.Good, "Работает");
+        else if (failed) Widgets.Colored(c.T.Bad, e.LastResult!);
+        else Widgets.Muted(c, "Не запущен");
+        ImGui.SameLine(0, c.M.Gap);
+        if (Widgets.BigButton(c, "Включить", c.IsDashboard ? 170 : 130, accent: !e.Running, enabled: !e.Running)) c.Backend.StartElevatedHelper();
+        Widgets.EndPanel();
     }
 
     static void Set(UiContext c, InputOptions o) => c.Backend.SetInputOptions(o);

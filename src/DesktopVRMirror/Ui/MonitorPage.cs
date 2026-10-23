@@ -163,6 +163,15 @@ public sealed class MonitorPage
         if (Widgets.BigButton(c, "Показать пробное уведомление", c.IsDashboard ? 330 : 260))
             c.Backend.ShowToast(new Toast(0, "Проверка уведомлений", "Так выглядит уведомление перед глазами", ToastLevel.Info, DateTime.Now.AddSeconds(8)) { Icon = "info", Source = "test" });
         Widgets.Small(c, c.State.Toasts.Count == 0 ? "Уведомлений сейчас нет" : $"Уведомлений сейчас: {c.State.Toasts.Count}");
+
+        Widgets.Section(c, "УВЕДОМЛЕНИЯ ОТ ПРОГРАММ");
+        var n = c.State.Notify;
+        var busy = n.Error != null && n.Error.Contains("занят", StringComparison.OrdinalIgnoreCase);
+        Widgets.Dot(c, n.Listening ? c.T.Good : n.Error != null ? c.T.Bad : c.T.TextMuted);
+        if (n.Listening) Widgets.Colored(c.T.Good, $"Приём на UDP-порту {n.Port}");
+        else if (n.Error != null) Widgets.Colored(c.T.Bad, busy ? $"Порт {n.Port} занят другой программой (запущен XSOverlay?)" : n.Error);
+        else Widgets.Muted(c, "Приём выключен");
+        Hint(c, "Программы, которые шлют уведомления XSOverlay (плагин XSOverlay для Vencord и другие), показывают их в VR через этот порт.");
         Widgets.EndPanel();
     }
 }

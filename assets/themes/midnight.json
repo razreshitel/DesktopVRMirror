@@ -1,0 +1,25 @@
+{
+  "id": "midnight",
+  "name": "Полночь",
+  "rounding": 8,
+  "panelAlpha": 1.0,
+  "colors": {
+    "bg": "#0B1220",
+    "panel": "#141E33",
+    "panelBorder": "#24334F",
+    "text": "#E6EDF7",
+    "textMuted": "#8FA3C2",
+    "accent": "#22C5B8",
+    "accentText": "#04121A",
+    "good": "#35D07F",
+    "warn": "#F0B429",
+    "bad": "#F05A5A",
+    "keyBg": "#1A2640",
+    "keyBgPressed": "#22C5B8",
+    "keyText": "#E6EDF7",
+    "keyModBg": "#233250",
+    "laser": "#22C5B8",
+    "cursor": "#FFFFFF",
+    "toastBg": "#141E33"
+  }
+}

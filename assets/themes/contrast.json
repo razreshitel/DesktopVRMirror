@@ -1,0 +1,26 @@
+{
+  "id": "contrast",
+  "name": "Высокий контраст",
+  "rounding": 2,
+  "panelAlpha": 1.0,
+  "borderWidth": 3,
+  "colors": {
+    "bg": "#000000",
+    "panel": "#000000",
+    "panelBorder": "#FFFFFF",
+    "text": "#FFFFFF",
+    "textMuted": "#D6D6D6",
+    "accent": "#FFD400",
+    "accentText": "#000000",
+    "good": "#00E676",
+    "warn": "#FFD400",
+    "bad": "#FF5252",
+    "keyBg": "#000000",
+    "keyBgPressed": "#FFD400",
+    "keyText": "#FFFFFF",
+    "keyModBg": "#1E1E1E",
+    "laser": "#FFD400",
+    "cursor": "#FFFFFF",
+    "toastBg": "#000000"
+  }
+}

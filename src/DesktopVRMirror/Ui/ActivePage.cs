@@ -255,6 +255,16 @@ public sealed class ActivePage
         if (Widgets.SliderRow(c, "##curve", "Изгиб", ref cv, Limits.CurvatureMin * 100f, Limits.CurvatureMax * 100f, "%.0f %%"))
             c.Backend.UpdateOverlay(new OverlayPatch(ov.Id, Curvature: cv / 100f));
 
+        var gaze = ov.GazeFade;
+        if (Widgets.ToggleRow(c, "##gaze", "Затухать, когда не смотрю", ref gaze, "Окно бледнеет, пока взгляд в стороне", true, 0, c.M.RowH * 0.9f))
+            c.Backend.UpdateOverlay(new OverlayPatch(ov.Id, GazeFade: gaze));
+        if (gaze)
+        {
+            var gm = ov.GazeFadeMin * 100f;
+            if (Widgets.SliderRow(c, "##gazeMin", "Мин. видимость", ref gm, 0f, 90f, "%.0f %%"))
+                c.Backend.UpdateOverlay(new OverlayPatch(ov.Id, GazeFadeMin: gm / 100f));
+        }
+
         Widgets.Section(c, "ОБРЕЗКА");
         DrawCrop(c, ov);
     }

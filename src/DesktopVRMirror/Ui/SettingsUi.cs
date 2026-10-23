@@ -8,12 +8,13 @@ namespace DesktopVRMirror.Ui;
 // settings shell: nav + pages
 public sealed class SettingsUi : IUiFrontend
 {
-    enum Page { Active, Add, Watch, Monitor, Keyboard, Input, Quality, Appearance, Status }
+    enum Page { Active, Add, Layouts, Watch, Monitor, Keyboard, Input, Quality, Appearance, Status }
 
     static readonly (Page Page, string Title)[] Nav =
     {
         (Page.Active, "Активные"),
         (Page.Add, "Добавить"),
+        (Page.Layouts, "Раскладки"),
         (Page.Watch, "Часы"),
         (Page.Monitor, "Монитор"),
         (Page.Keyboard, "Клавиатура"),
@@ -25,6 +26,7 @@ public sealed class SettingsUi : IUiFrontend
 
     readonly ActivePage _active = new();
     readonly AddPage _add = new();
+    readonly LayoutsPage _layouts = new();
     readonly WatchSettingsPage _watch = new();
     readonly MonitorPage _monitor = new();
     readonly KeyboardSettingsPage _keyboard = new();
@@ -39,15 +41,28 @@ public sealed class SettingsUi : IUiFrontend
     string _appliedTheme = "";
     int _appliedVersion = -1;
     Page _page = Page.Active;
+    UiSurfaceKind _kind;
+    int _scaleVersion = -1;
 
     public void Setup(UiSurfaceKind kind)
     {
-        _m = UiMetrics.For(kind);
+        _kind = kind;
         _fonts = UiFonts.Load();
         var io = ImGui.GetIO();
         io.FontDefault = _fonts.Regular;
         io.ConfigFlags |= ImGuiConfigFlags.NavEnableKeyboard;
+        ApplyMetrics();
+        ApplyTheme(AppState.Empty.ThemeId);
 
+        // screenshots: DVRM_UI_PAGE=active|add|layouts|watch|monitor|keyboard|input|quality|appearance|status
+        if (Enum.TryParse<Page>(Environment.GetEnvironmentVariable("DVRM_UI_PAGE"), true, out var page)) _page = page;
+    }
+
+    // sizes follow the UI scale pref
+    void ApplyMetrics()
+    {
+        _scaleVersion = UiPrefs.Version;
+        _m = UiMetrics.For(_kind).Scaled(UiPrefs.Scale);
         var style = ImGui.GetStyle();
         style.FontSizeBase = _m.FontSize;
         style.FramePadding = _m.FramePadding;
@@ -58,15 +73,21 @@ public sealed class SettingsUi : IUiFrontend
         style.ScrollbarSize = _m.ScrollbarSize;
         style.SelectableTextAlign = new Vector2(0, 0.5f);
         style.IndentSpacing = _m.Pad;
-        ApplyTheme(AppState.Empty.ThemeId);
-
-        // screenshots: DVRM_UI_PAGE=active|add|watch|monitor|keyboard|input|quality|appearance|status
-        if (Enum.TryParse<Page>(Environment.GetEnvironmentVariable("DVRM_UI_PAGE"), true, out var page)) _page = page;
     }
+
+    bool _envTheme;
 
     public void Draw(UiFrame f)
     {
+        if (!_envTheme)
+        {
+            // screenshots: DVRM_UI_THEME=<id>
+            _envTheme = true;
+            var id = Environment.GetEnvironmentVariable("DVRM_UI_THEME");
+            if (!string.IsNullOrEmpty(id)) f.Backend.SetTheme(id);
+        }
         var state = f.Backend.State;
+        if (UiPrefs.Version != _scaleVersion) ApplyMetrics();
         ApplyTheme(state.ThemeId);
         var c = new UiContext(f, _m, _fonts, _theme);
 
@@ -188,6 +209,7 @@ public sealed class SettingsUi : IUiFrontend
             case Page.Keyboard: _keyboard.Draw(c); break;
             case Page.Input: _input.Draw(c); break;
             case Page.Quality: _quality.Draw(c); break;
+            case Page.Layouts: _layouts.Draw(c); break;
             case Page.Appearance: _appearance.Draw(c); break;
             case Page.Status: _status.Draw(c); break;
         }

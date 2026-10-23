@@ -79,9 +79,10 @@ public static class ImGuiTheme
         style.ScrollbarRounding = t.Rounding;
         style.TabRounding = MathF.Round(t.Rounding * 0.75f);
         style.WindowBorderSize = 0f;
-        style.ChildBorderSize = 1f;
+        style.ChildBorderSize = t.BorderWidth;
         style.PopupBorderSize = 1f;
-        style.FrameBorderSize = 0f;
+        // outlined buttons for thick-border themes
+        style.FrameBorderSize = t.BorderWidth >= 2f ? 1f : 0f;
     }
 
     static unsafe void Set(ImGuiStylePtr style, ImGuiCol col, Vector4 v) => style.Handle->Colors[(int)col] = v;
