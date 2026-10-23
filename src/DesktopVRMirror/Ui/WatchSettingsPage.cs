@@ -17,8 +17,10 @@ public sealed class WatchSettingsPage
     const int MaxCols = 6, MaxRows = 4;
 
     readonly WatchRenderer _preview = new();
+    readonly WatchRenderer _catalogPreview = new();
     int _selWidget = -1;
     (int X, int Y)? _selCell;
+    bool _catalogOpen;
     string? _note;
     double _noteUntil;
 
@@ -36,6 +38,12 @@ public sealed class WatchSettingsPage
             // screenshots: DVRM_UI_USER_PRESET=<name> saves one
             var user = Environment.GetEnvironmentVariable("DVRM_UI_USER_PRESET");
             if (!string.IsNullOrEmpty(user)) c.Backend.SaveWatchPreset(user);
+            // DVRM_UI_WATCH_CATALOG=1 opens the catalog
+            if (Environment.GetEnvironmentVariable("DVRM_UI_WATCH_CATALOG") == "1")
+            {
+                _catalogOpen = true;
+                _selCell = (0, 1);
+            }
         }
         var w = c.Backend.State.Watch;
         Widgets.Heading(c, "Часы");
@@ -108,6 +116,10 @@ public sealed class WatchSettingsPage
             ImGui.PushFont(c.Fonts.Regular, c.M.SmallSize);
             Widgets.MutedWrapped(c, "Выключено: часы можно схватить grip'ом лазером другой руки и передвинуть по руке, курок + стик меняет размер");
             ImGui.PopFont();
+
+            var poke = w.Poke;
+            if (Widgets.ToggleRow(c, "##poke", "Нажатие касанием другого контроллера", ref poke, "Выключено: только лазером", true, 0, c.M.RowH))
+                Set(c, w with { Poke = poke });
         }
         Widgets.EndPanel();
 
@@ -115,10 +127,13 @@ public sealed class WatchSettingsPage
         if (Widgets.BeginPanel(c, "##wsize"))
         {
             Widgets.SectionLabel(c, "РАЗМЕР И ПОЛОЖЕНИЕ");
-            var labelW = c.IsDashboard ? 150f : 115f;
+            var labelW = c.IsDashboard ? 170f : 130f;
             var cm = w.WidthMeters * 100f;
-            if (Widgets.StepSliderRow(c, "##width", "Ширина", ref cm, 5f, 40f, 0.5f, "%.1f см", labelW))
+            if (Widgets.StepSliderRow(c, "##width", "Ширина сетки", ref cm, 5f, 40f, 0.5f, "%.1f см", labelW))
                 Set(c, w with { WidthMeters = cm / 100f });
+            ImGui.PushFont(c.Fonts.Regular, c.M.SmallSize);
+            Widgets.MutedWrapped(c, "Вся сетка целиком. Больше колонок: сетка шире, ячейки те же.");
+            ImGui.PopFont();
             var alpha = w.Alpha * 100f;
             if (Widgets.SliderRow(c, "##alpha", "Непрозрачность", ref alpha, Limits.AlphaMin * 100f, 100f, "%.0f %%", labelW))
                 Set(c, w with { Alpha = alpha / 100f });
@@ -287,6 +302,12 @@ public sealed class WatchSettingsPage
             Widgets.EndPanel();
             return;
         }
+        if (_catalogOpen)
+        {
+            DrawCatalog(c, w, page, widgets);
+            Widgets.EndPanel();
+            return;
+        }
         Widgets.SectionLabel(c, "РЕДАКТОР");
 
         // page row
@@ -339,13 +360,20 @@ public sealed class WatchSettingsPage
         GridStepper(c, w, widgets, btn, false, out _);
 
         Widgets.Space(c, 0.5f);
+        if (Widgets.BigButton(c, "Добавить виджет", c.IsDashboard ? 260 : 200, accent: true)) _catalogOpen = true;
+        ImGui.SameLine(0, c.M.Gap);
+        ImGui.SetCursorPosY(ImGui.GetCursorPosY() + (c.M.RowH * 0.85f - c.M.SmallSize) / 2f);
+        Widgets.Small(c, Widgets.Ellipsis(_selCell is { } cell ? $"в ячейку {cell.X + 1},{cell.Y + 1}" : "в свободное место", ImGui.GetContentRegionAvail().X));
+        Widgets.Space(c, 0.5f);
         if (_selWidget >= 0) DrawTools(c, w, page, widgets);
-        else Widgets.Small(c, _selCell != null ? "Ячейка выбрана: добавьте виджет из каталога" : "Выберите виджет на сетке или ячейку для добавления");
+        else
+        {
+            ImGui.PushFont(c.Fonts.Regular, c.M.SmallSize);
+            Widgets.MutedWrapped(c, "Пустая ячейка на сетке открывает каталог для этого места. Нажмите на виджет, чтобы передвинуть или настроить его.");
+            ImGui.PopFont();
+        }
 
         if (_note != null && c.Frame.Time < _noteUntil) Widgets.Note(c, c.T.Warn, _note);
-
-        Widgets.Section(c, "КАТАЛОГ");
-        DrawCatalog(c, w, page, widgets);
         Widgets.EndPanel();
     }
 
@@ -409,8 +437,10 @@ public sealed class WatchSettingsPage
                 ImGui.PushID(y * MaxCols + x + 1000);
                 if (ImGui.InvisibleButton("##c", new Vector2(cell, cell)))
                 {
+                    // empty cell opens the catalog
                     _selCell = (x, y);
                     _selWidget = -1;
+                    _catalogOpen = true;
                 }
                 ImGui.PopID();
             }
@@ -508,34 +538,111 @@ public sealed class WatchSettingsPage
         Set(c, WithPage(w, page, list));
     }
 
+    // full-panel catalog: big tiles with live previews
     void DrawCatalog(UiContext c, WatchSettings w, int page, IReadOnlyList<WatchWidget> widgets)
     {
-        var h = MathF.Max(c.M.RowH * 2.5f, ImGui.GetContentRegionAvail().Y);
-        Widgets.BeginColumn(c, "##catalog", 0, h);
-        var btnW = c.IsDashboard ? 130f : 100f;
-        var rowH = c.M.RowH * 0.75f;
+        var backW = c.IsDashboard ? 130f : 100f;
+        var headY = ImGui.GetCursorPosY();
+        Widgets.SectionLabel(c, "КАТАЛОГ ВИДЖЕТОВ");
+        var target = _selCell is { } cell
+            ? $"Куда: ячейка {cell.X + 1},{cell.Y + 1}, страница {page + 1}"
+            : $"Куда: первое свободное место на странице {page + 1}";
+        Widgets.Small(c, Widgets.Ellipsis(target, ImGui.GetContentRegionAvail().X - backW - c.M.Gap));
+        var afterHead = ImGui.GetCursorPosY();
+        ImGui.SetCursorPos(new Vector2(ImGui.GetCursorPosX() + ImGui.GetContentRegionAvail().X - backW, headY));
+        if (Widgets.BigButton(c, "Назад", backW)) _catalogOpen = false;
+        ImGui.SetCursorPosY(MathF.Max(afterHead, ImGui.GetCursorPosY()));
+        if (_note != null && c.Frame.Time < _noteUntil) Widgets.Note(c, c.T.Warn, _note);
+        Widgets.Space(c, 0.25f);
+
+        Widgets.BeginColumn(c, "##catalog", 0, ImGui.GetContentRegionAvail().Y);
+        var avail = ImGui.GetContentRegionAvail().X;
+        var gap = c.M.Gap;
+        var cols = 2;
+        var tileW = MathF.Floor((avail - gap * (cols - 1)) / cols);
+        var tileH = MathF.Round(c.M.RowH * 2.9f);
+        var pad = c.M.Gap * 0.75f;
+        var dl = ImGui.GetWindowDrawList();
+        var r = c.M.FontSize * 0.5f;
         WidgetGroup? group = null;
+        var col = 0;
         foreach (var kind in WatchCatalog.All)
         {
             if (kind.Group != group)
             {
+                if (col != 0) ImGui.NewLine();
+                col = 0;
                 group = kind.Group;
+                Widgets.Space(c, 0.25f);
                 Widgets.Small(c, group == WidgetGroup.Info ? "ИНФОРМАЦИЯ" : "КНОПКИ");
             }
+            if (col != 0) ImGui.SameLine(0, gap);
             ImGui.PushID(kind.Type);
-            var avail = ImGui.GetContentRegionAvail().X;
-            var y = ImGui.GetCursorPosY();
-            ImGui.SetCursorPosY(y + (rowH - c.M.FontSize) / 2f);
-            ImGui.TextUnformatted(Widgets.Ellipsis(WatchCatalog.Title(kind.Type, c.Backend.Actions), avail - btnW - c.M.Gap * 2));
-            ImGui.SameLine(0, 0);
-            ImGui.SetCursorPos(new Vector2(ImGui.GetCursorPosX() + avail - btnW - ImGui.GetCursorPosX() + ImGui.GetStyle().WindowPadding.X, y));
-            ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, new Vector2(c.M.FramePadding.X, (rowH - c.M.FontSize) / 2f));
-            if (ImGui.Button("Добавить", new Vector2(btnW, rowH))) AddWidget(c, w, page, widgets, kind);
-            ImGui.PopStyleVar();
+            var min = ImGui.GetCursorScreenPos();
+            var max = min + new Vector2(tileW, tileH);
+            var clicked = ImGui.InvisibleButton("##tile", max - min);
+            var hovered = ImGui.IsItemHovered();
+            var held = ImGui.IsItemActive();
+            var fill = held ? UiTheme.Mix(c.T.Panel, c.T.Accent, 0.35f) : UiTheme.Mix(c.T.Panel, c.T.Text, hovered ? 0.1f : 0.04f);
+            dl.AddRectFilled(min, max, Widgets.U32(fill), r);
+            dl.AddRect(min, max, Widgets.U32(hovered ? c.T.Accent : c.T.PanelBorder), r, ImDrawFlags.None, hovered ? 2f : 1f);
+
+            // live preview of the widget
+            var title = WatchCatalog.Title(kind.Type, c.Backend.Actions);
+            var textH = c.M.FontSize + c.M.SmallSize + 4;
+            var prevW = tileW - pad * 2;
+            var prevH = tileH - pad * 2 - textH - c.M.Gap * 0.5f;
+            var pw = Math.Min(kind.DefaultW, w.Cols);
+            var ph = Math.Min(kind.DefaultH, w.Rows);
+            var pcell = MathF.Floor(MathF.Min(prevW / pw, prevH / ph));
+            var porigin = new Vector2(min.X + (tileW - pcell * pw) / 2f, min.Y + pad);
+            var frame = new WatchRenderer.Frame
+            {
+                Backend = c.Backend,
+                State = c.State,
+                T = c.T,
+                Fonts = c.Fonts,
+                Origin = porigin,
+                Cell = pcell,
+                Interactive = false,
+                ShowAll = true,
+                Time = c.Frame.Time,
+            };
+            _catalogPreview.Draw(frame, new[] { new WatchWidget(kind.Type, 0, 0, pw, ph) });
+
+            var ty = max.Y - pad - textH;
+            // add pill, title row right
+            ImGui.PushFont(c.Fonts.Bold, c.M.SmallSize);
+            var pill = "+ Добавить";
+            var pm = ImGui.CalcTextSize(pill);
+            var subY = ty + c.M.FontSize + 4;
+            var pillMin = new Vector2(max.X - pad - pm.X - c.M.Gap, subY + (c.M.SmallSize - pm.Y - 4) / 2f);
+            var pillMax = pillMin + new Vector2(pm.X + c.M.Gap, pm.Y + 4);
+            dl.AddRectFilled(pillMin, pillMax, Widgets.U32(hovered ? c.T.Accent : UiTheme.Mix(c.T.Panel, c.T.Accent, 0.4f)), (pillMax.Y - pillMin.Y) / 2f);
+            dl.AddText(pillMin + new Vector2(c.M.Gap * 0.5f, 2), Widgets.U32(hovered ? c.T.AccentText : c.T.Text), pill);
+            ImGui.PopFont();
+
+            ImGui.PushFont(c.Fonts.Bold, c.M.FontSize);
+            dl.AddText(new Vector2(min.X + pad, ty), Widgets.U32(c.T.Text), Widgets.Ellipsis(title, prevW));
+            ImGui.PopFont();
+            ImGui.PushFont(c.Fonts.Regular, c.M.SmallSize);
+            var sub = (kind.Group == WidgetGroup.Button ? "кнопка" : "информация") + $", {pw}x{ph}";
+            dl.AddText(new Vector2(min.X + pad, subY), Widgets.U32(c.T.TextMuted), Widgets.Ellipsis(sub, pillMin.X - c.M.Gap * 0.75f - min.X - pad));
+            ImGui.PopFont();
             ImGui.PopID();
+
+            if (clicked)
+            {
+                AddWidget(c, w, page, widgets, kind);
+                _catalogOpen = false;
+            }
+            col = (col + 1) % cols;
         }
+        if (col != 0) ImGui.NewLine();
+        Widgets.Space(c, 0.5f);
         Widgets.EndColumn();
     }
+
 
     void AddWidget(UiContext c, WatchSettings w, int page, IReadOnlyList<WatchWidget> widgets, WidgetKind kind)
     {

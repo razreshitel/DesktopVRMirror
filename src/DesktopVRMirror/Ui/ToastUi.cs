@@ -94,7 +94,17 @@ public sealed class ToastUi : IUiFrontend
 
         var iconR = 22f * scale;
         var iconC = new Vector2(pos.X + 24f * scale + iconR, pos.Y + size.Y / 2f);
-        DrawIcon(dl, t, iconC, iconR, UiTheme.WithAlpha(col, alpha), UiTheme.WithAlpha(_theme.AccentText, alpha));
+        var picture = Gfx.UiImages.Ref(t.Image);
+        if (picture.HasValue)
+        {
+            // sender picture instead of the level icon
+            var pr = iconR * 1.15f;
+            var pmin = iconC - new Vector2(pr, pr);
+            var pmax = iconC + new Vector2(pr, pr);
+            dl.AddImageRounded(picture.Value, pmin, pmax, Vector2.Zero, Vector2.One, U32(new Vector4(1, 1, 1, alpha)), pr * 0.3f);
+            dl.AddRect(pmin, pmax, U32(UiTheme.WithAlpha(_theme.PanelBorder, alpha)), pr * 0.3f);
+        }
+        else DrawIcon(dl, t, iconC, iconR, UiTheme.WithAlpha(col, alpha), UiTheme.WithAlpha(_theme.AccentText, alpha));
 
         var textX = iconC.X + iconR + 18f * scale;
         var maxW = pos.X + size.X - textX - 16f * scale;

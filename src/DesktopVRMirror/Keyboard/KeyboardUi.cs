@@ -52,6 +52,11 @@ public sealed class KeyboardUi : IUiFrontend
             var layer = Environment.GetEnvironmentVariable("DVRM_UI_KB_LAYER");
             if (layer == "fn") _renderer.SetLayers(fn: 2, shift: 0);
             else if (layer == "shift") _renderer.SetLayers(fn: 0, shift: 2);
+            // DVRM_UI_KB_OUTPUT=chat, DVRM_UI_KB_DRAFT=<text>
+            if (Environment.GetEnvironmentVariable("DVRM_UI_KB_OUTPUT") == "chat")
+                f.Backend.SetKeyboard(f.Backend.State.Keyboard with { Output = KeyboardOutput.VrcChatbox });
+            var draft = Environment.GetEnvironmentVariable("DVRM_UI_KB_DRAFT");
+            if (!string.IsNullOrEmpty(draft)) f.Backend.TypeText(draft);
         }
         var s = f.Backend.State;
         ApplyTheme(s.ThemeId);
@@ -76,10 +81,11 @@ public sealed class KeyboardUi : IUiFrontend
         else
         {
             // texture aspect follows the format
-            var aspect = KeyboardRenderer.AspectHW(format);
+            var chatbox = KeyboardRenderer.IsChatbox(s);
+            var aspect = KeyboardRenderer.AspectHW(format, chatbox);
             if (MathF.Abs(aspect - settings.AspectHW) > 0.003f) f.Backend.SetKeyboard(settings with { AspectHW = aspect });
 
-            var unit = MathF.Min(f.Width / format.WidthU, f.Height / KeyboardRenderer.TotalHeightU(format));
+            var unit = MathF.Min(f.Width / format.WidthU, f.Height / KeyboardRenderer.TotalHeightU(format, chatbox));
             var frame = new KeyboardRenderer.Frame
             {
                 Backend = f.Backend,

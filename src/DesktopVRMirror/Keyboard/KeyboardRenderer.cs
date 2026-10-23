@@ -72,8 +72,14 @@ public sealed class KeyboardRenderer
         }
     }
 
-    public static float TotalHeightU(KeyboardFormat f) => StripU + PadBelowStripU + f.HeightU + PadBottomU;
-    public static float AspectHW(KeyboardFormat f) => TotalHeightU(f) / f.WidthU;
+    // chatbox draft row
+    public const float DraftU = 0.85f;
+
+    public static bool IsChatbox(AppState s) => s.Keyboard.Output == KeyboardOutput.VrcChatbox;
+    public static float KeysTopU(bool chatbox) => StripU + PadBelowStripU + (chatbox ? DraftU : 0f);
+    public const float KeyPadU = 0.05f;
+    public static float TotalHeightU(KeyboardFormat f, bool chatbox = false) => StripU + PadBelowStripU + (chatbox ? DraftU : 0f) + f.HeightU + PadBottomU;
+    public static float AspectHW(KeyboardFormat f, bool chatbox = false) => TotalHeightU(f, chatbox) / f.WidthU;
 
     // text helpers
 
@@ -117,13 +123,15 @@ public sealed class KeyboardRenderer
     public void Draw(Frame f)
     {
         var u = f.Unit;
+        var chatbox = IsChatbox(f.State);
         var plateMin = f.Origin;
-        var plateMax = f.Origin + new Vector2(f.Format.WidthU * u, TotalHeightU(f.Format) * u);
+        var plateMax = f.Origin + new Vector2(f.Format.WidthU * u, TotalHeightU(f.Format, chatbox) * u);
         var dl = ImGui.GetWindowDrawList();
         dl.AddRectFilled(plateMin, plateMax, U32(UiTheme.WithAlpha(f.T.Panel, f.T.PanelAlpha)), u * 0.15f);
         dl.AddRect(plateMin, plateMax, U32(f.T.PanelBorder), u * 0.15f);
 
         DrawStrip(f);
+        if (chatbox) DrawDraft(f);
         DrawKeys(f);
         if (f.Interactive && _langPressStart >= 0 && !_langLongFired && f.Time - _langPressStart > LongPress)
         {
@@ -158,14 +166,47 @@ public sealed class KeyboardRenderer
         dl.AddRectFilled(hideMin, hideMax, U32(hideHover ? UiTheme.Mix(f.T.KeyModBg, f.T.Text, 0.12f) : f.T.KeyModBg), u * 0.1f);
         Centered(f.Fonts.Regular, fontSize, (hideMin + hideMax) / 2f, f.T.KeyText, "Скрыть");
 
-        var warn = s.TargetTitle == null || s.TargetIsGame;
+        // output switch: window or chat
+        var chatbox = IsChatbox(f.State);
+        var modeW = u * 1.5f;
+        var modeMax = new Vector2(hideMin.X - pad, hideMax.Y);
+        var modeMin = new Vector2(modeMax.X - modeW * 2, hideMin.Y);
+        for (var i = 0; i < 2; i++)
+        {
+            var bmin = new Vector2(modeMin.X + i * modeW, modeMin.Y);
+            var bmax = new Vector2(bmin.X + modeW, modeMax.Y);
+            var on = (i == 1) == chatbox;
+            var hover = false;
+            if (f.Interactive)
+            {
+                ImGui.SetCursorScreenPos(bmin);
+                ImGui.PushID(i);
+                if (ImGui.InvisibleButton("##out", bmax - bmin) && !on)
+                {
+                    var k = f.State.Keyboard;
+                    var output = i == 1 ? KeyboardOutput.VrcChatbox : KeyboardOutput.Window;
+                    f.Backend.SetKeyboard(k with { Output = output, AspectHW = AspectHW(f.Format, output == KeyboardOutput.VrcChatbox) });
+                }
+                ImGui.PopID();
+                hover = ImGui.IsItemHovered();
+            }
+            var fill = on ? f.T.Accent : hover ? UiTheme.Mix(f.T.KeyModBg, f.T.Text, 0.12f) : f.T.KeyModBg;
+            var corners = i == 0 ? ImDrawFlags.RoundCornersLeft : ImDrawFlags.RoundCornersRight;
+            dl.AddRectFilled(bmin, bmax, U32(fill), u * 0.1f, corners);
+            Centered(f.Fonts.Regular, fontSize * 0.9f, (bmin + bmax) / 2f, on ? f.T.AccentText : f.T.KeyText, i == 0 ? "Окно" : "Чат");
+        }
+
+        var warn = !chatbox && (s.TargetTitle == null || s.TargetIsGame);
         var dot = u * 0.09f;
-        dl.AddCircleFilled(new Vector2(x + dot, y + fontSize * 0.55f), dot, U32(warn ? f.T.Warn : f.T.Good));
+        var dotCol = chatbox ? (s.ChatboxError != null ? f.T.Bad : f.T.Good) : warn ? f.T.Warn : f.T.Good;
+        dl.AddCircleFilled(new Vector2(x + dot, y + fontSize * 0.55f), dot, U32(dotCol));
         x += dot * 2 + pad * 0.6f;
-        var maxTextW = hideMin.X - x - pad - u * 5f;
-        var text = warn
-            ? "Нет окна для ввода: кликни в поле ввода"
-            : "Ввод: " + s.TargetTitle + (s.FocusIsEdit ? "" : " (не поле ввода)");
+        var maxTextW = modeMin.X - x - pad - u * 5f;
+        var text = chatbox
+            ? "Чат VRChat: Enter отправляет, Esc очищает"
+            : warn
+                ? "Нет окна для ввода: кликни в поле ввода"
+                : "Ввод: " + s.TargetTitle + (s.FocusIsEdit ? "" : " (не поле ввода)");
         text = Ellipsis(f.Fonts.Regular, fontSize, text, maxTextW);
         Text(f.Fonts.Regular, fontSize, new Vector2(x, y), warn ? f.T.Warn : f.T.TextMuted, text);
 
@@ -176,7 +217,7 @@ public sealed class KeyboardRenderer
         else if (_fn == 1) chips.Add("Fn");
         if (_altGr > 0) chips.Add("AltGr");
         foreach (var m in _latchOrder) chips.Add(KeyCodes.Label(m) + (_locked.Contains(m) ? " lock" : ""));
-        var cx = hideMin.X - pad;
+        var cx = modeMin.X - pad;
         var chipSize = u * 0.24f;
         foreach (var chip in chips)
         {
@@ -189,10 +230,53 @@ public sealed class KeyboardRenderer
         }
     }
 
+    // chatbox text not sent yet
+    void DrawDraft(Frame f)
+    {
+        var u = f.Unit;
+        var s = f.State.KeyboardStatus;
+        var pad = u * 0.12f;
+        var dl = ImGui.GetWindowDrawList();
+        var min = f.Origin + new Vector2(pad, StripU * u);
+        var max = f.Origin + new Vector2(f.Format.WidthU * u - pad, (StripU + DraftU) * u - pad * 0.5f);
+        dl.AddRectFilled(min, max, U32(f.T.KeyBg), u * 0.1f);
+        dl.AddRect(min, max, U32(UiTheme.Mix(f.T.KeyBg, f.T.PanelBorder, 0.6f)), u * 0.1f);
+
+        var fontSize = u * 0.3f;
+        var y = (min.Y + max.Y - fontSize) / 2f;
+        var counter = $"{s.ChatboxDraft.Length}/{KeyboardStatus.ChatboxMax}";
+        var counterCol = s.ChatboxDraft.Length >= KeyboardStatus.ChatboxMax ? f.T.Bad : s.ChatboxDraft.Length > KeyboardStatus.ChatboxMax - 20 ? f.T.Warn : f.T.TextMuted;
+        var cm = Measure(f.Fonts.Regular, fontSize * 0.8f, counter);
+        Text(f.Fonts.Regular, fontSize * 0.8f, new Vector2(max.X - pad - cm.X, (min.Y + max.Y - cm.Y) / 2f), counterCol, counter);
+        var textMaxW = max.X - pad * 2 - cm.X - pad - min.X;
+
+        var x = min.X + pad;
+        if (s.ChatboxDraft.Length == 0)
+        {
+            var hint = s.ChatboxError != null ? "Не отправлено: " + s.ChatboxError : "Напиши сообщение, Enter отправит его в чат VRChat";
+            Text(f.Fonts.Regular, fontSize, new Vector2(x, y), s.ChatboxError != null ? f.T.Bad : UiTheme.Mix(f.T.KeyText, f.T.KeyBg, 0.5f), Ellipsis(f.Fonts.Regular, fontSize, hint, textMaxW));
+            return;
+        }
+        // tail stays visible
+        var caretW = u * 0.04f;
+        var shown = s.ChatboxDraft;
+        while (shown.Length > 1 && Measure(f.Fonts.Regular, fontSize, shown).X > textMaxW - caretW - pad) shown = shown[1..];
+        if (shown.Length < s.ChatboxDraft.Length) shown = "..." + shown[Math.Min(3, shown.Length)..];
+        Text(f.Fonts.Regular, fontSize, new Vector2(x, y), f.T.KeyText, shown);
+        var tw = Measure(f.Fonts.Regular, fontSize, shown).X;
+        if ((int)(f.Time * 2) % 2 == 0 || !f.Interactive)
+            dl.AddRectFilled(new Vector2(x + tw + caretW, y), new Vector2(x + tw + caretW * 2, y + fontSize), U32(f.T.Accent));
+        if (s.ChatboxError != null)
+        {
+            var err = Ellipsis(f.Fonts.Regular, fontSize * 0.7f, "Не отправлено: " + s.ChatboxError, textMaxW);
+            Text(f.Fonts.Regular, fontSize * 0.7f, new Vector2(x, max.Y - fontSize * 0.75f), f.T.Bad, err);
+        }
+    }
+
     void DrawKeys(Frame f)
     {
         var u = f.Unit;
-        var y = StripU + PadBelowStripU;
+        var y = StripU + PadBelowStripU + (IsChatbox(f.State) ? DraftU : 0f);
         var rowIndex = 0;
         foreach (var row in f.Format.Rows)
         {
@@ -479,7 +563,7 @@ public sealed class KeyboardRenderer
         var rowH = u * 0.7f;
         var w = u * 5f;
         var h = rowH * (ids.Count + 1) + u * 0.4f;
-        var min = f.Origin + new Vector2((f.Format.WidthU * u - w) / 2f, (TotalHeightU(f.Format) * u - h) / 2f);
+        var min = f.Origin + new Vector2((f.Format.WidthU * u - w) / 2f, (TotalHeightU(f.Format, IsChatbox(f.State)) * u - h) / 2f);
         ImGui.SetCursorScreenPos(min);
         ImGui.PushStyleColor(ImGuiCol.ChildBg, f.T.Panel);
         ImGui.PushStyleVar(ImGuiStyleVar.ChildRounding, u * 0.12f);

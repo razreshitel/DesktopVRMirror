@@ -39,6 +39,13 @@ public static class KeyCodes
         return s;
     }
 
+    // editor picker, grouped order
+    public static IReadOnlyList<string> All { get; } = Known
+        .OrderBy(k => k.StartsWith("Key") && k.Length == 4 ? 0 : k.StartsWith("Digit") ? 1 : k.Length <= 3 && k[0] == 'F' ? 2 : k.StartsWith("Numpad") ? 4 : 3)
+        .ThenBy(k => k.Length <= 3 && k[0] == 'F' && int.TryParse(k[1..], out var n) ? n : 0)
+        .ThenBy(k => k, StringComparer.Ordinal)
+        .ToList();
+
     public static bool IsKnown(string code) => Known.Contains(code);
     public static bool IsModifier(string code) => Modifiers.Contains(code);
     public static bool IsShift(string code) => code is "ShiftLeft" or "ShiftRight";
