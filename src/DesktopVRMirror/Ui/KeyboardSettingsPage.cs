@@ -11,20 +11,32 @@ public sealed class KeyboardSettingsPage
     static readonly string[] AutoShowNames = { "Всегда", "После клика", "Никогда" };
     static readonly string[] ModeNames = { "Unicode", "Сканкоды" };
 
+    static readonly string[] OutputNames = { "В активное окно", "В чат VRChat" };
+
     readonly KeyboardRenderer _preview = new();
+    readonly KeyboardFormatEditor _editor = new();
     bool _envApplied;
 
     public void Draw(UiContext c)
     {
         if (!_envApplied)
         {
-            // screenshots: DVRM_UI_KB_FORMAT, DVRM_UI_KB_LANG
+            // screenshots: DVRM_UI_KB_FORMAT, DVRM_UI_KB_LANG, DVRM_UI_KB_OUTPUT=chat, DVRM_UI_KB_EDITOR=1
             _envApplied = true;
             var k0 = c.State.Keyboard;
             var fmt = Environment.GetEnvironmentVariable("DVRM_UI_KB_FORMAT");
             var lang = Environment.GetEnvironmentVariable("DVRM_UI_KB_LANG");
             if (!string.IsNullOrEmpty(fmt) || !string.IsNullOrEmpty(lang))
                 Set(c, k0 with { FormatId = fmt ?? k0.FormatId, Language = lang ?? k0.Language });
+            if (Environment.GetEnvironmentVariable("DVRM_UI_KB_OUTPUT") == "chat")
+                Set(c, c.State.Keyboard with { Output = KeyboardOutput.VrcChatbox });
+            if (Environment.GetEnvironmentVariable("DVRM_UI_KB_EDITOR") == "1" && KeyboardData.Formats.Get(c.State.Keyboard.FormatId) is { } ef)
+                _editor.Start(ef, false);
+        }
+        if (_editor.Open)
+        {
+            _editor.Draw(c);
+            return;
         }
         var k = c.State.Keyboard;
         Widgets.Heading(c, "Клавиатура");
@@ -87,15 +99,37 @@ public sealed class KeyboardSettingsPage
             if (formats.Count == 0) Widgets.Note(c, c.T.Warn, "Форматы не загружены");
             else
             {
+                var chatbox = k.Output == KeyboardOutput.VrcChatbox;
                 var names = formats.Select(f => f.Name).ToArray();
                 var idx = formats.ToList().FindIndex(f => f.Id == k.FormatId);
-                var pick = Widgets.Segmented(c, "format", names, idx);
-                if (pick >= 0) Set(c, k with { FormatId = formats[pick].Id, AspectHW = KeyboardRenderer.AspectHW(formats[pick]) });
-                SmallPath(c, "Формат одинаков для всех языков. Свои форматы:", Path.Combine(KeyboardData.UserDir, "formats"));
+                var pick = Widgets.Segmented(c, "format", names, idx, 0, 5);
+                if (pick >= 0) Set(c, k with { FormatId = formats[pick].Id, AspectHW = KeyboardRenderer.AspectHW(formats[pick], chatbox) });
+                SmallWrapped(c, "Формат одинаков для всех языков.");
+                DrawUserFormats(c, k, formats);
             }
             Widgets.Space(c, 0.5f);
             if (Widgets.BigButton(c, k.Language != null && c.State.KeyboardStatus.Visible ? "Скрыть клавиатуру" : "Показать клавиатуру", c.IsDashboard ? 260 : 210, accent: true))
                 c.Backend.ShowKeyboard(!c.State.KeyboardStatus.Visible);
+        }
+        Widgets.EndPanel();
+
+        Widgets.Space(c);
+        if (Widgets.BeginPanel(c, "##koutput"))
+        {
+            Widgets.SectionLabel(c, "ВЫВОД");
+            var outPick = Widgets.Segmented(c, "output", OutputNames, (int)k.Output);
+            if (outPick >= 0)
+            {
+                var output = (KeyboardOutput)outPick;
+                var fmt = KeyboardData.Formats.Get(k.FormatId);
+                Set(c, k with { Output = output, AspectHW = fmt == null ? k.AspectHW : KeyboardRenderer.AspectHW(fmt, output == KeyboardOutput.VrcChatbox) });
+            }
+            SmallWrapped(c, k.Output == KeyboardOutput.VrcChatbox
+                ? "Текст копится в строке над клавишами, Enter отправляет его в чат VRChat, Esc очищает. В VRChat должен быть включён OSC: Action Menu, Options, OSC, Enabled."
+                : "Печать в окно под фокусом. Переключить на чат VRChat можно и на самой клавиатуре, кнопка Чат.");
+            var snd = k.ChatboxSound;
+            if (Widgets.ToggleRow(c, "##csound", "Звук уведомления в чате", ref snd, "Звук VRChat при отправке сообщения", k.Output == KeyboardOutput.VrcChatbox, 0, c.M.RowH * 0.85f))
+                Set(c, k with { ChatboxSound = snd });
         }
         Widgets.EndPanel();
 
@@ -213,6 +247,49 @@ public sealed class KeyboardSettingsPage
         Widgets.EndPanel();
     }
 
+    // user format list + editor entry
+    void DrawUserFormats(UiContext c, KeyboardSettings k, IReadOnlyList<KeyboardFormat> formats)
+    {
+        var user = formats.Where(f => !f.BuiltIn).ToList();
+        var current = KeyboardData.Formats.Get(k.FormatId) ?? formats.FirstOrDefault();
+        if (user.Count > 0)
+        {
+            Widgets.Space(c, 0.25f);
+            Widgets.Small(c, "Свои форматы");
+            var btnW = c.IsDashboard ? 130f : 100f;
+            var rowH = c.M.RowH * 0.85f;
+            foreach (var f in user)
+            {
+                ImGui.PushID(f.Id);
+                var avail = ImGui.GetContentRegionAvail().X;
+                var y = ImGui.GetCursorPosY();
+                var x = ImGui.GetCursorPosX();
+                ImGui.SetCursorPosY(y + (rowH - c.M.FontSize) / 2f);
+                var nameW = avail - (btnW + c.M.Gap * 0.5f) * (c.IsDashboard ? 1 : 2) - c.M.Gap;
+                ImGui.TextUnformatted(Widgets.Ellipsis(f.Name + (f.Id == k.FormatId ? "  (выбран)" : ""), nameW));
+                if (!c.IsDashboard)
+                {
+                    ImGui.SetCursorPos(new Vector2(x + avail - btnW * 2 - c.M.Gap * 0.5f, y));
+                    if (Widgets.BigButton(c, "Изменить", btnW)) _editor.Start(f, true);
+                    ImGui.SameLine(0, c.M.Gap * 0.5f);
+                }
+                else ImGui.SetCursorPos(new Vector2(x + avail - btnW, y));
+                if (Widgets.BigButton(c, "Удалить", btnW, danger: true))
+                {
+                    KeyboardFormatEditor.Delete(f);
+                    if (k.FormatId == f.Id && KeyboardData.Formats.All.FirstOrDefault() is { } first)
+                        Set(c, k with { FormatId = first.Id, AspectHW = KeyboardRenderer.AspectHW(first, k.Output == KeyboardOutput.VrcChatbox) });
+                }
+                ImGui.PopID();
+            }
+        }
+        Widgets.Space(c, 0.25f);
+        if (c.IsDashboard) SmallWrapped(c, "Редактор форматов: в окне настроек на компьютере (значок в трее).");
+        else if (Widgets.BigButton(c, "Редактор форматов", c.IsDashboard ? 260 : 210, enabled: current != null))
+            _editor.Start(current!, false);
+        if (!c.IsDashboard) SmallWrapped(c, "Откроет копию текущего формата: клавиши, ширины, подписи, ряды. Сохраняется как свой формат.");
+    }
+
     void DrawPreview(UiContext c, KeyboardSettings k)
     {
         var format = KeyboardData.Formats.Get(k.FormatId) ?? KeyboardData.Formats.All.FirstOrDefault();
@@ -227,7 +304,8 @@ public sealed class KeyboardSettingsPage
         if (format == null) Widgets.MutedWrapped(c, "Нет формата.");
         else
         {
-            Widgets.Small(c, $"{format.Name}, {lang?.Name ?? "нет языка"}, {format.WidthU:0.##}u x {KeyboardRenderer.TotalHeightU(format):0.##}u");
+            var chatbox = KeyboardRenderer.IsChatbox(c.State);
+            Widgets.Small(c, $"{format.Name}, {lang?.Name ?? "нет языка"}, {format.WidthU:0.##}u x {KeyboardRenderer.TotalHeightU(format, chatbox):0.##}u");
             Widgets.Space(c, 0.25f);
             var availW = ImGui.GetContentRegionAvail().X;
             var unit = MathF.Floor(availW / format.WidthU);
@@ -247,7 +325,7 @@ public sealed class KeyboardSettingsPage
                 Time = c.Frame.Time,
             };
             _preview.Draw(frame);
-            Widgets.EndOverlap(origin + new Vector2(0, KeyboardRenderer.TotalHeightU(format) * unit + c.M.Gap * 0.5f));
+            Widgets.EndOverlap(origin + new Vector2(0, KeyboardRenderer.TotalHeightU(format, chatbox) * unit + c.M.Gap * 0.5f));
         }
         Widgets.EndPanel();
     }

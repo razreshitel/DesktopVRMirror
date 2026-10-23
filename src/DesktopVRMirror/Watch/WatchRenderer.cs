@@ -429,15 +429,33 @@ public sealed class WatchRenderer
         var titleSize = f.Cell * 0.17f;
         var subSize = f.Cell * 0.13f;
         var y = min.Y + pad * 0.8f;
-        Text(f.Fonts.Bold, titleSize, new Vector2(min.X + pad, y), f.T.Text, Ellipsis(f.Fonts.Bold, titleSize, m.Title, innerW));
+        var textX = min.X + pad;
+        var textW = innerW;
+        var buttons = f.State.Watch.Clickable;
+        var bh = f.Cell * 0.3f;
+        var art = Gfx.UiImages.Ref(m.Art);
+        if (art.HasValue)
+        {
+            // album art left of the text
+            var textH = titleSize * 1.15f + subSize * 1.2f + f.Cell * 0.11f;
+            var side = MathF.Min(textH, max.Y - min.Y - pad * 2 - (buttons ? bh + pad * 0.5f : 0));
+            if (side >= f.Cell * 0.25f)
+            {
+                var amin = new Vector2(min.X + pad, y);
+                var amax = amin + new Vector2(side, side);
+                ImGui.GetWindowDrawList().AddImageRounded(art.Value, amin, amax, Vector2.Zero, Vector2.One, U32(new Vector4(1, 1, 1, 1)), f.Cell * 0.06f);
+                textX = amax.X + pad * 0.7f;
+                textW = max.X - pad - textX;
+            }
+        }
+        Text(f.Fonts.Bold, titleSize, new Vector2(textX, y), f.T.Text, Ellipsis(f.Fonts.Bold, titleSize, m.Title, textW));
         y += titleSize * 1.15f;
-        Text(f.Fonts.Regular, subSize, new Vector2(min.X + pad, y), f.T.TextMuted, Ellipsis(f.Fonts.Regular, subSize, m.Artist, innerW));
+        Text(f.Fonts.Regular, subSize, new Vector2(textX, y), f.T.TextMuted, Ellipsis(f.Fonts.Regular, subSize, m.Artist, textW));
         y += subSize * 1.2f;
         var src = m.Source.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? m.Source[..^4] : m.Source;
-        Text(f.Fonts.Regular, f.Cell * 0.11f, new Vector2(min.X + pad, y), UiTheme.Mix(f.T.TextMuted, f.T.Panel, 0.3f), src);
-        if (!f.State.Watch.Clickable) return;
+        Text(f.Fonts.Regular, f.Cell * 0.11f, new Vector2(textX, y), UiTheme.Mix(f.T.TextMuted, f.T.Panel, 0.3f), Ellipsis(f.Fonts.Regular, f.Cell * 0.11f, src, textW));
+        if (!buttons) return;
 
-        var bh = f.Cell * 0.3f;
         var gap = pad * 0.5f;
         var bw = (innerW - gap * 2) / 3f;
         var by = max.Y - pad - bh;

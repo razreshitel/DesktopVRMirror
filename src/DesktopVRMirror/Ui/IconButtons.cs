@@ -4,7 +4,7 @@ using Hexa.NET.ImGui;
 
 namespace DesktopVRMirror.Ui;
 
-public enum UiIcon { Cursor, Lock, Unlock, Through, Eye, EyeOff, Trash }
+public enum UiIcon { ClickThrough, Lock, Unlock, Through, Eye, EyeOff, Trash }
 
 // compact icon + label toggles, laser-sized
 public static class IconButtons
@@ -12,7 +12,6 @@ public static class IconButtons
     // Segoe Fluent Icons / MDL2 code points
     static string Glyph(UiIcon icon) => icon switch
     {
-        UiIcon.Cursor => "",
         UiIcon.Lock => "",
         UiIcon.Unlock => "",
         UiIcon.Through => "",
@@ -31,7 +30,8 @@ public static class IconButtons
         return MathF.Max(c.M.RowH * 1.5f, w);
     }
 
-    public static bool Draw(UiContext c, string id, UiIcon icon, string label, bool active, bool danger = false, bool enabled = true)
+    // softActive: reddish "off" state, softer than danger
+    public static bool Draw(UiContext c, string id, UiIcon icon, string label, bool active, bool danger = false, bool enabled = true, bool softActive = false, string? tooltip = null)
     {
         var size = new Vector2(Width(c, label), Height(c));
         var pos = ImGui.GetCursorScreenPos();
@@ -40,21 +40,24 @@ public static class IconButtons
         if (!enabled) ImGui.EndDisabled();
         var hovered = enabled && ImGui.IsItemHovered();
         var held = enabled && ImGui.IsItemActive();
+        if (hovered && tooltip != null) ImGui.SetTooltip(tooltip);
         var t = c.T;
-        var fill = danger ? UiTheme.Mix(t.Panel, t.Bad, 0.35f) : active ? t.Accent : UiTheme.Mix(t.Panel, t.Text, 0.08f);
+        var soft = active && softActive;
+        var fill = danger ? UiTheme.Mix(t.Panel, t.Bad, 0.35f) : soft ? UiTheme.Mix(t.Panel, t.Bad, 0.16f) : active ? t.Accent : UiTheme.Mix(t.Panel, t.Text, 0.08f);
         if (held) fill = t.Accent;
         else if (hovered) fill = UiTheme.Mix(fill, t.Text, 0.12f);
         if (!enabled) fill = UiTheme.WithAlpha(fill, 0.5f);
         var dl = ImGui.GetWindowDrawList();
         dl.AddRectFilled(pos, pos + size, Widgets.U32(fill), t.Rounding * 0.75f);
-        var col = active || held ? t.AccentText : t.Text;
+        if (soft && !held) dl.AddRect(pos, pos + size, Widgets.U32(UiTheme.Mix(t.PanelBorder, t.Bad, 0.5f)), t.Rounding * 0.75f);
+        var col = held ? t.AccentText : soft ? UiTheme.Mix(t.Text, t.Bad, 0.55f) : active ? t.AccentText : t.Text;
         if (!enabled) col = t.TextMuted;
 
         // label at the bottom, glyph in the space above
         var labelY = pos.Y + size.Y - c.M.SmallSize - c.M.Gap * 0.5f;
         var glyphSize = MathF.Round(size.Y * 0.44f);
         var glyphTop = pos.Y + (labelY - c.M.Gap * 0.6f - pos.Y - glyphSize) / 2f;
-        if (c.Fonts.HasIcons)
+        if (c.Fonts.HasIcons && icon != UiIcon.ClickThrough)
         {
             var g = Glyph(icon);
             ImGui.PushFont(c.Fonts.Icons, glyphSize);
@@ -77,8 +80,14 @@ public static class IconButtons
         var th = MathF.Max(2f, s * 0.22f);
         switch (icon)
         {
-            case UiIcon.Cursor:
-                dl.AddTriangleFilled(cen + new Vector2(-0.55f * s, -s), cen + new Vector2(-0.55f * s, 0.6f * s), cen + new Vector2(0.6f * s, 0.1f * s), col);
+            case UiIcon.ClickThrough:
+                // crossed-out mouse
+                var bodyMin = cen + new Vector2(-0.55f * s, -0.95f * s);
+                var bodyMax = cen + new Vector2(0.55f * s, 0.95f * s);
+                dl.AddRect(bodyMin, bodyMax, col, 0.55f * s, ImDrawFlags.RoundCornersAll, th);
+                dl.AddLine(new Vector2(cen.X, bodyMin.Y), new Vector2(cen.X, cen.Y - 0.15f * s), col, th);
+                dl.AddLine(new Vector2(bodyMin.X, cen.Y - 0.15f * s), new Vector2(bodyMax.X, cen.Y - 0.15f * s), col, th);
+                dl.AddLine(cen + new Vector2(-1.05f * s, 1.05f * s), cen + new Vector2(1.05f * s, -1.05f * s), col, th * 1.3f);
                 break;
             case UiIcon.Lock:
             case UiIcon.Unlock:

@@ -66,6 +66,10 @@ public sealed class QualityPage
             var pause = q.PauseHidden;
             if (Widgets.ToggleRow(c, "##pause", "Не захватывать невидимые окна", ref pause, null, true, 0, rowH)) Set(c, q with { PauseHidden = pause });
             Hint(c, "Скрытые окна, окна на руке, когда рука отвёрнута, и режим «Скрыть все» не тратят видеокарту.");
+            Widgets.Space(c, 0.5f);
+            var cursor = q.ShowCursor;
+            if (Widgets.ToggleRow(c, "##cursor", "Показывать курсор мыши на окнах", ref cursor, null, true, 0, rowH)) Set(c, q with { ShowCursor = cursor });
+            Hint(c, "Для всех окон и мониторов сразу.");
         }
         Widgets.EndPanel();
     }

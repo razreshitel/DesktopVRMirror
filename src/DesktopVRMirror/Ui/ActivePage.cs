@@ -14,6 +14,7 @@ public sealed class ActivePage
     static readonly string[] PresetNames = { "Свой", "Часы", "Предплечье", "Над ладонью" };
 
     string? _selOverlay;
+    bool _envThrough;
     SourceKind _pendingKind;
     string? _pendingSource;
 
@@ -197,12 +198,18 @@ public sealed class ActivePage
         Widgets.Space(c, 0.25f);
 
         // header toggles
+        if (!_envThrough && Environment.GetEnvironmentVariable("DVRM_UI_THROUGH") == "1")
+        {
+            // screenshots: click-through on
+            _envThrough = true;
+            c.Backend.UpdateOverlay(new OverlayPatch(ov.Id, ClickThrough: true));
+        }
         var gap = c.M.Gap * 0.5f;
         if (IconButtons.Draw(c, "##hidden", ov.Hidden ? UiIcon.EyeOff : UiIcon.Eye, ov.Hidden ? "Показать" : "Скрыть", ov.Hidden))
             c.Backend.UpdateOverlay(new OverlayPatch(ov.Id, Hidden: !ov.Hidden));
         ImGui.SameLine(0, gap);
-        if (IconButtons.Draw(c, "##cursor", UiIcon.Cursor, "Курсор", ov.Cursor))
-            c.Backend.UpdateOverlay(new OverlayPatch(ov.Id, Cursor: !ov.Cursor));
+        if (IconButtons.Draw(c, "##through", UiIcon.ClickThrough, "Сквозь", ov.ClickThrough, softActive: true, tooltip: "Клики сквозь окно"))
+            c.Backend.UpdateOverlay(new OverlayPatch(ov.Id, ClickThrough: !ov.ClickThrough));
         ImGui.SameLine(0, gap);
         if (IconButtons.Draw(c, "##locked", ov.Locked ? UiIcon.Lock : UiIcon.Unlock, "Замок", ov.Locked))
             c.Backend.UpdateOverlay(new OverlayPatch(ov.Id, Locked: !ov.Locked));

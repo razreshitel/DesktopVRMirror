@@ -84,9 +84,61 @@ public sealed class MonitorPage
     static string SourceName(BatterySource src) => src switch
     {
         BatterySource.PicoLog => "лог Pico",
-        BatterySource.Adb => "ADB",
+        BatterySource.Adb => "adb",
         _ => "OpenVR",
     };
+
+    static (string Text, Vector4 Color) AdbText(UiContext c, AdbState a) => a switch
+    {
+        AdbState.Ok => ("adb: работает", c.T.Good),
+        AdbState.NotFound => ("adb не найден", c.T.Bad),
+        AdbState.NoDevice => ("adb: шлем не подключён по adb", c.T.Warn),
+        AdbState.Unauthorized => ("adb: разреши отладку в шлеме", c.T.Warn),
+        _ => ("adb: выключено", c.T.TextMuted),
+    };
+
+    readonly byte[] _adbBuf = new byte[512];
+    bool _adbLoaded;
+
+    string AdbBufText()
+    {
+        var n = Array.IndexOf(_adbBuf, (byte)0);
+        return System.Text.Encoding.UTF8.GetString(_adbBuf, 0, n < 0 ? _adbBuf.Length : n).Trim();
+    }
+
+    // adb battery source
+    unsafe void DrawAdb(UiContext c)
+    {
+        var m = c.State.Monitor;
+        if (!_adbLoaded)
+        {
+            _adbLoaded = true;
+            var bytes = System.Text.Encoding.UTF8.GetBytes(m.AdbPath ?? "");
+            Array.Copy(bytes, _adbBuf, Math.Min(bytes.Length, _adbBuf.Length - 1));
+        }
+        Widgets.Space(c, 0.25f);
+        var adb = m.AdbBattery;
+        if (Widgets.ToggleRow(c, "##adb", "Заряд шлема через adb", ref adb, "Если лог Pico Connect молчит", true, 0, c.M.RowH))
+            c.Backend.SetMonitor(m with { AdbBattery = adb });
+        var (text, color) = AdbText(c, c.State.Adb);
+        Widgets.Dot(c, color);
+        Widgets.Colored(color, text);
+        var labelW = c.IsDashboard ? 130f : 100f;
+        var y = ImGui.GetCursorPosY();
+        ImGui.SetCursorPosY(y + ImGui.GetStyle().FramePadding.Y);
+        ImGui.TextUnformatted("Путь к adb");
+        ImGui.SetCursorPos(new Vector2(ImGui.GetCursorPosX() + labelW, y));
+        ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X);
+        bool changed;
+        fixed (byte* p = _adbBuf)
+            changed = ImGui.InputTextWithHint("##adbpath", "авто: PATH или Android SDK", p, (nuint)_adbBuf.Length, ImGuiInputTextFlags.None);
+        if (changed)
+        {
+            var path = AdbBufText();
+            c.Backend.SetMonitor(m with { AdbPath = path.Length == 0 ? null : path });
+        }
+        Hint(c, "Пусто: ищется в PATH и Android SDK. Нужна отладка по USB или Wi-Fi в шлеме.");
+    }
 
     static string Age(DateTime at)
     {
@@ -96,7 +148,7 @@ public sealed class MonitorPage
         return $"{sec / 60:0} мин назад";
     }
 
-    static void DrawBatteries(UiContext c)
+    void DrawBatteries(UiContext c)
     {
         var s = c.State;
         if (!Widgets.BeginPanel(c, "##mbat"))
@@ -127,6 +179,7 @@ public sealed class MonitorPage
             Widgets.Space(c, 0.4f);
             ImGui.PopID();
         }
+        DrawAdb(c);
         Widgets.EndPanel();
     }
 
@@ -145,6 +198,18 @@ public sealed class MonitorPage
         var bat = m.BatteryToasts;
         if (Widgets.ToggleRow(c, "##battoast", "Уведомление при низком заряде", ref bat, null, true, 0, rowH))
             c.Backend.SetMonitor(m with { BatteryToasts = bat });
+        // per device kind, under the master
+        var indent = c.M.Gap * 2;
+        var subW = ImGui.GetContentRegionAvail().X - indent;
+        var subH = c.M.RowH * 0.7f;
+        ImGui.SetCursorPosX(ImGui.GetCursorPosX() + indent);
+        var hmd = m.HmdBatteryToasts;
+        if (Widgets.ToggleRow(c, "##hmdtoast", "Шлем", ref hmd, null, bat, subW, subH))
+            c.Backend.SetMonitor(m with { HmdBatteryToasts = hmd });
+        ImGui.SetCursorPosX(ImGui.GetCursorPosX() + indent);
+        var ctl = m.ControllerBatteryToasts;
+        if (Widgets.ToggleRow(c, "##ctltoast", "Контроллеры", ref ctl, null, bat, subW, subH))
+            c.Backend.SetMonitor(m with { ControllerBatteryToasts = ctl });
         var warn = (float)m.BatteryWarnPct;
         if (Widgets.StepSliderRow(c, "##warn", "Предупредить", ref warn, 5f, 60f, 1f, "%.0f %%", labelW))
             c.Backend.SetMonitor(m with { BatteryWarnPct = (int)warn, BatteryCriticalPct = Math.Min(m.BatteryCriticalPct, (int)warn - 1) });
