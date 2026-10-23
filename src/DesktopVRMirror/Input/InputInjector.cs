@@ -17,7 +17,10 @@ static class InputInjector
     static readonly HashSet<string> NotchClasses = new() { "ConsoleWindowClass", "CASCADIA_HOSTING_WINDOW_CLASS", "PseudoConsoleWindow" };
 
     // apps that drop partial wheel deltas
-    public static bool NotchOnly(IntPtr hwnd)
+    public static bool NotchOnly(IntPtr hwnd) => IsConsole(hwnd);
+
+    // conhost or Windows Terminal
+    public static bool IsConsole(IntPtr hwnd)
     {
         if (hwnd == IntPtr.Zero) return false;
         var root = GetAncestor(hwnd, 2);

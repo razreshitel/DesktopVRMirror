@@ -49,7 +49,9 @@ sealed class FocusWatcher : IDisposable
             var title = Capture.WindowSource.TitleOf(fg);
             var ct = e.Properties.ControlType.ValueOrDefault;
             var listLike = ct is ControlType.ListItem or ControlType.List or ControlType.MenuItem or ControlType.Menu or ControlType.DataItem;
-            Changed?.Invoke(new FocusInfo(IsEdit(e), fg, title, fromVr, listLike));
+            // consoles expose a read-only Document
+            var edit = IsEdit(e) || (InputInjector.IsConsole(fg) && e.Properties.IsKeyboardFocusable.ValueOrDefault);
+            Changed?.Invoke(new FocusInfo(edit, fg, title, fromVr, listLike));
         }
         catch
         {

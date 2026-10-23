@@ -82,13 +82,13 @@ static class SelfTest
             Keyboard = KeyboardSettings.Default with { Position = new Vector3(1, 2, 3), PositionSaved = true, Output = KeyboardOutput.VrcChatbox },
             Monitor = MonitorSettings.Default with { AdbPath = "C:\adb" },
         };
-        st.Watch = st.Watch with { Poke = false };
+        st.Watch = st.Watch with { TouchPress = true };
         var back = System.Text.Json.JsonSerializer.Deserialize<Settings>(System.Text.Json.JsonSerializer.Serialize(st, SettingsStore.Json), SettingsStore.Json)!;
         Check("watch locked survives save", back.Watch.Locked == false);
         Check($"watch offset survives save {back.Watch.Offset}", Near(back.Watch.Offset, st.Watch.Offset, 1e-4f) && Near(back.Watch.RotationDeg, st.Watch.RotationDeg, 1e-3f));
         Check($"keyboard position survives save {back.Keyboard.Position}", Near(back.Keyboard.Position, new Vector3(1, 2, 3), 1e-4f) && back.Keyboard.PositionSaved);
 
-        Check("chatbox mode survives save", back.Keyboard.Output == KeyboardOutput.VrcChatbox && back.Monitor.AdbPath == "C:\adb" && !back.Watch.Poke);
+        Check("chatbox mode survives save", back.Keyboard.Output == KeyboardOutput.VrcChatbox && back.Monitor.AdbPath == "C:\adb" && back.Watch.TouchPress);
 
         // watch grid grows from top-left
         foreach (var hand in new[] { AnchorKind.LeftHand, AnchorKind.RightHand })

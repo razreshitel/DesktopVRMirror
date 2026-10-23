@@ -42,7 +42,7 @@ sealed class WatchOverlay : IMovable, IDisposable
     public ulong Handle => _overlay.Handle;
     public bool AcceptsLaser => _shown && _s.Enabled && _s.Clickable && _fade > 0.5f;
     public bool AlwaysActive => true;
-    public bool Pokeable => _s.Poke;
+    public bool Pokeable => _s.TouchPress;
     public AnchorKind Anchor => _s.Hand;
     public float AspectHW => _rows / (float)_cols;
     public bool Visible => _shown;

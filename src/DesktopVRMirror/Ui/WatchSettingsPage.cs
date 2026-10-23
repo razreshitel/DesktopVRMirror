@@ -117,9 +117,9 @@ public sealed class WatchSettingsPage
             Widgets.MutedWrapped(c, "Выключено: часы можно схватить grip'ом лазером другой руки и передвинуть по руке, курок + стик меняет размер");
             ImGui.PopFont();
 
-            var poke = w.Poke;
+            var poke = w.TouchPress;
             if (Widgets.ToggleRow(c, "##poke", "Нажатие касанием другого контроллера", ref poke, "Выключено: только лазером", true, 0, c.M.RowH))
-                Set(c, w with { Poke = poke });
+                Set(c, w with { TouchPress = poke });
         }
         Widgets.EndPanel();
 

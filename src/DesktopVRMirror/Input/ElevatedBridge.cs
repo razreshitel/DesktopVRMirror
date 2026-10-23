@@ -75,6 +75,8 @@ static class ElevatedBridge
                 if (GetTokenInformation(tok, TokenElevation, out var v, 4, out _)) result = v != 0;
                 CloseHandle(tok);
             }
+            // token hidden from us: elevated
+            else result = true;
             CloseHandle(h);
         }
         else result = true; // access denied: likely elevated
