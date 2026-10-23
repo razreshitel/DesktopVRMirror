@@ -23,8 +23,17 @@ public sealed class InputPage
         ("Стик 1 с", "клик сквозь все окна"),
     };
 
+    bool _hooked;
+
     public void Draw(UiContext c)
     {
+        if (!_hooked)
+        {
+            // screenshot hook
+            _hooked = true;
+            if (Environment.GetEnvironmentVariable("DVRM_UI_LASER") == "dbl")
+                Set(c, c.State.Input.Options with { LaserMode = LaserMode.DoubleClick });
+        }
         Widgets.Heading(c, "Ввод");
         Widgets.Space(c, 0.5f);
 
@@ -84,6 +93,14 @@ public sealed class InputPage
             Widgets.Section(c, "ЛАЗЕР");
             var m = Widgets.Segmented(c, "mode", LaserModes, (int)o.LaserMode);
             if (m >= 0) Set(c, o with { LaserMode = (LaserMode)m });
+            if (o.LaserMode == LaserMode.DoubleClick)
+            {
+                // only meaningful in double-click mode
+                var action = c.Backend.Actions.Get(ActionIds.ToggleInteract);
+                var on = action?.IsActive?.Invoke() ?? c.State.Input.InteractMode;
+                if (Widgets.ToggleRow(c, "##interact", "Режим взаимодействия", ref on, "Включает и выключает лазеры, то же делает двойной клик по стику", action != null, 0, c.M.RowH))
+                    action?.Invoke();
+            }
 
             Widgets.Space(c, 0.5f);
             var p = Widgets.Segmented(c, "pose", PoseNames, (int)o.PointerPose);
@@ -190,17 +207,22 @@ public sealed class InputPage
 
     static void DrawHelp(UiContext c)
     {
-        var keyW = c.IsDashboard ? 250f : 190f;
         if (Widgets.BeginPanel(c, "##help"))
         {
             Widgets.Section(c, "УПРАВЛЕНИЕ");
             Widgets.Small(c, "Переназначается в SteamVR Input");
             Widgets.Space(c, 0.25f);
+            // key column fits widest key
+            ImGui.PushFont(c.Fonts.Bold, c.M.FontSize);
+            var keyW = Help.Max(h => ImGui.CalcTextSize(h.Key).X) + c.M.Gap;
+            ImGui.PopFont();
+            var x0 = ImGui.GetCursorPosX();
+            var valW = ImGui.GetContentRegionAvail().X - keyW;
             foreach (var (key, what) in Help)
             {
                 Widgets.Bold(c, key);
-                ImGui.SameLine(keyW);
-                Widgets.Muted(c, what);
+                ImGui.SameLine(x0 + keyW);
+                Widgets.Muted(c, Widgets.Ellipsis(what, valW));
             }
         }
         Widgets.EndPanel();

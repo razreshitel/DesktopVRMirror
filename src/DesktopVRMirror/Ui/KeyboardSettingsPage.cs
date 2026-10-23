@@ -56,6 +56,26 @@ public sealed class KeyboardSettingsPage
         ImGui.PopFont();
     }
 
+    // path on its own line
+    static void SmallPath(UiContext c, string label, string path)
+    {
+        ImGui.PushFont(c.Fonts.Regular, c.M.SmallSize);
+        ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(c.M.ItemSpacing.X, c.M.ItemSpacing.Y * 0.3f));
+        Widgets.Muted(c, label);
+        var maxW = ImGui.GetContentRegionAvail().X;
+        var parts = path.Split('\\').ToList();
+        var shown = path;
+        // drop middle folders
+        while (ImGui.CalcTextSize(shown).X > maxW && parts.Count > 3)
+        {
+            parts.RemoveAt(parts.Count / 2);
+            shown = string.Join('\\', parts.Take(parts.Count / 2)) + "\\...\\" + string.Join('\\', parts.Skip(parts.Count / 2));
+        }
+        Widgets.Muted(c, Widgets.Ellipsis(shown, maxW));
+        ImGui.PopStyleVar();
+        ImGui.PopFont();
+    }
+
     void DrawSettings(UiContext c, KeyboardSettings k)
     {
         var formats = KeyboardData.Formats.All;
@@ -71,7 +91,7 @@ public sealed class KeyboardSettingsPage
                 var idx = formats.ToList().FindIndex(f => f.Id == k.FormatId);
                 var pick = Widgets.Segmented(c, "format", names, idx);
                 if (pick >= 0) Set(c, k with { FormatId = formats[pick].Id, AspectHW = KeyboardRenderer.AspectHW(formats[pick]) });
-                SmallWrapped(c, "Формат одинаков для всех языков. Свои форматы: " + Path.Combine(KeyboardData.UserDir, "formats"));
+                SmallPath(c, "Формат одинаков для всех языков. Свои форматы:", Path.Combine(KeyboardData.UserDir, "formats"));
             }
             Widgets.Space(c, 0.5f);
             if (Widgets.BigButton(c, k.Language != null && c.State.KeyboardStatus.Visible ? "Скрыть клавиатуру" : "Показать клавиатуру", c.IsDashboard ? 260 : 210, accent: true))
@@ -144,7 +164,7 @@ public sealed class KeyboardSettingsPage
             }
             SmallWrapped(c, "Сканкоды: для игр и программ без Unicode-ввода, нужна синхронизация раскладки Windows.");
             SmallWrapped(c, "Ctrl+Shift или Alt+Shift с клавиатуры уходят в Windows как обычно; подпись языка при этом переключается на следующий включённый (предположение, Windows не сообщает свою раскладку).");
-            SmallWrapped(c, "Свои языки: " + Path.Combine(KeyboardData.UserDir, "languages") + ", образец example-de.json");
+            SmallPath(c, "Свои языки (образец example-de.json):", Path.Combine(KeyboardData.UserDir, "languages"));
         }
         Widgets.EndPanel();
 
