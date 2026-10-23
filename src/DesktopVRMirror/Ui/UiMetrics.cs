@@ -22,6 +22,24 @@ public sealed class UiMetrics
 
     public static UiMetrics For(UiSurfaceKind kind) => kind == UiSurfaceKind.Dashboard ? Dashboard : Desktop;
 
+    // user interface scale
+    public UiMetrics Scaled(float k) => MathF.Abs(k - 1f) < 0.001f ? this : new UiMetrics
+    {
+        FontSize = MathF.Round(FontSize * k),
+        HeadingSize = MathF.Round(HeadingSize * k),
+        SmallSize = MathF.Round(SmallSize * k),
+        Pad = MathF.Round(Pad * k),
+        Gap = MathF.Round(Gap * k),
+        RowH = MathF.Round(RowH * k),
+        NavW = MathF.Round(NavW * k),
+        ToggleW = MathF.Round(ToggleW * k),
+        ToggleH = MathF.Round(ToggleH * k),
+        GrabMinSize = MathF.Round(GrabMinSize * k),
+        ScrollbarSize = MathF.Round(ScrollbarSize * k),
+        FramePadding = FramePadding * k,
+        ItemSpacing = ItemSpacing * k,
+    };
+
     // laser in VR, big targets
     public static readonly UiMetrics Dashboard = new()
     {

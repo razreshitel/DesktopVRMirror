@@ -80,6 +80,7 @@ public sealed class WatchRenderer
             case WatchCatalog.BatteryRight: DrawBattery(f, min, max, BatteryDevice.RightController, "Правый"); break;
             case WatchCatalog.AddWindow: DrawAddWindow(f, min, max); break;
             case WatchCatalog.WatchLock: DrawWatchLock(f, min, max); break;
+            case WatchCatalog.Media: DrawMedia(f, w, min, max); break;
             case WatchCatalog.Selected: DrawSelected(f, w, min, max); break;
             default:
                 if (WatchCatalog.ActionOf(w.Type) is { } actionId) DrawActionButton(f, min, max, actionId);
@@ -409,6 +410,55 @@ public sealed class WatchRenderer
             var x0 = min.X + i * bw;
             var top = max.Y - MathF.Max(1f, h * frac);
             dl.AddRectFilled(new Vector2(x0, top), new Vector2(x0 + bw * 0.8f, max.Y), U32(UiTheme.WithAlpha(col, i == n - 1 ? 1f : 0.55f)));
+        }
+    }
+
+    // now playing + transport buttons
+    void DrawMedia(Frame f, WatchWidget w, Vector2 min, Vector2 max)
+    {
+        Tile(f, min, max);
+        var m = f.State.Media;
+        var pad = f.Cell * 0.08f;
+        var innerW = max.X - min.X - pad * 2;
+        if (!m.HasSession)
+        {
+            Text(f.Fonts.Regular, f.Cell * 0.14f, min + new Vector2(pad, pad * 0.8f), f.T.TextMuted, "Медиа");
+            WrappedCentered(f.Fonts.Regular, f.Cell * 0.15f, (min + max) / 2f, innerW, f.T.TextMuted, "нет воспроизведения");
+            return;
+        }
+        var titleSize = f.Cell * 0.17f;
+        var subSize = f.Cell * 0.13f;
+        var y = min.Y + pad * 0.8f;
+        Text(f.Fonts.Bold, titleSize, new Vector2(min.X + pad, y), f.T.Text, Ellipsis(f.Fonts.Bold, titleSize, m.Title, innerW));
+        y += titleSize * 1.15f;
+        Text(f.Fonts.Regular, subSize, new Vector2(min.X + pad, y), f.T.TextMuted, Ellipsis(f.Fonts.Regular, subSize, m.Artist, innerW));
+        y += subSize * 1.2f;
+        var src = m.Source.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? m.Source[..^4] : m.Source;
+        Text(f.Fonts.Regular, f.Cell * 0.11f, new Vector2(min.X + pad, y), UiTheme.Mix(f.T.TextMuted, f.T.Panel, 0.3f), src);
+        if (!f.State.Watch.Clickable) return;
+
+        var bh = f.Cell * 0.3f;
+        var gap = pad * 0.5f;
+        var bw = (innerW - gap * 2) / 3f;
+        var by = max.Y - pad - bh;
+        var glyphs = f.Fonts.HasIcons
+            ? new[] { "", m.Playing ? "" : "", "" }
+            : new[] { "|<", m.Playing ? "||" : ">", ">|" };
+        var ids = new[] { ActionIds.MediaPrevious, ActionIds.MediaPlayPause, ActionIds.MediaNext };
+        var dl = ImGui.GetWindowDrawList();
+        for (var i = 0; i < 3; i++)
+        {
+            var bmin = new Vector2(min.X + pad + i * (bw + gap), by);
+            var bmax = bmin + new Vector2(bw, bh);
+            ImGui.PushID(i);
+            var (clicked, hovered, held) = Hit(f, "##m", bmin, bmax);
+            ImGui.PopID();
+            var fill = held ? f.T.Accent : UiTheme.Mix(f.T.Panel, f.T.Text, hovered ? 0.16f : 0.08f);
+            dl.AddRectFilled(bmin, bmax, U32(fill), f.Cell * 0.07f);
+            var col = held ? f.T.AccentText : f.T.Text;
+            var font = f.Fonts.HasIcons ? f.Fonts.Icons : f.Fonts.Bold;
+            Centered(font, bh * (f.Fonts.HasIcons ? 0.55f : 0.5f), (bmin + bmax) / 2f, col, glyphs[i]);
+            if (clicked) f.Backend.Actions.Invoke(ids[i]);
         }
     }
 

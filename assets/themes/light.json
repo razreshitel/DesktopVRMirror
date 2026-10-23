@@ -1,0 +1,25 @@
+{
+  "id": "light",
+  "name": "Светлая",
+  "rounding": 8,
+  "panelAlpha": 1.0,
+  "colors": {
+    "bg": "#E9ECF1",
+    "panel": "#FFFFFF",
+    "panelBorder": "#CBD1DA",
+    "text": "#1B1F26",
+    "textMuted": "#5E6675",
+    "accent": "#2563EB",
+    "accentText": "#FFFFFF",
+    "good": "#1F8A4C",
+    "warn": "#A8690F",
+    "bad": "#C62828",
+    "keyBg": "#F3F5F8",
+    "keyBgPressed": "#2563EB",
+    "keyText": "#1B1F26",
+    "keyModBg": "#DFE4EC",
+    "laser": "#2563EB",
+    "cursor": "#1B1F26",
+    "toastBg": "#FFFFFF"
+  }
+}

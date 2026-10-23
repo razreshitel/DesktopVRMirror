@@ -123,7 +123,8 @@ public sealed class ThemeStore
                     Log.Warn($"Theme {path}: token {tok} missing, using graphite");
             var rounding = Math.Clamp(dto.Rounding ?? UiTheme.Fallback.Rounding, 0f, 24f);
             var alpha = Math.Clamp(dto.PanelAlpha ?? UiTheme.Fallback.PanelAlpha, 0.1f, 1f);
-            return new UiTheme(id, name, rounding, alpha, builtIn, colors);
+            var border = Math.Clamp(dto.BorderWidth ?? 1f, 0f, 6f);
+            return new UiTheme(id, name, rounding, alpha, builtIn, colors) { BorderWidth = border };
         }
         catch (Exception ex)
         {
@@ -138,6 +139,7 @@ public sealed class ThemeStore
         [JsonPropertyName("name")] public string? Name { get; set; }
         [JsonPropertyName("rounding")] public float? Rounding { get; set; }
         [JsonPropertyName("panelAlpha")] public float? PanelAlpha { get; set; }
+        [JsonPropertyName("borderWidth")] public float? BorderWidth { get; set; }
         [JsonPropertyName("colors")] public Dictionary<string, string>? Colors { get; set; }
     }
 }

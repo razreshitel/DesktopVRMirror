@@ -17,7 +17,6 @@ public sealed class WatchSettingsPage
     const int MaxCols = 6, MaxRows = 4;
 
     readonly WatchRenderer _preview = new();
-    string? _presetChoice;
     int _selWidget = -1;
     (int X, int Y)? _selCell;
     string? _note;
@@ -155,37 +154,7 @@ public sealed class WatchSettingsPage
         Widgets.EndPanel();
 
         Widgets.Space(c);
-        if (Widgets.BeginPanel(c, "##wpreset"))
-        {
-            Widgets.SectionLabel(c, "ПРЕСЕТ");
-            var presets = WatchPresets.All;
-            var choiceId = _presetChoice ?? w.PresetId;
-            var idx = -1;
-            for (var i = 0; i < presets.Count; i++)
-                if (presets[i].Id == choiceId) idx = i;
-            var names = presets.Select(p => p.Name).ToArray();
-            var pick = Widgets.Segmented(c, "preset", names, idx);
-            if (pick >= 0) _presetChoice = presets[pick].Id;
-            var chosen = WatchPresets.Find(_presetChoice ?? w.PresetId);
-            Widgets.MutedWrapped(c, chosen.Description + (chosen.Clickable ? " Кликабельные." : " Некликабельные."));
-            Widgets.Space(c, 0.5f);
-            if (Widgets.BigButton(c, "Применить", c.IsDashboard ? 220 : 170, accent: true))
-            {
-                Set(c, WatchPresets.Apply(w, chosen));
-                c.Backend.SetWatchPage(0);
-                _selWidget = -1;
-                _selCell = null;
-            }
-            if (chosen.Id != w.PresetId)
-            {
-                ImGui.SameLine(0, c.M.Gap);
-                Widgets.Small(c, "Сейчас: " + WatchPresets.Find(w.PresetId).Name);
-            }
-        }
-        Widgets.EndPanel();
-
-        Widgets.Space(c);
-        DrawUserPresets(c);
+        DrawPresets(c, w);
     }
 
     readonly byte[] _nameBuf = new byte[96];
@@ -196,16 +165,25 @@ public sealed class WatchSettingsPage
         return System.Text.Encoding.UTF8.GetString(_nameBuf, 0, n < 0 ? _nameBuf.Length : n).Trim();
     }
 
-    unsafe void DrawUserPresets(UiContext c)
+    void ApplyWatch(UiContext c, WatchSettings next)
     {
-        if (!Widgets.BeginPanel(c, "##wuser"))
+        Set(c, next);
+        c.Backend.SetWatchPage(0);
+        _selWidget = -1;
+        _selCell = null;
+    }
+
+    // built-ins in one row, user presets below
+    unsafe void DrawPresets(UiContext c, WatchSettings w)
+    {
+        if (!Widgets.BeginPanel(c, "##wpresets"))
         {
             Widgets.EndPanel();
             return;
         }
-        Widgets.SectionLabel(c, "МОИ ПРЕСЕТЫ");
+        Widgets.SectionLabel(c, "ПРЕСЕТЫ");
         ImGui.PushFont(c.Fonts.Regular, c.M.SmallSize);
-        Widgets.MutedWrapped(c, "Сохраняются раскладка, сетка, кликабельность, размер, смещение и поворот на руке.");
+        Widgets.MutedWrapped(c, "Свой пресет сохраняет раскладку, сетку, кликабельность, размер, смещение и поворот на руке.");
         ImGui.PopFont();
         Widgets.Space(c, 0.25f);
 
@@ -213,7 +191,7 @@ public sealed class WatchSettingsPage
         var avail = ImGui.GetContentRegionAvail().X;
         ImGui.SetNextItemWidth(avail - btnW - c.M.Gap);
         fixed (byte* p = _nameBuf)
-            ImGui.InputTextWithHint("##pname", "Название пресета", p, (nuint)_nameBuf.Length, ImGuiInputTextFlags.None);
+            ImGui.InputTextWithHint("##pname", "Название нового пресета", p, (nuint)_nameBuf.Length, ImGuiInputTextFlags.None);
         ImGui.SameLine(0, c.M.Gap);
         var name = NameText();
         if (Widgets.BigButton(c, "Сохранить текущие", btnW, accent: true, enabled: name.Length > 0))
@@ -221,23 +199,38 @@ public sealed class WatchSettingsPage
             c.Backend.SaveWatchPreset(name);
             Array.Clear(_nameBuf);
         }
+        Widgets.Space(c, 0.5f);
+
+        // built-in cards
+        var builtIns = WatchPresets.All;
+        var cardW = (avail - c.M.Gap * (builtIns.Count - 1)) / builtIns.Count;
+        var x0 = ImGui.GetCursorPosX();
+        var y0 = ImGui.GetCursorPosY();
+        for (var i = 0; i < builtIns.Count; i++)
+        {
+            var bp = builtIns[i];
+            var x = x0 + i * (cardW + c.M.Gap);
+            ImGui.PushID(bp.Id);
+            ImGui.SetCursorPos(new Vector2(x, y0));
+            Widgets.Bold(c, Widgets.Ellipsis(bp.Name, cardW));
+            ImGui.SetCursorPos(new Vector2(x, y0 + c.M.FontSize + 2));
+            Widgets.Small(c, bp.Id == w.PresetId ? "Текущий" : "Встроенный");
+            ImGui.SetCursorPos(new Vector2(x, y0 + c.M.FontSize + c.M.SmallSize + c.M.Gap));
+            if (Widgets.BigButton(c, "Применить", cardW, accent: bp.Id == w.PresetId)) ApplyWatch(c, WatchPresets.Apply(w, bp));
+            ImGui.PopID();
+        }
+        Widgets.Space(c, 0.5f);
 
         var presets = c.State.WatchUserPresets;
-        Widgets.Space(c, 0.5f);
-        if (presets.Count == 0) Widgets.Small(c, "Пока нет сохранённых пресетов");
+        if (presets.Count == 0) Widgets.Small(c, "Своих пресетов пока нет");
         foreach (var p in presets)
         {
             ImGui.PushID(p.Name);
-            var w = ImGui.GetContentRegionAvail().X;
-            Widgets.Bold(c, Widgets.Ellipsis(p.Name, w));
-            var bw = (w - c.M.Gap * 2) / 3f;
-            if (Widgets.BigButton(c, "Применить", bw, accent: true))
-            {
-                Set(c, p.Watch);
-                c.Backend.SetWatchPage(0);
-                _selWidget = -1;
-                _selCell = null;
-            }
+            var wdt = ImGui.GetContentRegionAvail().X;
+            Widgets.Bold(c, Widgets.Ellipsis(p.Name, wdt));
+            Widgets.Small(c, "Свой");
+            var bw = (wdt - c.M.Gap * 2) / 3f;
+            if (Widgets.BigButton(c, "Применить", bw, accent: true)) ApplyWatch(c, p.Watch);
             ImGui.SameLine(0, c.M.Gap);
             // overwrite with current watch
             if (Widgets.BigButton(c, "Сохранить", bw)) c.Backend.SaveWatchPreset(p.Name);

@@ -1,0 +1,25 @@
+{
+  "id": "neon",
+  "name": "Неон",
+  "rounding": 10,
+  "panelAlpha": 1.0,
+  "colors": {
+    "bg": "#07060B",
+    "panel": "#121018",
+    "panelBorder": "#2E2742",
+    "text": "#F2ECFF",
+    "textMuted": "#9D93B8",
+    "accent": "#A855F7",
+    "accentText": "#FFFFFF",
+    "good": "#4ADE80",
+    "warn": "#FACC15",
+    "bad": "#FB7185",
+    "keyBg": "#181424",
+    "keyBgPressed": "#EC4899",
+    "keyText": "#F2ECFF",
+    "keyModBg": "#241E36",
+    "laser": "#EC4899",
+    "cursor": "#F2ECFF",
+    "toastBg": "#121018"
+  }
+}

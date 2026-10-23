@@ -38,6 +38,8 @@ public sealed class UiTheme
     public float PanelAlpha { get; }
     public bool BuiltIn { get; }
     public IReadOnlyDictionary<string, Vector4> Colors { get; }
+    // panel border, px
+    public float BorderWidth { get; init; } = 1f;
 
     public UiTheme(string id, string name, float rounding, float panelAlpha, bool builtIn, IReadOnlyDictionary<string, Vector4> colors)
     {
