@@ -102,7 +102,7 @@ public sealed record AppState(
     public static readonly AppState Empty = new(
         Array.Empty<OverlayView>(), Array.Empty<MonitorInfo>(),
         new VrStatus(VrConnection.Disconnected, null, false, 0),
-        false, false, "graphite");
+        false, false, "midnight");
 }
 
 public sealed record WindowInfo(

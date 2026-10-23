@@ -68,7 +68,7 @@ sealed class SavedLayout
 sealed class Settings
 {
     public int Version { get; set; } = 1;
-    public string Theme { get; set; } = "graphite";
+    public string Theme { get; set; } = "midnight";
     public bool AllLocked { get; set; }
     public bool AllClickThrough { get; set; }
     public Dictionary<string, OverlaySettings> Monitors { get; set; } = new();
