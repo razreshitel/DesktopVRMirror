@@ -63,6 +63,9 @@ public sealed record KeyboardStatus(
     // OSC send failed
     public string? ChatboxError { get; init; }
 
+    // Windows Caps Lock toggle
+    public bool CapsLock { get; init; }
+
     public static readonly KeyboardStatus Hidden = new(false, null, false, false);
 }
 

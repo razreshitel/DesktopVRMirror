@@ -235,5 +235,6 @@ sealed partial class App
     {
         ChatboxDraft = _draft,
         ChatboxError = ChatboxMode ? _osc.LastError : null,
+        CapsLock = (Native.GetKeyState(0x14) & 1) != 0,
     };
 }
