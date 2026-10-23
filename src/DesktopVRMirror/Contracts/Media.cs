@@ -8,6 +8,9 @@ public sealed record MediaInfo(
     string Source,
     bool Playing)
 {
+    // album art, null: none
+    public ImageData? Art { get; init; }
+
     public static readonly MediaInfo None = new(false, "", "", "", false);
 }
 

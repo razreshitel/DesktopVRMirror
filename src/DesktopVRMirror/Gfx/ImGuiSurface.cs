@@ -88,6 +88,7 @@ sealed class ImGuiSurface : IDisposable
         while (_input.TryDequeue(out var e)) e.Apply(io);
 
         ImGui.NewFrame();
+        ImGuiRenderer.Current = _renderer;
         try
         {
             _ui.Draw(new UiFrame(backend, Kind, width, height, io.DeltaTime, now));
@@ -96,6 +97,7 @@ sealed class ImGuiSurface : IDisposable
         {
             Log.Error("UI draw", ex);
         }
+        finally { ImGuiRenderer.Current = null; }
         ImGui.Render();
         _renderer.Render(ImGui.GetDrawData(), rtv, width, height, new Color4(0, 0, 0, 0));
         WantTextInput = io.WantTextInput;

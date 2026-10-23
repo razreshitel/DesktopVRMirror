@@ -90,6 +90,7 @@ public sealed record AppState(
     public WatchStatus WatchStatus { get; init; } = new(false, false, 0);
     public VrStats Stats { get; init; } = VrStats.Empty;
     public IReadOnlyList<BatteryInfo> Batteries { get; init; } = Array.Empty<BatteryInfo>();
+    public AdbState Adb { get; init; } = AdbState.Off;
 
     // last window the laser was on
     public string? SelectedOverlayId { get; init; }

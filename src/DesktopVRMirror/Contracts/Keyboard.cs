@@ -4,6 +4,9 @@ namespace DesktopVRMirror.Contracts;
 
 public enum KeyboardAutoShow { Always, AfterVrClick, Never }
 
+// Window: active window; VrcChatbox: VRChat OSC chatbox
+public enum KeyboardOutput { Window, VrcChatbox }
+
 // formats and languages are frontend data (ids are file ids)
 public sealed record KeyboardSettings(
     string FormatId,
@@ -33,6 +36,14 @@ public sealed record KeyboardSettings(
     public Vector3 RotationDeg { get; init; } = new(-30f, 0, 0);
     public float Alpha { get; init; } = 1f;
 
+    public KeyboardOutput Output { get; init; } = KeyboardOutput.Window;
+
+    // chatbox notification sound
+    public bool ChatboxSound { get; init; } = true;
+
+    // user formats included, file id
+    public string? CustomFormatId { get; init; }
+
     public static readonly KeyboardSettings Default = new("75", new[] { "en", "ru" }, "en", true, KeyboardAutoShow.AfterVrClick, 0.9f, true, false);
 }
 
@@ -45,6 +56,13 @@ public sealed record KeyboardStatus(
     // foreground is a VR game, typing would go into it
     bool TargetIsGame)
 {
+    // chatbox mode: text not sent yet (Enter sends, Escape clears)
+    public string ChatboxDraft { get; init; } = "";
+    public const int ChatboxMax = 144;
+
+    // OSC send failed
+    public string? ChatboxError { get; init; }
+
     public static readonly KeyboardStatus Hidden = new(false, null, false, false);
 }
 

@@ -32,6 +32,12 @@ public sealed record MonitorSettings(
     int BatteryCriticalPct,
     bool FpsDropToast)
 {
+    // headset battery over adb when the Pico log is silent
+    public bool AdbBattery { get; init; } = true;
+
+    // null: auto (PATH, Android SDK)
+    public string? AdbPath { get; init; }
+
     public static readonly MonitorSettings Default = new(true, 20, 10, false);
 }
 
@@ -47,4 +53,9 @@ public sealed record Toast(
     // icon name or null
     public string? Icon { get; init; }
     public string? Source { get; init; }
+
+    // sender's picture, e.g. XSO base64 icon
+    public ImageData? Image { get; init; }
 }
+
+public enum AdbState { Off, NotFound, NoDevice, Unauthorized, Ok }

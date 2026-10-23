@@ -166,9 +166,57 @@ public sealed class FakeBackend : IBackend
         lock (_lock) _state = _state with { KeyboardStatus = _state.KeyboardStatus with { Visible = show } };
     }
 
-    public void TypeText(string text) { }
+    bool Chatbox => _state.Keyboard.Output == KeyboardOutput.VrcChatbox;
 
-    public void Key(string code, bool down) { }
+    public void TypeText(string text)
+    {
+        lock (_lock)
+        {
+            if (!Chatbox) return;
+            var d = (_state.KeyboardStatus.ChatboxDraft + text);
+            if (d.Length > KeyboardStatus.ChatboxMax) d = d[..KeyboardStatus.ChatboxMax];
+            _state = _state with { KeyboardStatus = _state.KeyboardStatus with { ChatboxDraft = d } };
+        }
+    }
+
+    public void Key(string code, bool down)
+    {
+        lock (_lock)
+        {
+            if (!Chatbox || !down) return;
+            var d = _state.KeyboardStatus.ChatboxDraft;
+            d = code switch
+            {
+                "Backspace" => d.Length > 0 ? d[..^1] : d,
+                "Enter" or "NumpadEnter" or "Escape" => "",
+                _ => d,
+            };
+            _state = _state with { KeyboardStatus = _state.KeyboardStatus with { ChatboxDraft = d } };
+        }
+    }
+
+    // gradient test picture
+    static ImageData FakeImage(int size, uint a, uint b)
+    {
+        var px = new byte[size * size * 4];
+        for (int y = 0; y < size; y++)
+        for (int x = 0; x < size; x++)
+        {
+            var t = (x + y) / (2f * size);
+            var i = (y * size + x) * 4;
+            for (int c = 0; c < 3; c++)
+            {
+                var ca = (a >> (16 - c * 8)) & 0xFF;
+                var cb = (b >> (16 - c * 8)) & 0xFF;
+                px[i + c] = (byte)(ca + (cb - (float)ca) * t);
+            }
+            px[i + 3] = 255;
+        }
+        return new ImageData(ImageData.NextKey(), size, size, px);
+    }
+
+    static readonly ImageData FakeArt = FakeImage(128, 0x2B1B5A, 0xE0567A);
+    static readonly ImageData FakeAvatar = FakeImage(64, 0x5865F2, 0x99AAFF);
 
     public void SetWindowsLayout(string klid) { }
 
@@ -283,7 +331,8 @@ public sealed class FakeBackend : IBackend
         GridView = _grid,
         Stats = new VrStats(71.6f, 72f, 8.4f, 5.1f, 3.2f, 0),
         CurrentApp = new VrAppInfo("steam.app.438100", "VRChat"),
-        Media = new MediaInfo(true, "Midnight City", "M83", "Spotify.exe", true),
+        Media = new MediaInfo(true, "Midnight City", "M83", "Spotify.exe", true) { Art = FakeArt },
+        Adb = AdbState.NoDevice,
         Notify = new NotifyStatus(true, 42069, null),
         Layouts = _state.Layouts.Count > 0 ? _state.Layouts : new[]
         {
@@ -295,7 +344,7 @@ public sealed class FakeBackend : IBackend
         Toasts = _state.Toasts.Count > 0 ? _state.Toasts : new[]
         {
             new Toast(1, "Левый контроллер: 18%", "Низкий заряд", ToastLevel.Warn, DateTime.Now.AddMinutes(10)) { Icon = "battery" },
-            new Toast(2, "Discord", "Новое сообщение от друга", ToastLevel.Info, DateTime.Now.AddMinutes(10)) { Source = "xso" },
+            new Toast(2, "Discord", "Новое сообщение от друга", ToastLevel.Info, DateTime.Now.AddMinutes(10)) { Source = "xso", Image = FakeAvatar },
         },
         Batteries = new[]
         {

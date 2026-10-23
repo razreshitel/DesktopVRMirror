@@ -38,6 +38,9 @@ public sealed record WatchSettings(
     // false: grab and move along the arm
     public bool Locked { get; init; } = true;
 
+    // press by touching with the other controller tip
+    public bool Poke { get; init; } = true;
+
     public static readonly WatchSettings Default = new(true, AnchorKind.LeftHand, WatchSide.Back, WatchVisibility.WristTurn,
         true, 0.16f, 1f, Vector3.Zero, Vector3.Zero, 4, 3, Array.Empty<WatchPage>());
 }

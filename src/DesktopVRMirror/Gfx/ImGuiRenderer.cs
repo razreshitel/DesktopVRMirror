@@ -34,6 +34,11 @@ float4 ps(PSI i) : SV_Target { return i.col * t0.Sample(s0, i.uv); }";
     int _vbSize, _ibSize;
     readonly Dictionary<ulong, (ID3D11Texture2D tex, ID3D11ShaderResourceView srv)> _textures = new();
     ulong _nextTexId = 1;
+    readonly Dictionary<long, (ulong id, long frame)> _images = new();
+    long _frame;
+
+    // renderer of the surface being drawn
+    [ThreadStatic] internal static ImGuiRenderer? Current;
 
     public ImGuiRenderer(ID3D11Device dev, ID3D11DeviceContext ctx)
     {
@@ -76,8 +81,49 @@ float4 ps(PSI i) : SV_Target { return i.col * t0.Sample(s0, i.uv); }";
         io.BackendFlags |= ImGuiBackendFlags.RendererHasTextures | ImGuiBackendFlags.RendererHasVtxOffset;
     }
 
+    internal ImTextureRef ImageRef(Contracts.ImageData img)
+    {
+        if (!_images.TryGetValue(img.Key, out var e))
+        {
+            ID3D11Texture2D t;
+            fixed (byte* px = img.Rgba)
+                t = _dev.CreateTexture2D(new Texture2DDescription
+                {
+                    Width = (uint)img.Width,
+                    Height = (uint)img.Height,
+                    MipLevels = 1,
+                    ArraySize = 1,
+                    Format = Format.R8G8B8A8_UNorm,
+                    SampleDescription = new SampleDescription(1, 0),
+                    Usage = ResourceUsage.Immutable,
+                    BindFlags = BindFlags.ShaderResource,
+                }, new SubresourceData((IntPtr)px, (uint)img.Width * 4));
+            var id = _nextTexId++;
+            _textures[id] = (t, _dev.CreateShaderResourceView(t));
+            e = (id, 0);
+        }
+        _images[img.Key] = (e.id, _frame);
+        return new ImTextureRef(null, new ImTextureID(e.id));
+    }
+
+    // unused for 600 frames
+    void EvictImages()
+    {
+        foreach (var (key, e) in _images.ToList())
+        {
+            if (_frame - e.frame < 600) continue;
+            _images.Remove(key);
+            if (_textures.Remove(e.id, out var t))
+            {
+                t.srv.Dispose();
+                t.tex.Dispose();
+            }
+        }
+    }
+
     public void Render(ImDrawDataPtr data, ID3D11RenderTargetView rtv, int width, int height, Color4 clear)
     {
+        if (++_frame % 120 == 0) EvictImages();
         UpdateTextures(data);
         _ctx.OMSetRenderTargets(rtv);
         _ctx.ClearRenderTargetView(rtv, clear);
