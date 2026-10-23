@@ -81,6 +81,7 @@ static class SelfTest
             Watch = WatchSettings.Default with { Locked = false, Offset = new Vector3(0.01f, 0.02f, 0.03f), RotationDeg = new Vector3(5, 6, 7) },
             Keyboard = KeyboardSettings.Default with { Position = new Vector3(1, 2, 3), PositionSaved = true, Output = KeyboardOutput.VrcChatbox },
             Monitor = MonitorSettings.Default with { AdbPath = "C:\adb" },
+            Input = InputOptions.Default with { ElevatedOnStart = true },
         };
         st.Watch = st.Watch with { TouchPress = true };
         var back = System.Text.Json.JsonSerializer.Deserialize<Settings>(System.Text.Json.JsonSerializer.Serialize(st, SettingsStore.Json), SettingsStore.Json)!;
@@ -89,6 +90,7 @@ static class SelfTest
         Check($"keyboard position survives save {back.Keyboard.Position}", Near(back.Keyboard.Position, new Vector3(1, 2, 3), 1e-4f) && back.Keyboard.PositionSaved);
 
         Check("chatbox mode survives save", back.Keyboard.Output == KeyboardOutput.VrcChatbox && back.Monitor.AdbPath == "C:\adb" && back.Watch.TouchPress);
+        Check("admin autostart survives save", back.Input.ElevatedOnStart);
 
         // watch grid grows from top-left
         foreach (var hand in new[] { AnchorKind.LeftHand, AnchorKind.RightHand })

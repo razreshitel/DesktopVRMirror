@@ -77,8 +77,12 @@ public sealed class InputPage
         else if (pending) Widgets.Colored(c.T.Warn, "Ждёт подтверждения UAC...");
         else if (failed) Widgets.Colored(c.T.Bad, e.LastResult!);
         else Widgets.Muted(c, "Выключен");
+        var o = c.State.Input.Options;
+        var auto = o.ElevatedOnStart;
+        if (Widgets.ToggleRow(c, "##elevauto", "Включать при запуске", ref auto, null, true, 0, c.M.RowH * 0.7f))
+            Set(c, o with { ElevatedOnStart = auto });
         ImGui.PushFont(c.Fonts.Regular, c.M.SmallSize);
-        Widgets.MutedWrapped(c, "Включается кнопкой \"Режим администратора\" на странице Активные: ввод в окна от администратора (диспетчер задач, установщики), Windows спросит разрешение один раз за сессию.");
+        Widgets.MutedWrapped(c, "Включается кнопкой \"Режим администратора\" на странице Активные или сам при запуске (тогда Windows спрашивает разрешение при каждом запуске): ввод в окна от администратора (диспетчер задач, установщики, виртуальные машины). Без него клик по такому окну не отправляется, а отпускание кнопки над ним уходит в точку нажатия, чтобы мышь не залипла.");
         ImGui.PopFont();
         Widgets.EndPanel();
     }

@@ -143,7 +143,8 @@ public sealed record InputOptions(
     float PointerPitchDeg = 0f,
     float PointerYawDeg = 0f,
     // ignore hand tracking, controllers only
-    bool ControllersOnly = true)
+    bool ControllersOnly = true,
+    bool ElevatedOnStart = false)
 {
     public static readonly InputOptions Default = new(true, true, true, true, true, true);
 }

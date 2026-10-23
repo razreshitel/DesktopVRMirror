@@ -48,6 +48,7 @@ static class InputInjector
     }
 
     static readonly bool[] _viaHelper = new bool[3], _blocked = new bool[3];
+    static readonly POINT[] _downAt = new POINT[3];
 
     // up follows the down's path
     static bool Route(MouseButton b, bool down, int x, int y)
@@ -55,6 +56,7 @@ static class InputInjector
         var i = (int)b;
         if (down)
         {
+            _downAt[i] = new POINT { X = x, Y = y };
             _viaHelper[i] = ElevatedBridge.PointElevated(x, y);
             _blocked[i] = _viaHelper[i] && !ElevatedBridge.Connected;
             return _viaHelper[i];
@@ -75,6 +77,12 @@ static class InputInjector
             // half-delivered clicks trap the mouse
             if (down) ElevatedBlocked?.Invoke();
             if (down || _blocked[(int)b]) return;
+        }
+        // lost release traps the mouse
+        else if (!local && !down && !ElevatedBridge.Connected && ElevatedBridge.PointElevated(x, y))
+        {
+            (x, y) = (_downAt[(int)b].X, _downAt[(int)b].Y);
+            Log.Info($"Release over admin window, sent at press point {x},{y}");
         }
         uint f = b switch
         {

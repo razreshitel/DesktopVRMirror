@@ -69,6 +69,7 @@ sealed partial class App : IBackend, IDisposable
         // UI must never see the empty default state
         Publish();
         RegisterActions();
+        if (_settings.Value.Input.ElevatedOnStart) StartElevatedHelper();
         _vr.QuitRequested += Stop;
         _thread = new Thread(Loop) { Name = "VR", IsBackground = true };
         _thread.Start();
