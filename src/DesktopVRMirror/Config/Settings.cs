@@ -86,6 +86,8 @@ sealed class Settings
     public MonitorSettings Monitor { get; set; } = MonitorSettings.Default;
     public List<NamedWatchPreset> WatchPresets { get; set; } = new();
     public bool AllHidden { get; set; }
+    // null: never chosen
+    public bool? SteamVrAutostart { get; set; }
 }
 
 sealed class SettingsStore

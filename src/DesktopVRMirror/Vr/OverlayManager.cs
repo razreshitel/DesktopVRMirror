@@ -18,7 +18,13 @@ sealed class MirrorOverlay : IDisposable
     public required Overlay Overlay { get; init; }
     public required OverlayTexture Texture { get; init; }
     public string Title { get; set; } = "";
-    public WgcCapture? Capture { get; set; }
+    public IFrameSource? Capture { get; set; }
+    // empty frame recovery
+    public int EmptyRuns;
+    public bool Recreated;
+    public bool? SwapToDda;
+    public double NextCheckMs;
+    public long DdaUntil;
     public IntPtr SourceHandle { get; set; }
     public bool Dirty = true;
     public int Frames;
@@ -65,6 +71,7 @@ sealed class OverlayManager : IDisposable
     readonly IDirect3DDevice _winrtDevice;
     readonly Dictionary<string, MirrorOverlay> _overlays = new();
     readonly Dictionary<string, long> _retryAt = new();
+    readonly FrameCheck _check;
 
     public IReadOnlyCollection<MirrorOverlay> Overlays => _overlays.Values;
 
@@ -72,6 +79,7 @@ sealed class OverlayManager : IDisposable
     {
         _dev = dev;
         _winrtDevice = WgcInterop.CreateDevice(dev.Device);
+        _check = new FrameCheck(dev.Device, dev.Context);
     }
 
     public static string MonitorOverlayId(string monitorId) => "mon:" + monitorId;
@@ -228,6 +236,8 @@ sealed class OverlayManager : IDisposable
 
     void CopyFrame(MirrorOverlay o, Vortice.Direct3D11.ID3D11DeviceContext ctx, bool allHidden)
     {
+        if (o.Capture is DdaCapture && Environment.TickCount64 >= o.DdaUntil) o.SwapToDda = false;
+        if (o.SwapToDda is { } dda) SwapCapture(o, dda);
         if (o.Capture == null) return;
         // not pulling frames stalls the capture
         var invisible = allHidden || o.S.Hidden || !o.S.Enabled || o.Fade <= 0.01f;
@@ -251,6 +261,46 @@ sealed class OverlayManager : IDisposable
         o.Overlay.SetTexture(o.Texture.Texture!.NativePointer);
         o.Frames++;
         if (resized) Log.Info($"{o.Id} texture {frame.Width}x{frame.Height}");
+        if (o.Source == SourceKind.Monitor && o.Capture is WgcCapture && now >= o.NextCheckMs) WatchEmpty(o, frame, now);
+    }
+
+    // WGC sometimes yields blank monitor frames
+    void WatchEmpty(MirrorOverlay o, CapturedFrame f, double now)
+    {
+        o.NextCheckMs = now + 1000;
+        if (!_check.IsEmpty(f.Texture, f.Width, f.Height))
+        {
+            o.EmptyRuns = 0;
+            o.Recreated = false;
+            return;
+        }
+        if (++o.EmptyRuns < 3) return;
+        o.EmptyRuns = 0;
+        o.SwapToDda = o.Recreated;
+    }
+
+    // recreate WGC, then fall back to duplication
+    void SwapCapture(MirrorOverlay o, bool dda)
+    {
+        o.SwapToDda = null;
+        o.Capture?.Dispose();
+        o.Capture = null;
+        try
+        {
+            if (dda)
+            {
+                o.Capture = new DdaCapture(_dev.Device, o.SourceHandle);
+                o.DdaUntil = Environment.TickCount64 + 60000;
+            }
+            else
+            {
+                o.Capture = new WgcCapture(_winrtDevice, WgcInterop.ForMonitor(o.SourceHandle), Quality.ShowCursor);
+                o.Recreated = true;
+            }
+            o.AppliedCursor = Quality.ShowCursor;
+            Log.Info($"{o.Id} blank frames, capture now {(dda ? "desktop duplication" : "recreated WGC")}");
+        }
+        catch (Exception ex) { Log.Error($"{o.Id} capture swap", ex); }
     }
 
     // built-in laser sees only interactive overlays
@@ -339,6 +389,7 @@ sealed class OverlayManager : IDisposable
     {
         foreach (var o in _overlays.Values) o.Dispose();
         _overlays.Clear();
+        _check.Dispose();
     }
 }
 

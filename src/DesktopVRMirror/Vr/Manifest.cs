@@ -8,6 +8,14 @@ static class Manifest
     public const string AppKey = "razreshitel.DesktopVRMirror";
 
     public static bool IsRegistered => OpenVR.Applications.IsApplicationInstalled(AppKey);
+    public static bool AutoLaunch => OpenVR.Applications.GetApplicationAutoLaunch(AppKey);
+
+    // tie this process to the manifest
+    public static void Identify()
+    {
+        var err = OpenVR.Applications.IdentifyApplication((uint)Environment.ProcessId, AppKey);
+        if (err != EVRApplicationError.None) Log.Warn($"IdentifyApplication: {err}");
+    }
 
     public static string Register()
     {

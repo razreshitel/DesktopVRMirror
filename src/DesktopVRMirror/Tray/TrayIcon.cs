@@ -24,10 +24,16 @@ sealed class TrayIcon : ApplicationContext
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Settings", null, (_, _) => ShowSettings());
         menu.Items.Add("Open log", null, (_, _) => Process.Start(new ProcessStartInfo(Log.FilePath) { UseShellExecute = true }));
-        menu.Items.Add("Register in SteamVR (autostart)", null, (_, _) => _app.RegisterManifest(Notify));
-        menu.Items.Add("Unregister from SteamVR", null, (_, _) => _app.UnregisterManifest(Notify));
+        var steamvr = new ToolStripMenuItem("", null, (_, _) => _app.ToggleManifest(Notify));
+        menu.Items.Add(steamvr);
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Exit", null, (_, _) => _app.Stop());
+        menu.Opening += (_, _) =>
+        {
+            var reg = _app.SteamVrRegistered;
+            steamvr.Text = reg == true ? "Unregister from SteamVR" : "Register in SteamVR (autostart)";
+            steamvr.Enabled = reg != null;
+        };
 
         _icon = new NotifyIcon
         {

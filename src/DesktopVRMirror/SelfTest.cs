@@ -120,6 +120,33 @@ static class SelfTest
             var img = toast?.Image;
             Check($"xso base64 icon {img?.Width}x{img?.Height}", img is { Width: 128, Height: 64 } && img.Rgba.Length == 128 * 64 * 4);
         }
+
+        // blank frame detector
+        try
+        {
+            using var dev = new Gfx.D3DDevice(0);
+            using var check = new Capture.FrameCheck(dev.Device, dev.Context);
+            bool Empty(byte alpha)
+            {
+                var px = new byte[64 * 64 * 4];
+                for (int i = 3; i < px.Length; i += 4) px[i] = alpha;
+                var h = System.Runtime.InteropServices.GCHandle.Alloc(px, System.Runtime.InteropServices.GCHandleType.Pinned);
+                try
+                {
+                    using var tex = dev.Device.CreateTexture2D(new Vortice.Direct3D11.Texture2DDescription
+                    {
+                        Width = 64, Height = 64, MipLevels = 1, ArraySize = 1,
+                        Format = Vortice.DXGI.Format.B8G8R8A8_UNorm,
+                        SampleDescription = new Vortice.DXGI.SampleDescription(1, 0),
+                        BindFlags = Vortice.Direct3D11.BindFlags.ShaderResource,
+                    }, new Vortice.Direct3D11.SubresourceData(h.AddrOfPinnedObject(), 64 * 4));
+                    return check.IsEmpty(tex, 64, 64);
+                }
+                finally { h.Free(); }
+            }
+            Check("blank frame detected", Empty(0) && !Empty(255));
+        }
+        catch (Exception ex) { Check($"blank frame check: {ex.Message}", false); }
         sb.AppendLine($"info virtual screen {Input.Native.GetSystemMetrics(76)},{Input.Native.GetSystemMetrics(77)} {Input.Native.GetSystemMetrics(78)}x{Input.Native.GetSystemMetrics(79)}");
         sb.AppendLine($"info adb: {Monitor.AdbBattery.Find(null) ?? "not found"}");
 

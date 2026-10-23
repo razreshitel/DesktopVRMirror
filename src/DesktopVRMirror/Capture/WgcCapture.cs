@@ -7,7 +7,15 @@ using Windows.Graphics.DirectX.Direct3D11;
 
 namespace DesktopVRMirror.Capture;
 
-sealed class WgcCapture : IDisposable
+// frames from a capture backend
+interface IFrameSource : IDisposable
+{
+    bool Closed { get; }
+    bool Cursor { set; }
+    CapturedFrame? TryGetFrame();
+}
+
+sealed class WgcCapture : IFrameSource
 {
     static readonly bool HasBorderToggle =
         ApiInformation.IsPropertyPresent("Windows.Graphics.Capture.GraphicsCaptureSession", "IsBorderRequired");
@@ -63,7 +71,7 @@ sealed class WgcCapture : IDisposable
             _poolSize = size;
             _pool.Recreate(_device, DirectXPixelFormat.B8G8R8A8UIntNormalized, 2, size);
         }
-        return new CapturedFrame(last, WgcInterop.GetTexture(last.Surface), size.Width, size.Height);
+        return new CapturedFrame(WgcInterop.GetTexture(last.Surface), size.Width, size.Height, last.Dispose);
     }
 
     public void Dispose()
@@ -75,14 +83,14 @@ sealed class WgcCapture : IDisposable
 
 sealed class CapturedFrame : IDisposable
 {
-    readonly Direct3D11CaptureFrame _frame;
+    readonly Action? _release;
     public ID3D11Texture2D Texture { get; }
     public int Width { get; }
     public int Height { get; }
 
-    public CapturedFrame(Direct3D11CaptureFrame frame, ID3D11Texture2D tex, int w, int h)
+    public CapturedFrame(ID3D11Texture2D tex, int w, int h, Action? release)
     {
-        _frame = frame;
+        _release = release;
         Texture = tex;
         Width = w;
         Height = h;
@@ -91,6 +99,6 @@ sealed class CapturedFrame : IDisposable
     public void Dispose()
     {
         Texture.Dispose();
-        _frame.Dispose();
+        _release?.Invoke();
     }
 }

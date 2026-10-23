@@ -24,6 +24,12 @@ static class Program
         // before any mode, helper included
         Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
 
+        if (args.Contains("--probe-capture"))
+        {
+            File.WriteAllText(Path.Combine(Config.Paths.LogDir, "probe-capture.txt"), Vr.DeviceProbe.CaptureAlpha());
+            return 0;
+        }
+
         if (args.Contains("--probe"))
         {
             var outFile = Path.Combine(Config.Paths.LogDir, "probe.txt");

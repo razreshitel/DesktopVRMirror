@@ -169,6 +169,7 @@ sealed partial class App : IBackend, IDisposable
         var adapter = _vr.AdapterIndex;
         if (adapter >= 0) Log.Info($"VR adapter index {adapter}");
         EnsureDefaults();
+        SyncManifest();
         _overlays = new OverlayManager(_dev!);
         try
         {
@@ -277,8 +278,46 @@ sealed partial class App : IBackend, IDisposable
         return s;
     }
 
-    public void RegisterManifest(Action<string> done) => Post(() => done(_vr.Running ? Manifest.Register() : "SteamVR is not running"));
-    public void UnregisterManifest(Action<string> done) => Post(() => done(_vr.Running ? Manifest.Unregister() : "SteamVR is not running"));
+    // null while SteamVR is down
+    public bool? SteamVrRegistered { get; private set; }
+
+    // Steam updates can drop the registration
+    void SyncManifest()
+    {
+        try
+        {
+            var installed = Manifest.IsRegistered && Manifest.AutoLaunch;
+            var want = _settings.Value.SteamVrAutostart;
+            if (want == null && installed)
+            {
+                _settings.Value.SteamVrAutostart = true;
+                _settings.MarkDirty();
+            }
+            else if (want == true && !installed)
+                Log.Info($"SteamVR registration restored: {Manifest.Register()}");
+            SteamVrRegistered = Manifest.IsRegistered;
+            if (SteamVrRegistered == true) Manifest.Identify();
+        }
+        catch (Exception ex) { Log.Error("SteamVR registration", ex); }
+    }
+
+    public void ToggleManifest(Action<string> done) => Post(() =>
+    {
+        if (!_vr.Running)
+        {
+            done("SteamVR is not running");
+            return;
+        }
+        var on = SteamVrRegistered != true;
+        var result = on ? Manifest.Register() : Manifest.Unregister();
+        if (result == "ok")
+        {
+            _settings.Value.SteamVrAutostart = on;
+            _settings.MarkDirty();
+        }
+        SteamVrRegistered = Manifest.IsRegistered;
+        done(result == "ok" ? (on ? "Registered in SteamVR, starts with it" : "Removed from SteamVR autostart") : result);
+    });
 
     void Teardown()
     {
@@ -304,6 +343,7 @@ sealed partial class App : IBackend, IDisposable
         _overlays?.Dispose();
         _overlays = null;
         _vr.Dispose();
+        SteamVrRegistered = null;
         _dev?.Dispose();
         _dev = null;
     }
