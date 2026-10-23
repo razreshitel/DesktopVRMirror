@@ -12,7 +12,6 @@ public sealed class WatchSettingsPage
     static readonly string[] HandNames = { "Левая", "Правая" };
     static readonly string[] SideNames = { "Тыльная", "Внутренняя" };
     static readonly string[] VisNames = { "Всегда", "По повороту", "По кнопке" };
-    static readonly string[] SizeNames = { "1x1", "2x1", "2x2", "Ширина" };
     static readonly string[] Axes = { "X", "Y", "Z" };
     const int MaxCols = 6, MaxRows = 4;
 
@@ -44,6 +43,8 @@ public sealed class WatchSettingsPage
                 _catalogOpen = true;
                 _selCell = (0, 1);
             }
+            // DVRM_UI_WATCH_SEL=<widget index> selects one
+            if (int.TryParse(Environment.GetEnvironmentVariable("DVRM_UI_WATCH_SEL"), out var selIdx)) _selWidget = selIdx;
         }
         var w = c.Backend.State.Watch;
         Widgets.Heading(c, "Часы");
@@ -468,11 +469,17 @@ public sealed class WatchSettingsPage
         if (!w.Clickable && WatchCatalog.IsButton(wd.Type))
             Widgets.Small(c, "Скрыт: часы некликабельные");
 
-        var sizeIdx = wd.W == w.Cols && wd.H == 1 && w.Cols > 2 ? 3 : wd is { W: 1, H: 1 } ? 0 : wd is { W: 2, H: 1 } ? 1 : wd is { W: 2, H: 2 } ? 2 : -1;
-        var pick = Widgets.Segmented(c, "size", SizeNames, sizeIdx);
+        // sizes that fit the grid
+        var sizes = new List<(string Name, int W, int H)> { ("1x1", 1, 1) };
+        if (w.Cols >= 2) sizes.Add(("2x1", 2, 1));
+        if (w.Cols >= 3) sizes.Add(("3x1", 3, 1));
+        if (w.Cols >= 2 && w.Rows >= 2) sizes.Add(("2x2", 2, 2));
+        if (w.Cols > 3) sizes.Add(("Ширина", w.Cols, 1));
+        var sizeIdx = sizes.FindIndex(s => s.W == wd.W && s.H == wd.H);
+        var pick = Widgets.Segmented(c, "size", sizes.Select(s => s.Name).ToList(), sizeIdx, 0, 5);
         if (pick >= 0)
         {
-            var (nw, nh) = pick switch { 0 => (1, 1), 1 => (2, 1), 2 => (2, 2), _ => (w.Cols, 1) };
+            var (_, nw, nh) = sizes[pick];
             var nx = Math.Min(wd.X, w.Cols - nw);
             if (nx >= 0 && Fits(widgets, nx, wd.Y, nw, nh, w.Cols, w.Rows, _selWidget))
                 Replace(c, w, page, widgets, wd with { X = nx, W = nw, H = nh });

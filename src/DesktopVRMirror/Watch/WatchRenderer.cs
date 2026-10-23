@@ -465,7 +465,11 @@ public sealed class WatchRenderer
         var glyphs = f.Fonts.HasIcons
             ? new[] { "", m.Playing ? "" : "", "" }
             : new[] { "|<", m.Playing ? "||" : ">", ">|" };
-        var ids = new[] { ActionIds.MediaPrevious, ActionIds.MediaPlayPause, ActionIds.MediaNext, ActionIds.MediaStopAll };
+        // order: prev, play, stop, next; -1 = stop
+        var slots = hasStop ? new[] { 0, 1, -1, 2 } : new[] { 0, 1, 2 };
+        var ids = hasStop
+            ? new[] { ActionIds.MediaPrevious, ActionIds.MediaPlayPause, ActionIds.MediaStopAll, ActionIds.MediaNext }
+            : new[] { ActionIds.MediaPrevious, ActionIds.MediaPlayPause, ActionIds.MediaNext };
         var dl = ImGui.GetWindowDrawList();
         for (var i = 0; i < n; i++)
         {
@@ -477,17 +481,17 @@ public sealed class WatchRenderer
             var fill = held ? f.T.Accent : UiTheme.Mix(f.T.Panel, f.T.Text, hovered ? 0.16f : 0.08f);
             dl.AddRectFilled(bmin, bmax, U32(fill), f.Cell * 0.07f);
             var col = held ? f.T.AccentText : f.T.Text;
-            if (i == 3)
+            if (slots[i] < 0)
             {
-                // stop: solid square
-                var sq = bh * 0.24f;
+                // stop: outline square, glyph weight
+                var sq = bh * 0.2f;
                 var cen = (bmin + bmax) / 2f;
-                dl.AddRectFilled(cen - new Vector2(sq, sq), cen + new Vector2(sq, sq), U32(col), sq * 0.2f);
+                dl.AddRect(cen - new Vector2(sq, sq), cen + new Vector2(sq, sq), U32(col), sq * 0.15f, ImDrawFlags.None, MathF.Max(1.5f, bh * 0.05f));
             }
             else
             {
                 var font = f.Fonts.HasIcons ? f.Fonts.Icons : f.Fonts.Bold;
-                Centered(font, bh * (f.Fonts.HasIcons ? 0.55f : 0.5f), (bmin + bmax) / 2f, col, glyphs[i]);
+                Centered(font, bh * (f.Fonts.HasIcons ? 0.55f : 0.5f), (bmin + bmax) / 2f, col, glyphs[slots[i]]);
             }
             if (clicked) f.Backend.Actions.Invoke(ids[i]);
         }
