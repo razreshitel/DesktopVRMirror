@@ -31,7 +31,7 @@ sealed class TrayIcon : ApplicationContext
 
         _icon = new NotifyIcon
         {
-            Icon = SystemIcons.Application,
+            Icon = AppIcon.Get(),
             Text = "DesktopVRMirror",
             ContextMenuStrip = menu,
             Visible = true,

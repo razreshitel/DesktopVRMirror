@@ -14,6 +14,7 @@ sealed class SettingsWindow : Form
     public SettingsWindow()
     {
         Text = "DesktopVRMirror";
+        Icon = AppIcon.Get();
         ClientSize = new Size(1100, 720);
         MinimumSize = new Size(640, 420);
         StartPosition = FormStartPosition.CenterScreen;

@@ -14,6 +14,7 @@
     <UseWindowsForms>true</UseWindowsForms>
     <RootNamespace>DesktopVRMirror</RootNamespace>
     <NoWarn>$(NoWarn);CS0649;CS8618</NoWarn>
+    <ApplicationIcon Condition="Exists('..\..\assets\icons\app.ico')">..\..\assets\icons\app.ico</ApplicationIcon>
   </PropertyGroup>
 
   <ItemGroup>
