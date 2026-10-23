@@ -14,12 +14,29 @@ sealed class SmtcController
     string? _artFor;
     GlobalSystemMediaTransportControlsSession? _session;
     ImageData? _art;
+    readonly HashSet<GlobalSystemMediaTransportControlsSession> _hooked = new();
+    volatile bool _refreshing;
+    bool? _expect;
+    long _expectUntil;
+
+    // Windows events trigger an early refresh
+    void Wake() => Interlocked.Exchange(ref _nextAt, 0);
+
+    void Hook()
+    {
+        foreach (var s in _mgr!.GetSessions())
+        {
+            if (!_hooked.Add(s)) continue;
+            s.PlaybackInfoChanged += (_, _) => Wake();
+            s.MediaPropertiesChanged += (_, _) => Wake();
+        }
+    }
 
     public void Tick()
     {
         var now = Environment.TickCount64;
-        if (now < _nextAt) return;
-        _nextAt = now + 1000;
+        if (now < Interlocked.Read(ref _nextAt) || _refreshing) return;
+        Interlocked.Exchange(ref _nextAt, now + 1000);
         if (_mgr == null)
         {
             if (!_starting) _ = Start();
@@ -31,14 +48,22 @@ sealed class SmtcController
     async Task Start()
     {
         _starting = true;
-        try { _mgr = await GlobalSystemMediaTransportControlsSessionManager.RequestAsync(); }
+        try
+        {
+            var mgr = await GlobalSystemMediaTransportControlsSessionManager.RequestAsync();
+            mgr.SessionsChanged += (_, _) => Wake();
+            mgr.CurrentSessionChanged += (_, _) => Wake();
+            _mgr = mgr;
+        }
         catch (Exception ex) { Log.Warn($"Media session: {ex.Message}"); }
     }
 
     async Task Refresh()
     {
+        _refreshing = true;
         try
         {
+            Hook();
             // playing session wins over the system current one
             var s = _mgr!.GetSessions().FirstOrDefault(x => x.GetPlaybackInfo()?.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing)
                 ?? _mgr.GetCurrentSession();
@@ -69,6 +94,12 @@ sealed class SmtcController
             }
             var next = new MediaInfo(true, props.Title ?? "", props.Artist ?? "", s.SourceAppUserModelId ?? "",
                 playback.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing) { Art = _art };
+            // players lag behind a toggle
+            if (_expect is { } want)
+            {
+                if (next.Playing == want || Environment.TickCount64 > _expectUntil) _expect = null;
+                else next = next with { Playing = want };
+            }
             if (next.Source != Current.Source || next.Playing != Current.Playing)
                 Log.Info($"Media: {next.Source} {playback.PlaybackStatus} \"{next.Title}\", sessions {_mgr.GetSessions().Count}");
             Current = next;
@@ -77,14 +108,27 @@ sealed class SmtcController
         {
             Log.Warn($"Media refresh: {ex.Message}");
         }
+        finally { _refreshing = false; }
     }
 
     GlobalSystemMediaTransportControlsSession? Target => _session ?? _mgr?.GetCurrentSession();
 
     // refresh soon after a command
-    void Soon() => _nextAt = Environment.TickCount64 + 250;
+    void Soon() => Interlocked.Exchange(ref _nextAt, Environment.TickCount64 + 250);
 
-    public void PlayPause() { _ = Target?.TryTogglePlayPauseAsync(); Soon(); }
+    public void PlayPause()
+    {
+        if (Target is not { } t) return;
+        _ = t.TryTogglePlayPauseAsync();
+        // show it at once, refresh confirms
+        if (Current.HasSession)
+        {
+            _expect = !Current.Playing;
+            _expectUntil = Environment.TickCount64 + 2000;
+            Current = Current with { Playing = _expect.Value };
+        }
+        Soon();
+    }
     public void Next() { _ = Target?.TrySkipNextAsync(); Soon(); }
     public void Previous() { _ = Target?.TrySkipPreviousAsync(); Soon(); }
 }
