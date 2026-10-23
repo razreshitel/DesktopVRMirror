@@ -59,6 +59,9 @@ public sealed class KeyboardUi : IUiFrontend
                 f.Backend.SetKeyboard(f.Backend.State.Keyboard with { Output = KeyboardOutput.VrcChatbox });
             var draft = Environment.GetEnvironmentVariable("DVRM_UI_KB_DRAFT");
             if (!string.IsNullOrEmpty(draft)) f.Backend.TypeText(draft);
+            // DVRM_UI_THEME=<id>
+            var envTheme = Environment.GetEnvironmentVariable("DVRM_UI_THEME");
+            if (!string.IsNullOrEmpty(envTheme)) f.Backend.SetTheme(envTheme);
         }
         var s = f.Backend.State;
         ApplyTheme(s.ThemeId);

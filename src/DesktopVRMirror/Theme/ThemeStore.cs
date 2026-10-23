@@ -100,7 +100,8 @@ public sealed class ThemeStore
             var t = LoadFile(f, builtIn);
             if (t != null) list.Add(t);
         }
-        return list;
+        // "order" field, then file name
+        return list.OrderBy(t => t.Order).ToList();
     }
 
     static UiTheme? LoadFile(string path, bool builtIn)
@@ -124,7 +125,7 @@ public sealed class ThemeStore
             var rounding = Math.Clamp(dto.Rounding ?? UiTheme.Fallback.Rounding, 0f, 24f);
             var alpha = Math.Clamp(dto.PanelAlpha ?? UiTheme.Fallback.PanelAlpha, 0.1f, 1f);
             var border = Math.Clamp(dto.BorderWidth ?? 1f, 0f, 6f);
-            return new UiTheme(id, name, rounding, alpha, builtIn, colors) { BorderWidth = border };
+            return new UiTheme(id, name, rounding, alpha, builtIn, colors) { BorderWidth = border, Order = dto.Order ?? 100 };
         }
         catch (Exception ex)
         {
@@ -140,6 +141,7 @@ public sealed class ThemeStore
         [JsonPropertyName("rounding")] public float? Rounding { get; set; }
         [JsonPropertyName("panelAlpha")] public float? PanelAlpha { get; set; }
         [JsonPropertyName("borderWidth")] public float? BorderWidth { get; set; }
+        [JsonPropertyName("order")] public int? Order { get; set; }
         [JsonPropertyName("colors")] public Dictionary<string, string>? Colors { get; set; }
     }
 }

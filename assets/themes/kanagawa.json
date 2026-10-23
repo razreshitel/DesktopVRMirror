@@ -1,0 +1,26 @@
+{
+  "id": "kanagawa",
+  "name": "Канагава",
+  "order": 8,
+  "rounding": 8,
+  "panelAlpha": 1.0,
+  "colors": {
+    "bg": "#16161D",
+    "panel": "#1F1F28",
+    "panelBorder": "#363646",
+    "text": "#DCD7BA",
+    "textMuted": "#A8A595",
+    "accent": "#7E9CD8",
+    "accentText": "#16161D",
+    "good": "#98BB6C",
+    "warn": "#E6C384",
+    "bad": "#E82424",
+    "keyBg": "#2A2A37",
+    "keyBgPressed": "#7E9CD8",
+    "keyText": "#DCD7BA",
+    "keyModBg": "#363646",
+    "laser": "#957FB8",
+    "cursor": "#FFFFFF",
+    "toastBg": "#2A2A37"
+  }
+}

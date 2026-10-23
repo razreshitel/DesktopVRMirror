@@ -41,6 +41,9 @@ public sealed class UiTheme
     // panel border, px
     public float BorderWidth { get; init; } = 1f;
 
+    // picker position
+    public int Order { get; init; } = 100;
+
     public UiTheme(string id, string name, float rounding, float panelAlpha, bool builtIn, IReadOnlyDictionary<string, Vector4> colors)
     {
         Id = id;

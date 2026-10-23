@@ -1,0 +1,26 @@
+{
+  "id": "everforest",
+  "name": "Лес",
+  "order": 9,
+  "rounding": 8,
+  "panelAlpha": 1.0,
+  "colors": {
+    "bg": "#232A2E",
+    "panel": "#2D353B",
+    "panelBorder": "#475258",
+    "text": "#D3C6AA",
+    "textMuted": "#9DA9A0",
+    "accent": "#A7C080",
+    "accentText": "#232A2E",
+    "good": "#83C092",
+    "warn": "#DBBC7F",
+    "bad": "#E67E80",
+    "keyBg": "#343F44",
+    "keyBgPressed": "#A7C080",
+    "keyText": "#D3C6AA",
+    "keyModBg": "#3D484D",
+    "laser": "#7FBBB3",
+    "cursor": "#FFFFFF",
+    "toastBg": "#343F44"
+  }
+}

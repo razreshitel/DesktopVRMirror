@@ -1,0 +1,26 @@
+{
+  "id": "rosepine",
+  "name": "Роза",
+  "order": 6,
+  "rounding": 12,
+  "panelAlpha": 1.0,
+  "colors": {
+    "bg": "#191724",
+    "panel": "#1F1D2E",
+    "panelBorder": "#26233A",
+    "text": "#E0DEF4",
+    "textMuted": "#908CAA",
+    "accent": "#EBBCBA",
+    "accentText": "#191724",
+    "good": "#9CCFD8",
+    "warn": "#F6C177",
+    "bad": "#EB6F92",
+    "keyBg": "#26233A",
+    "keyBgPressed": "#EBBCBA",
+    "keyText": "#E0DEF4",
+    "keyModBg": "#393552",
+    "laser": "#C4A7E7",
+    "cursor": "#FFFFFF",
+    "toastBg": "#26233A"
+  }
+}
