@@ -458,6 +458,16 @@ sealed partial class App
         UpdateKeyboard(dt);
     }
 
+    long _elevatedHintAt;
+
+    void OnElevatedBlocked() => Post(() =>
+    {
+        if (Environment.TickCount64 - _elevatedHintAt < 30000) return;
+        _elevatedHintAt = Environment.TickCount64;
+        AddToast(new Toast(0, "Окно администратора", "Клик не отправлен. Включи помощника: Ввод, окна администратора", ToastLevel.Warn,
+            DateTime.Now.AddSeconds(6)) { Icon = "info", Source = "input" });
+    });
+
     void AddToast(Toast t)
     {
         var toast = t with { Id = ++_toastId };

@@ -70,7 +70,7 @@ sealed class SmtcController
             var next = new MediaInfo(true, props.Title ?? "", props.Artist ?? "", s.SourceAppUserModelId ?? "",
                 playback.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing) { Art = _art };
             if (next.Source != Current.Source || next.Playing != Current.Playing)
-                Log.Info($"Media: {next.Source} {playback.PlaybackStatus}, sessions {_mgr.GetSessions().Count}");
+                Log.Info($"Media: {next.Source} {playback.PlaybackStatus} \"{next.Title}\", sessions {_mgr.GetSessions().Count}");
             Current = next;
         }
         catch (Exception ex)

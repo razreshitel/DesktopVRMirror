@@ -187,6 +187,8 @@ sealed partial class App : IBackend, IDisposable
             StartKeyboard();
             _pc ??= new Monitor.PcMonitor();
             _pc.Toast += t => AddToast(t);
+            Input.InputInjector.ElevatedBlocked -= OnElevatedBlocked;
+            Input.InputInjector.ElevatedBlocked += OnElevatedBlocked;
             _udp ??= new Notify.XsoCompatUdpServer();
             _udp.Received += t => Post(() => AddToast(t));
             _toastOverlay = new ToastOverlay(_dev!, new Ui.ToastUi());
