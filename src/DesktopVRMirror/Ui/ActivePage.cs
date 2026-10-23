@@ -36,18 +36,21 @@ public sealed class ActivePage
     static void DrawAdminButton(UiContext c, Vector2 rightTop)
     {
         var e = c.State.Elevated;
-        // screenshots: DVRM_UI_ELEVATED=error
-        if (Environment.GetEnvironmentVariable("DVRM_UI_ELEVATED") == "error") e = new ElevatedStatus(false, "UAC отклонён");
-        var failed = !e.Running && !string.IsNullOrEmpty(e.LastResult) && e.LastResult != "ok";
-        var w = c.IsDashboard ? 300f : 240f;
+        // screenshots: DVRM_UI_ELEVATED=error|pending
+        var env = Environment.GetEnvironmentVariable("DVRM_UI_ELEVATED");
+        if (env == "error") e = new ElevatedStatus(false, "UAC отклонён");
+        else if (env == "pending") e = new ElevatedStatus(false, null) { Pending = true };
+        var pending = e.Pending && !e.Running;
+        var failed = !pending && !e.Running && !string.IsNullOrEmpty(e.LastResult) && e.LastResult != "ok";
+        var w = c.IsDashboard ? (pending ? 370f : 300f) : (pending ? 300f : 240f);
         ImGui.SetCursorScreenPos(new Vector2(rightTop.X - w, rightTop.Y));
-        var label = e.Running ? "Администратор: включён" : "Режим администратора";
+        var label = pending ? "Ждёт подтверждения UAC..." : e.Running ? "Администратор: включён" : "Режим администратора";
         var tip = e.Running
             ? "Ввод в окна от администратора работает до выхода из программы"
             : failed
                 ? "Не удалось: " + e.LastResult + ". Нажмите, чтобы попробовать снова"
                 : "Ввод в окна от администратора (диспетчер задач, установщики). Windows спросит разрешение один раз за сессию";
-        if (IconButtons.ShieldButton(c, "##admin", label, w, e.Running, failed, tip) && !e.Running) c.Backend.StartElevatedHelper();
+        if (IconButtons.ShieldButton(c, "##admin", label, w, e.Running, failed, tip, pending) && !e.Running && !pending) c.Backend.StartElevatedHelper();
         if (failed)
         {
             // error text left of the button

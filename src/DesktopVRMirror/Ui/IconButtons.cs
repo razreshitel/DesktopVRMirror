@@ -142,31 +142,42 @@ public static class IconButtons
     }
 
     // header button with the admin shield
-    public static bool ShieldButton(UiContext c, string id, string label, float width, bool active, bool error, string? tooltip)
+    public static bool ShieldButton(UiContext c, string id, string label, float width, bool active, bool error, string? tooltip, bool pending = false)
     {
         var h = c.M.RowH * 0.85f;
         var size = new Vector2(width, h);
         var pos = ImGui.GetCursorScreenPos();
+        if (pending) ImGui.BeginDisabled();
         var clicked = ImGui.InvisibleButton(id, size);
-        var hovered = ImGui.IsItemHovered();
-        var held = ImGui.IsItemActive();
+        if (pending) ImGui.EndDisabled();
+        var hovered = !pending && ImGui.IsItemHovered();
+        var held = !pending && ImGui.IsItemActive();
         if (hovered && tooltip != null) ImGui.SetTooltip(tooltip);
         var t = c.T;
-        var fill = active ? UiTheme.Mix(t.Panel, t.Good, 0.28f) : UiTheme.Mix(t.Panel, t.Text, 0.08f);
+        var fill = active ? UiTheme.Mix(t.Panel, t.Good, 0.28f) : UiTheme.Mix(t.Panel, t.Text, pending ? 0.04f : 0.08f);
         if (held) fill = UiTheme.Mix(fill, t.Bg, 0.2f);
         else if (hovered) fill = UiTheme.Mix(fill, t.Text, 0.12f);
         var dl = ImGui.GetWindowDrawList();
         dl.AddRectFilled(pos, pos + size, Widgets.U32(fill), t.Rounding);
         if (active) dl.AddRect(pos, pos + size, Widgets.U32(UiTheme.Mix(t.PanelBorder, t.Good, 0.6f)), t.Rounding);
         else if (error) dl.AddRect(pos, pos + size, Widgets.U32(UiTheme.Mix(t.PanelBorder, t.Bad, 0.7f)), t.Rounding);
+        else if (pending) dl.AddRect(pos, pos + size, Widgets.U32(UiTheme.Mix(t.PanelBorder, t.Warn, 0.5f)), t.Rounding);
         var s = h * 0.3f;
         var cen = new Vector2(pos.X + c.M.Gap + s, pos.Y + h / 2f);
         DrawShield(dl, c, cen, s, Widgets.U32(UiTheme.WithAlpha(t.Bg, 0.8f)));
-        var textX = cen.X + s + c.M.Gap * 0.8f;
-        var col = active ? t.Good : error ? t.Bad : t.Text;
+        if (pending)
+        {
+            // dimmed shield, spinning arc
+            dl.AddRectFilled(pos, pos + size, Widgets.U32(UiTheme.WithAlpha(t.Panel, 0.45f)), t.Rounding);
+            var a0 = (float)(c.Frame.Time * 4.0 % (Math.PI * 2));
+            dl.PathArcTo(cen, s * 1.35f, a0, a0 + MathF.PI * 1.2f, 16);
+            dl.PathStroke(Widgets.U32(t.Warn), ImDrawFlags.None, MathF.Max(2f, s * 0.18f));
+        }
+        var textX = cen.X + s + c.M.Gap * (pending ? 1.3f : 0.8f);
+        var col = active ? t.Good : error ? t.Bad : pending ? t.TextMuted : t.Text;
         var text = Widgets.Ellipsis(label, pos.X + size.X - textX - c.M.Gap);
         var tm = ImGui.CalcTextSize(text);
         dl.AddText(new Vector2(textX, pos.Y + (h - tm.Y) / 2f), Widgets.U32(col), text);
-        return clicked;
+        return clicked && !pending;
     }
 }

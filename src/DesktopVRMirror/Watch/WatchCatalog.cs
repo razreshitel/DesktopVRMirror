@@ -51,6 +51,7 @@ public static class WatchCatalog
         (ActionIds.ToggleInteract, "Режим взаимодействия"),
         (ActionIds.ToggleKeyboard, "Клавиатура"),
         (ActionIds.NextLayout, "Раскладка окон"),
+        (ActionIds.MediaStopAll, "Остановить всё"),
         (ActionIds.OpenSettings, "Настройки"),
     };
 
