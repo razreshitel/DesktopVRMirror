@@ -206,6 +206,12 @@ sealed partial class App
     public void Key(string code, bool down) => Post(() =>
     {
         if (!TextSender.IsKnown(code)) return;
+        // global toggle, no target needed
+        if (code == "CapsLock")
+        {
+            TextSender.Key(code, down);
+            return;
+        }
         if (ChatboxMode)
         {
             if (down) ChatboxKey(code);
