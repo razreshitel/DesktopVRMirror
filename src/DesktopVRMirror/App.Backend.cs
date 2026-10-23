@@ -408,8 +408,26 @@ sealed partial class App
         _settings.MarkDirty();
     });
 
+    string? _laserTheme;
+    int _laserThemeVersion = -1;
+
+    static uint Rgb(System.Numerics.Vector4 c) =>
+        ((uint)(Math.Clamp(c.X, 0, 1) * 255) << 16) | ((uint)(Math.Clamp(c.Y, 0, 1) * 255) << 8) | (uint)(Math.Clamp(c.Z, 0, 1) * 255);
+
+    // laser and cursor follow the theme
+    void ApplyLaserTheme()
+    {
+        var store = Theme.ThemeStore.Shared;
+        if (_interaction == null || (_laserTheme == _settings.Value.Theme && _laserThemeVersion == store.Version)) return;
+        _laserTheme = _settings.Value.Theme;
+        _laserThemeVersion = store.Version;
+        var t = store.Get(_laserTheme);
+        _interaction.SetLaserColors(Rgb(t.Laser), Rgb(t.Cursor));
+    }
+
     void UpdateInteraction(float dt)
     {
+        ApplyLaserTheme();
         if (_interaction == null || _overlays == null) return;
         var live = _overlays.Overlays;
         foreach (var dead in _targets.Keys.Where(k => !live.Contains(k)).ToList()) _targets.Remove(dead);

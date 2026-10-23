@@ -230,6 +230,11 @@ sealed class Interaction : IDisposable
     }
 
     public Func<long>? PhysicalMouseTicks;
+
+    public void SetLaserColors(uint beam, uint cursor)
+    {
+        foreach (var l in _lasers) l.SetColors(beam, cursor);
+    }
     bool _mouseOwns;
     readonly Vector2?[] _uvAtIdle = new Vector2?[2];
 

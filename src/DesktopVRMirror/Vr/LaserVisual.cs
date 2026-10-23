@@ -19,6 +19,12 @@ sealed class LaserVisual : IDisposable
         _cursor = new Overlay($"dvrm.cursor.{hand}", $"DesktopVRMirror cursor {hand}");
         _beam.SortOrder = 200;
         _cursor.SortOrder = 201;
+        SetColors(beamColor, cursorColor);
+    }
+
+    // 0xRRGGBB
+    public void SetColors(uint beamColor, uint cursorColor)
+    {
         SetRaw(_beam, BeamTexture(beamColor), BeamW, BeamH);
         SetRaw(_cursor, CursorTexture(cursorColor), CursorSize, CursorSize);
     }
