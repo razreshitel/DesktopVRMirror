@@ -73,6 +73,29 @@ sealed class WatchOverlay : IMovable, IDisposable
         return _s.Hand == AnchorKind.RightHand ? VrMath.MirrorX(t) : t;
     }
 
+    internal static Vector3 GridTopLeft(WatchSettings s)
+    {
+        var cell = s.WidthMeters / Math.Max(1, s.Cols);
+        return new Vector3(-s.WidthMeters / 2f, cell * s.Rows / 2f, 0);
+    }
+
+    // used cells keep the grid top-left
+    Matrix4x4 Shown()
+    {
+        var cell = _s.WidthMeters / Math.Max(1, _s.Cols);
+        var tl = GridTopLeft(_s);
+        return Matrix4x4.CreateTranslation(tl.X + cell * _cols / 2f, tl.Y - cell * _rows / 2f, 0) * Placement();
+    }
+
+    // grid size change grows right and down
+    public static WatchSettings KeepTopLeft(WatchSettings old, WatchSettings next)
+    {
+        var d = GridTopLeft(old) - GridTopLeft(next);
+        if (next.Hand == AnchorKind.RightHand) d.X = -d.X;
+        var r = Matrix4x4.CreateFromQuaternion(VrMath.FromEulerDeg(next.RotationDeg));
+        return next with { Offset = next.Offset + Vector3.TransformNormal(d, r) };
+    }
+
     public bool Grabbable => AcceptsLaser && !_s.Locked;
     public WatchSettings Settings => _s;
 
@@ -80,7 +103,7 @@ sealed class WatchOverlay : IMovable, IDisposable
     {
         world = Matrix4x4.Identity;
         if (!devices.TryPose(devices.IndexFor(_s.Hand), out var ctrl)) return false;
-        world = Placement() * ctrl;
+        world = Shown() * ctrl;
         return true;
     }
 
@@ -88,7 +111,9 @@ sealed class WatchOverlay : IMovable, IDisposable
     public WatchSettings FromWorld(Matrix4x4 world, Devices devices, float width)
     {
         if (!devices.TryPose(devices.IndexFor(_s.Hand), out var ctrl)) return _s;
-        var rel = world * VrMath.Invert(ctrl);
+        var cell = _s.WidthMeters / Math.Max(1, _s.Cols);
+        var tl = GridTopLeft(_s);
+        var rel = Matrix4x4.CreateTranslation(-(tl.X + cell * _cols / 2f), -(tl.Y - cell * _rows / 2f), 0) * world * VrMath.Invert(ctrl);
         if (_s.Hand == AnchorKind.RightHand) rel = VrMath.MirrorX(rel);
         var local = rel * VrMath.Invert(BaseT);
         Matrix4x4.Decompose(local, out _, out var q, out var p);
@@ -130,7 +155,7 @@ sealed class WatchOverlay : IMovable, IDisposable
             _rtv = _dev.Device.CreateRenderTargetView(_tex.Texture!);
             _dirty = true;
         }
-        var rel = Placement();
+        var rel = Shown();
         if (_dirty || idx != _appliedDevice)
         {
             // same cell size whatever the extent

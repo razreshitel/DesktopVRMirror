@@ -149,9 +149,9 @@ sealed class OverlayManager : IDisposable
             S = os,
             Overlay = new Overlay("dvrm." + id, "DesktopVRMirror " + title),
             Texture = new OverlayTexture(_dev),
-            Capture = new WgcCapture(_winrtDevice, item, os.Cursor),
+            Capture = new WgcCapture(_winrtDevice, item, Quality.ShowCursor),
             SourceHandle = handle,
-            AppliedCursor = os.Cursor,
+            AppliedCursor = Quality.ShowCursor,
         };
         Log.Info($"Overlay created {id} ({title})");
         return o;
@@ -192,11 +192,6 @@ sealed class OverlayManager : IDisposable
             if (idx != OpenVR.k_unTrackedDeviceIndexInvalid) o.Overlay.SetDeviceTransform(idx, t);
             o.AppliedDevice = idx;
         }
-        if (o.Capture != null && o.AppliedCursor != s.Cursor)
-        {
-            o.Capture.Cursor = s.Cursor;
-            o.AppliedCursor = s.Cursor;
-        }
         o.AppliedAlpha = -1f;
         o.Dirty = false;
     }
@@ -213,6 +208,11 @@ sealed class OverlayManager : IDisposable
             if (o.Anchor != AnchorKind.World && devices.IndexFor(o.Anchor) != o.AppliedDevice) o.Dirty = true;
             if (o.Dirty) Apply(o, devices);
 
+            if (o.Capture != null && o.AppliedCursor != Quality.ShowCursor)
+            {
+                o.Capture.Cursor = Quality.ShowCursor;
+                o.AppliedCursor = Quality.ShowCursor;
+            }
             UpdateInput(o, allClickThrough);
             CopyFrame(o, ctx, allHidden);
             UpdateVisibility(o, devices, hmd, dt, allHidden);

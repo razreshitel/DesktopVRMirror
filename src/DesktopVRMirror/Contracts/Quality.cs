@@ -6,5 +6,8 @@ public sealed record QualitySettings(
     bool Mipmaps,
     bool PauseHidden)
 {
+    // mouse cursor in all captures
+    public bool ShowCursor { get; init; } = true;
+
     public static readonly QualitySettings Default = new(0, true, true);
 }

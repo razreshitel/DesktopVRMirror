@@ -350,6 +350,14 @@ sealed partial class App
 
     public void SetWatch(WatchSettings watch) => Post(() =>
     {
+        var old = _settings.Value.Watch;
+        if ((watch.Cols != old.Cols || watch.Rows != old.Rows) && watch.Offset == old.Offset && watch.Hand == old.Hand)
+        {
+            // same cell size, fixed top-left
+            if (watch.Cols != old.Cols && Math.Abs(watch.WidthMeters - old.WidthMeters) < 1e-5f && old.Cols > 0)
+                watch = watch with { WidthMeters = Math.Clamp(old.WidthMeters * watch.Cols / old.Cols, 0.06f, 0.4f) };
+            watch = Vr.WatchOverlay.KeepTopLeft(old, watch);
+        }
         _settings.Value.Watch = watch with
         {
             WidthMeters = Math.Clamp(watch.WidthMeters, 0.06f, 0.4f),

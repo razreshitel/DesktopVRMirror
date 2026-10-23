@@ -90,6 +90,19 @@ static class SelfTest
 
         Check("chatbox mode survives save", back.Keyboard.Output == KeyboardOutput.VrcChatbox && back.Monitor.AdbPath == "C:\adb" && !back.Watch.Poke);
 
+        // watch grid grows from top-left
+        foreach (var hand in new[] { AnchorKind.LeftHand, AnchorKind.RightHand })
+        {
+            var w0 = WatchSettings.Default with { Hand = hand, Offset = new Vector3(0.01f, 0.02f, 0), RotationDeg = new Vector3(10, 20, 30) };
+            var w1 = WatchOverlay.KeepTopLeft(w0, w0 with { Cols = 5, Rows = 4, WidthMeters = 0.2f });
+            Vector3 Tl(WatchSettings w)
+            {
+                var t = VrMath.Pose(w.Offset, w.RotationDeg);
+                return Vector3.Transform(WatchOverlay.GridTopLeft(w), w.Hand == AnchorKind.RightHand ? VrMath.MirrorX(t) : t);
+            }
+            Check($"watch top-left kept {hand}", Near(Tl(w0), Tl(w1), 1e-4f));
+        }
+
         // OSC: address, tags, string, 4-byte aligned
         var osc = Input.VrcOsc.Encode("/chatbox/input", "hi", true, false);
         Check($"osc chatbox bytes {osc.Length}", osc.Length == 28 && Encoding.ASCII.GetString(osc, 16, 4) == ",sTF" && osc[24] == (byte)'h' && osc.Length % 4 == 0);
