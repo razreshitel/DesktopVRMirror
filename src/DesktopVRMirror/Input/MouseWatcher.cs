@@ -56,9 +56,7 @@ sealed class MouseWatcher : IDisposable
         if (code >= 0)
         {
             var info = Marshal.PtrToStructure<MSLLHOOKSTRUCT>(l);
-            // SetCursorPos looks physical
-            if ((info.flags & LLMHF_INJECTED) == 0 && Environment.TickCount64 - InputInjector.LastInjectTicks > 60)
-                Interlocked.Exchange(ref _last, Environment.TickCount64);
+            if ((info.flags & LLMHF_INJECTED) == 0) Interlocked.Exchange(ref _last, Environment.TickCount64);
         }
         return CallNextHookEx(IntPtr.Zero, code, w, l);
     }

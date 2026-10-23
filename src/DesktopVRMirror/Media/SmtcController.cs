@@ -129,6 +129,22 @@ sealed class SmtcController
         }
         Soon();
     }
+    // pause every playing session
+    public void StopAll()
+    {
+        if (_mgr == null) return;
+        foreach (var s in _mgr.GetSessions())
+            if (s.GetPlaybackInfo()?.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing)
+                _ = s.TryPauseAsync();
+        if (Current.HasSession)
+        {
+            _expect = false;
+            _expectUntil = Environment.TickCount64 + 2000;
+            Current = Current with { Playing = false };
+        }
+        Soon();
+    }
+
     public void Next() { _ = Target?.TrySkipNextAsync(); Soon(); }
     public void Previous() { _ = Target?.TrySkipPreviousAsync(); Soon(); }
 }

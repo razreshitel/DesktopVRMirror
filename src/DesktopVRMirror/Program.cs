@@ -21,6 +21,9 @@ static class Program
 
     static int Run(string[] args)
     {
+        // before any mode, helper included
+        Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
+
         if (args.Contains("--probe"))
         {
             var outFile = Path.Combine(Config.Paths.LogDir, "probe.txt");

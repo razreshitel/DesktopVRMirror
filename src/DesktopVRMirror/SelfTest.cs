@@ -118,6 +118,7 @@ static class SelfTest
             var img = toast?.Image;
             Check($"xso base64 icon {img?.Width}x{img?.Height}", img is { Width: 128, Height: 64 } && img.Rgba.Length == 128 * 64 * 4);
         }
+        sb.AppendLine($"info virtual screen {Input.Native.GetSystemMetrics(76)},{Input.Native.GetSystemMetrics(77)} {Input.Native.GetSystemMetrics(78)}x{Input.Native.GetSystemMetrics(79)}");
         sb.AppendLine($"info adb: {Monitor.AdbBattery.Find(null) ?? "not found"}");
 
         File.WriteAllText(outFile, sb.ToString());

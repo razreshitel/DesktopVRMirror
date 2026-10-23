@@ -81,6 +81,7 @@ sealed partial class App
         Actions.Register(new ActionInfo(ActionIds.MediaPlayPause, "Пауза / играть", "play", () => _media.PlayPause(), () => _media.Current.Playing));
         Actions.Register(new ActionInfo(ActionIds.MediaNext, "Следующий трек", "next", () => _media.Next()));
         Actions.Register(new ActionInfo(ActionIds.MediaPrevious, "Предыдущий трек", "previous", () => _media.Previous()));
+        Actions.Register(new ActionInfo(ActionIds.MediaStopAll, "Остановить всё", "stop", () => _media.StopAll()));
         Actions.Register(new ActionInfo(ActionIds.NextLayout, "Следующая раскладка", "layouts", () => Post(NextLayout)));
         Actions.Register(new ActionInfo(ActionIds.ToggleWatch, "Показать часы", "watch", () => Post(() => _watch?.ToggleButtonVisibility())));
     }
@@ -493,10 +494,11 @@ sealed partial class App
     string? _elevatedResult;
 
     // off the VR thread: UAC blocks
-    public void StartElevatedHelper() => Task.Run(() =>
+    public void StartElevatedHelper()
     {
-        _elevatedResult = Input.ElevatedBridge.Start();
-    });
+        if (Input.ElevatedBridge.Pending || Input.ElevatedBridge.Connected) return;
+        Task.Run(() => { _elevatedResult = Input.ElevatedBridge.Start(); });
+    }
 
     public void SetQuality(QualitySettings quality) => Post(() =>
     {
@@ -584,7 +586,7 @@ sealed partial class App
             Quality = s.Quality,
             Layouts = LayoutInfos(),
             Media = _media.Current,
-            Elevated = new ElevatedStatus(Input.ElevatedBridge.Connected, _elevatedResult),
+            Elevated = new ElevatedStatus(Input.ElevatedBridge.Connected, _elevatedResult) { Pending = Input.ElevatedBridge.Pending },
             Notify = _udp == null ? NotifyStatus.Off : new NotifyStatus(_udp.Listening, Notify.XsoCompatUdpServer.Port, _udp.Error),
             ActiveLayout = s.ActiveLayout,
             CurrentApp = _currentApp,

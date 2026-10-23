@@ -15,7 +15,11 @@ public sealed record MediaInfo(
 }
 
 // admin windows input helper
-public sealed record ElevatedStatus(bool Running, string? LastResult);
+public sealed record ElevatedStatus(bool Running, string? LastResult)
+{
+    // UAC prompt is open, button must wait
+    public bool Pending { get; init; }
+}
 
 public sealed record NotifyStatus(bool Listening, int Port, string? Error)
 {

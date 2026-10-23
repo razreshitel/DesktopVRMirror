@@ -53,6 +53,9 @@ public static class ActionIds
     public const string MediaPlayPause = "media.playPause";
     public const string MediaNext = "media.next";
     public const string MediaPrevious = "media.previous";
+
+    // pause every playing session
+    public const string MediaStopAll = "media.stopAll";
     public const string OpenSettings = "app.settings";
     public const string Quit = "app.quit";
 }

@@ -29,6 +29,7 @@ sealed class MirrorOverlay : IDisposable
     public uint AppliedDevice = OpenVR.k_unTrackedDeviceIndexInvalid;
     public float Fade = 1f;
     public float AppliedAlpha = -1f;
+    public float AppliedBrightness = 1f;
     public bool AppliedVisible;
     public bool? AppliedInteractive;
 
@@ -197,12 +198,18 @@ sealed class OverlayManager : IDisposable
     }
 
     public QualitySettings Quality = QualitySettings.Default;
+
+    // dims windows, e.g. while UAC waits
+    public float Brightness = 1f;
+    float _brightness = 1f;
     public float DisplayHz = 90f;
 
     public void Update(Devices devices, float dt, bool allClickThrough, bool allHidden)
     {
         devices.TryHmd(out var hmd);
         var ctx = _dev.Context;
+        _brightness += (Brightness - _brightness) * Math.Min(1f, dt * 5f);
+        if (MathF.Abs(_brightness - Brightness) < 0.01f) _brightness = Brightness;
         foreach (var o in _overlays.Values)
         {
             if (o.Anchor != AnchorKind.World && devices.IndexFor(o.Anchor) != o.AppliedDevice) o.Dirty = true;
@@ -259,7 +266,7 @@ sealed class OverlayManager : IDisposable
         while (OpenVR.Overlay.PollNextOverlayEvent(o.Overlay.Handle, ref ev, EventSize)) { }
     }
 
-    static void UpdateVisibility(MirrorOverlay o, Devices devices, Matrix4x4 hmd, float dt, bool hidden)
+    void UpdateVisibility(MirrorOverlay o, Devices devices, Matrix4x4 hmd, float dt, bool hidden)
     {
         var anchor = o.Anchor;
         var idx = devices.IndexFor(anchor);
@@ -290,6 +297,11 @@ sealed class OverlayManager : IDisposable
         }
         var alpha = o.S.Alpha * o.Fade * gaze;
         var visible = !hidden && !o.S.Hidden && o.S.Enabled && o.HasFrame && deviceOk && o.Fade > 0.01f;
+        if (MathF.Abs(_brightness - o.AppliedBrightness) > 0.005f)
+        {
+            o.Overlay.Brightness = _brightness;
+            o.AppliedBrightness = _brightness;
+        }
         if (MathF.Abs(alpha - o.AppliedAlpha) > 0.002f)
         {
             o.Overlay.Alpha = alpha;

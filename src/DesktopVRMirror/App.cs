@@ -113,6 +113,7 @@ sealed partial class App : IBackend, IDisposable
                     _devices.Update();
                     _overlays!.Sync(_settings.Value, _monitors, _bound);
                     _overlays.Quality = _settings.Value.Quality;
+                    _overlays.Brightness = Input.ElevatedBridge.Pending ? 0.35f : 1f;
                     _overlays.DisplayHz = _vr.DisplayHz;
                     _overlays.Update(_devices, dt, _settings.Value.AllClickThrough, _settings.Value.AllHidden);
                     CheckCurrentApp();

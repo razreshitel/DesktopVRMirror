@@ -26,10 +26,15 @@ static class ElevatedBridge
 
     public static bool Connected => _writer != null && _pipe is { IsConnected: true };
 
+    // UAC prompt open
+    public static bool Pending { get; private set; }
+
     // UAC prompt once
     public static string Start()
     {
         if (Connected) return "ok";
+        if (Pending) return "уже ждёт подтверждения UAC";
+        Pending = true;
         // fresh name, an old helper may hold one
         var name = $"dvrm-elevated-{Environment.ProcessId}-{Environment.TickCount64}";
         try
@@ -58,6 +63,7 @@ static class ElevatedBridge
             Log.Warn($"Elevated helper: {ex.Message}");
             return ex.Message;
         }
+        finally { Pending = false; }
     }
 
     static bool IsElevated(uint pid)
