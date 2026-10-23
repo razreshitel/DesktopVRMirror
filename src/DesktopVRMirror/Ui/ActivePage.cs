@@ -32,8 +32,43 @@ public sealed class ActivePage
         _selOverlay = null;
     }
 
+    // elevated helper, right of the heading
+    static void DrawAdminButton(UiContext c, Vector2 rightTop)
+    {
+        var e = c.State.Elevated;
+        // screenshots: DVRM_UI_ELEVATED=error
+        if (Environment.GetEnvironmentVariable("DVRM_UI_ELEVATED") == "error") e = new ElevatedStatus(false, "UAC отклонён");
+        var failed = !e.Running && !string.IsNullOrEmpty(e.LastResult) && e.LastResult != "ok";
+        var w = c.IsDashboard ? 300f : 240f;
+        ImGui.SetCursorScreenPos(new Vector2(rightTop.X - w, rightTop.Y));
+        var label = e.Running ? "Администратор: включён" : "Режим администратора";
+        var tip = e.Running
+            ? "Ввод в окна от администратора работает до выхода из программы"
+            : failed
+                ? "Не удалось: " + e.LastResult + ". Нажмите, чтобы попробовать снова"
+                : "Ввод в окна от администратора (диспетчер задач, установщики). Windows спросит разрешение один раз за сессию";
+        if (IconButtons.ShieldButton(c, "##admin", label, w, e.Running, failed, tip) && !e.Running) c.Backend.StartElevatedHelper();
+        if (failed)
+        {
+            // error text left of the button
+            ImGui.PushFont(c.Fonts.Regular, c.M.SmallSize);
+            var msg = Widgets.Ellipsis("Не удалось: " + e.LastResult, c.IsDashboard ? 260f : 200f);
+            var tm = ImGui.CalcTextSize(msg);
+            ImGui.GetWindowDrawList().AddText(new Vector2(rightTop.X - w - c.M.Gap - tm.X, rightTop.Y + (c.M.RowH * 0.85f - tm.Y) / 2f), Widgets.U32(c.T.Bad), msg);
+            ImGui.PopFont();
+        }
+    }
+
+    bool _envElevated;
+
     public void Draw(UiContext c, Action goAdd)
     {
+        if (!_envElevated)
+        {
+            // screenshots: DVRM_UI_ELEVATED=on
+            _envElevated = true;
+            if (Environment.GetEnvironmentVariable("DVRM_UI_ELEVATED") == "on") c.Backend.StartElevatedHelper();
+        }
         var s = c.State;
         var headTop = ImGui.GetCursorScreenPos();
         var headW = ImGui.GetContentRegionAvail().X;
@@ -43,6 +78,7 @@ public sealed class ActivePage
         var btnW = c.IsDashboard ? 220f : 170f;
         ImGui.SetCursorScreenPos(new Vector2(headTop.X + headW - btnW, headTop.Y));
         if (Widgets.BigButton(c, "Перецентровать", btnW, enabled: recenter != null)) recenter?.Invoke();
+        DrawAdminButton(c, new Vector2(headTop.X + headW - btnW - c.M.Gap, headTop.Y));
         ImGui.SetCursorScreenPos(afterHead);
         Widgets.Space(c, 0.5f);
 

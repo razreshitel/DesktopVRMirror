@@ -111,4 +111,62 @@ public static class IconButtons
                 break;
         }
     }
+
+    // UAC-style shield: accent and warn quarters
+    public static void DrawShield(ImDrawListPtr dl, UiContext c, Vector2 cen, float s, uint outline)
+    {
+        var a = Widgets.U32(c.T.Accent);
+        var w = Widgets.U32(c.T.Warn);
+        var tl = cen + new Vector2(-0.8f * s, -0.9f * s);
+        var tr = cen + new Vector2(0.8f * s, -0.9f * s);
+        var ml = cen + new Vector2(-0.8f * s, 0.15f * s);
+        var mr = cen + new Vector2(0.8f * s, 0.15f * s);
+        var bot = cen + new Vector2(0, 0.95f * s);
+        var top = cen + new Vector2(0, -0.9f * s);
+        var mid = cen + new Vector2(0, 0.15f * s);
+        var lm = cen + new Vector2(-0.8f * s, -0.37f * s);
+        var rm = cen + new Vector2(0.8f * s, -0.37f * s);
+        var cm = cen + new Vector2(0, -0.37f * s);
+        dl.AddQuadFilled(tl, top, cm, lm, a);
+        dl.AddQuadFilled(top, tr, rm, cm, w);
+        dl.AddQuadFilled(lm, cm, mid, ml, w);
+        dl.AddQuadFilled(cm, rm, mr, mid, a);
+        dl.AddTriangleFilled(ml, mid, bot, a);
+        dl.AddTriangleFilled(mid, mr, bot, w);
+        dl.PathLineTo(tl);
+        dl.PathLineTo(tr);
+        dl.PathLineTo(mr);
+        dl.PathLineTo(bot);
+        dl.PathLineTo(ml);
+        dl.PathStroke(outline, ImDrawFlags.Closed, MathF.Max(1.5f, s * 0.12f));
+    }
+
+    // header button with the admin shield
+    public static bool ShieldButton(UiContext c, string id, string label, float width, bool active, bool error, string? tooltip)
+    {
+        var h = c.M.RowH * 0.85f;
+        var size = new Vector2(width, h);
+        var pos = ImGui.GetCursorScreenPos();
+        var clicked = ImGui.InvisibleButton(id, size);
+        var hovered = ImGui.IsItemHovered();
+        var held = ImGui.IsItemActive();
+        if (hovered && tooltip != null) ImGui.SetTooltip(tooltip);
+        var t = c.T;
+        var fill = active ? UiTheme.Mix(t.Panel, t.Good, 0.28f) : UiTheme.Mix(t.Panel, t.Text, 0.08f);
+        if (held) fill = UiTheme.Mix(fill, t.Bg, 0.2f);
+        else if (hovered) fill = UiTheme.Mix(fill, t.Text, 0.12f);
+        var dl = ImGui.GetWindowDrawList();
+        dl.AddRectFilled(pos, pos + size, Widgets.U32(fill), t.Rounding);
+        if (active) dl.AddRect(pos, pos + size, Widgets.U32(UiTheme.Mix(t.PanelBorder, t.Good, 0.6f)), t.Rounding);
+        else if (error) dl.AddRect(pos, pos + size, Widgets.U32(UiTheme.Mix(t.PanelBorder, t.Bad, 0.7f)), t.Rounding);
+        var s = h * 0.3f;
+        var cen = new Vector2(pos.X + c.M.Gap + s, pos.Y + h / 2f);
+        DrawShield(dl, c, cen, s, Widgets.U32(UiTheme.WithAlpha(t.Bg, 0.8f)));
+        var textX = cen.X + s + c.M.Gap * 0.8f;
+        var col = active ? t.Good : error ? t.Bad : t.Text;
+        var text = Widgets.Ellipsis(label, pos.X + size.X - textX - c.M.Gap);
+        var tm = ImGui.CalcTextSize(text);
+        dl.AddText(new Vector2(textX, pos.Y + (h - tm.Y) / 2f), Widgets.U32(col), text);
+        return clicked;
+    }
 }

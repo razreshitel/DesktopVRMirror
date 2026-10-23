@@ -265,15 +265,11 @@ public sealed class KeyboardSettingsPage
                 var y = ImGui.GetCursorPosY();
                 var x = ImGui.GetCursorPosX();
                 ImGui.SetCursorPosY(y + (rowH - c.M.FontSize) / 2f);
-                var nameW = avail - (btnW + c.M.Gap * 0.5f) * (c.IsDashboard ? 1 : 2) - c.M.Gap;
+                var nameW = avail - (btnW + c.M.Gap * 0.5f) * 2 - c.M.Gap;
                 ImGui.TextUnformatted(Widgets.Ellipsis(f.Name + (f.Id == k.FormatId ? "  (выбран)" : ""), nameW));
-                if (!c.IsDashboard)
-                {
-                    ImGui.SetCursorPos(new Vector2(x + avail - btnW * 2 - c.M.Gap * 0.5f, y));
-                    if (Widgets.BigButton(c, "Изменить", btnW)) _editor.Start(f, true);
-                    ImGui.SameLine(0, c.M.Gap * 0.5f);
-                }
-                else ImGui.SetCursorPos(new Vector2(x + avail - btnW, y));
+                ImGui.SetCursorPos(new Vector2(x + avail - btnW * 2 - c.M.Gap * 0.5f, y));
+                if (Widgets.BigButton(c, "Изменить", btnW)) _editor.Start(f, true);
+                ImGui.SameLine(0, c.M.Gap * 0.5f);
                 if (Widgets.BigButton(c, "Удалить", btnW, danger: true))
                 {
                     KeyboardFormatEditor.Delete(f);
@@ -284,10 +280,9 @@ public sealed class KeyboardSettingsPage
             }
         }
         Widgets.Space(c, 0.25f);
-        if (c.IsDashboard) SmallWrapped(c, "Редактор форматов: в окне настроек на компьютере (значок в трее).");
-        else if (Widgets.BigButton(c, "Редактор форматов", c.IsDashboard ? 260 : 210, enabled: current != null))
+        if (Widgets.BigButton(c, "Редактор форматов", c.IsDashboard ? 260 : 210, enabled: current != null))
             _editor.Start(current!, false);
-        if (!c.IsDashboard) SmallWrapped(c, "Откроет копию текущего формата: клавиши, ширины, подписи, ряды. Сохраняется как свой формат.");
+        SmallWrapped(c, "Откроет копию текущего формата: клавиши, ширины, подписи, ряды. Сохраняется как свой формат.");
     }
 
     void DrawPreview(UiContext c, KeyboardSettings k)
