@@ -81,7 +81,7 @@ static class SelfTest
             Watch = WatchSettings.Default with { Locked = false, Offset = new Vector3(0.01f, 0.02f, 0.03f), RotationDeg = new Vector3(5, 6, 7) },
             Keyboard = KeyboardSettings.Default with { Position = new Vector3(1, 2, 3), PositionSaved = true, Output = KeyboardOutput.VrcChatbox },
             Monitor = MonitorSettings.Default with { AdbPath = "C:\adb" },
-            Input = InputOptions.Default with { ElevatedOnStart = true, GazeOnly = true, GazeConeDeg = 45f },
+            Input = InputOptions.Default with { ElevatedOnStart = true, GazeOnly = true, GazeConeDeg = 45f, SpaceDrag = true },
         };
         st.Watch = st.Watch with { TouchPress = true };
         var back = System.Text.Json.JsonSerializer.Deserialize<Settings>(System.Text.Json.JsonSerializer.Serialize(st, SettingsStore.Json), SettingsStore.Json)!;
@@ -91,7 +91,7 @@ static class SelfTest
 
         Check("chatbox mode survives save", back.Keyboard.Output == KeyboardOutput.VrcChatbox && back.Monitor.AdbPath == "C:\adb" && back.Watch.TouchPress);
         Check("admin autostart survives save", back.Input.ElevatedOnStart);
-        Check("gaze option survives save", back.Input.GazeOnly && back.Input.GazeConeDeg == 45f);
+        Check("gaze option survives save", back.Input.GazeOnly && back.Input.GazeConeDeg == 45f && back.Input.SpaceDrag);
 
         // view cone, hmd looks down -Z
         var head = Matrix4x4.CreateRotationY(0.5f) * Matrix4x4.CreateTranslation(0, 1.6f, 0);

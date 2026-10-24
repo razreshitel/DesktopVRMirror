@@ -147,7 +147,9 @@ public sealed record InputOptions(
     bool ElevatedOnStart = false,
     // new interactions only in view
     bool GazeOnly = false,
-    float GazeConeDeg = 60f)
+    float GazeConeDeg = 60f,
+    // B / Y drags playspace
+    bool SpaceDrag = false)
 {
     public static readonly InputOptions Default = new(true, true, true, true, true, true);
 }

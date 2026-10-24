@@ -91,6 +91,8 @@ sealed class Interaction : IDisposable
     readonly string?[] _lastGripId = new string?[2];
     readonly bool[] _stickHoldFired = new bool[2];
     readonly bool[] _gazeHold = new bool[2];
+    readonly SpaceDrag _space = new();
+    readonly double[] _dragTapAt = new double[2];
     readonly float[] _scrollAcc = new float[2];
     GrabState? _grab;
     MoveGrab? _move;
@@ -168,11 +170,42 @@ sealed class Interaction : IDisposable
             if (_grab != null || _move != null || !Live(hit)) SetHover(h, null);
             else Pointer(h, hi, hit);
         }
+        UpdateSpaceDrag();
 
         // end of desktop interaction
         var desktopBusy = (_hover[0] is DesktopTarget) || (_hover[1] is DesktopTarget) || _press[0] != null || _press[1] != null;
         if (desktopBusy) _desktopIdleSince = _time;
         else if (_time - _desktopIdleSince > 0.3) _guard.End(Options.ReturnCursor, !Options.GiveFocus);
+    }
+
+    // B / Y off windows
+    void UpdateSpaceDrag()
+    {
+        if (!Options.SpaceDrag)
+        {
+            _space.Reset();
+            return;
+        }
+        for (int h = 0; h < 2; h++)
+        {
+            ref var hi = ref _input.Hands[h];
+            if (!hi.Mid.Pressed || _hover[h] != null || _grab != null || _move != null) continue;
+            // double tap resets
+            if (_time - _dragTapAt[h] < DoubleTap)
+            {
+                _dragTapAt[h] = 0;
+                _space.Reset();
+                if (Options.Haptics) _input.Haptic((Hand)h, 0.06f, 0.6f);
+                continue;
+            }
+            _space.Begin(h, _time);
+        }
+        if (_space.Hand >= 0 && !_input.Hands[_space.Hand].Mid.Down)
+        {
+            var hand = _space.Hand;
+            if (_space.End(_time)) _dragTapAt[hand] = _time;
+        }
+        _space.Update();
     }
 
     // started in view: kept until release
@@ -604,6 +637,7 @@ sealed class Interaction : IDisposable
 
     public void Dispose()
     {
+        try { _space.Reset(); } catch { }
         foreach (var l in _lasers) l.Dispose();
     }
 }

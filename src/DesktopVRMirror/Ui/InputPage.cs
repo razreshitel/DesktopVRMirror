@@ -190,6 +190,12 @@ public sealed class InputPage
             ImGui.PushFont(c.Fonts.Regular, c.M.SmallSize);
             Widgets.MutedWrapped(c, "Включено: кликать и переносить можно только то, что перед очками. Начатое действие продолжается до отпускания кнопок, даже если отвернуться");
             ImGui.PopFont();
+            v = o.SpaceDrag;
+            if (Widgets.ToggleRow(c, "##spacedrag", "Space Drag на Y / B", ref v, null, true, 0, rowH))
+                Set(c, o with { SpaceDrag = v });
+            ImGui.PushFont(c.Fonts.Regular, c.M.SmallSize);
+            Widgets.MutedWrapped(c, "Держи Y или B и тяни рукой, чтобы сдвинуть себя в мире. Двойное нажатие возвращает на место. На окне кнопка остаётся средним кликом");
+            ImGui.PopFont();
             ImGui.PopStyleVar();
         }
         Widgets.EndPanel();
