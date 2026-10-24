@@ -33,6 +33,8 @@ public sealed class InputPage
             _hooked = true;
             if (Environment.GetEnvironmentVariable("DVRM_UI_LASER") == "dbl")
                 Set(c, c.State.Input.Options with { LaserMode = LaserMode.DoubleClick });
+            if (Environment.GetEnvironmentVariable("DVRM_UI_GAZE") == "on")
+                Set(c, c.State.Input.Options with { GazeOnly = true });
         }
         Widgets.Heading(c, "Ввод");
         Widgets.Space(c, 0.5f);
@@ -176,6 +178,18 @@ public sealed class InputPage
                 Set(c, o with { ControllersOnly = v });
             ImGui.PushFont(c.Fonts.Regular, c.M.SmallSize);
             Widgets.MutedWrapped(c, "Включено: лазеры и кнопки работают только с контроллеров, отслеживание рук игнорируется");
+            ImGui.PopFont();
+            v = o.GazeOnly;
+            if (Widgets.ToggleRow(c, "##gaze", "Только в направлении взгляда", ref v, null, true, 0, rowH))
+                Set(c, o with { GazeOnly = v });
+            if (o.GazeOnly)
+            {
+                var cone = o.GazeConeDeg;
+                if (Widgets.StepSliderRow(c, "##gazecone", "Угол обзора", ref cone, 20f, 120f, 5f, "%.0f град."))
+                    Set(c, o with { GazeConeDeg = cone });
+            }
+            ImGui.PushFont(c.Fonts.Regular, c.M.SmallSize);
+            Widgets.MutedWrapped(c, "Включено: кликать и переносить можно только то, что перед очками. Начатое действие продолжается до отпускания кнопок, даже если отвернуться");
             ImGui.PopFont();
             ImGui.PopStyleVar();
         }

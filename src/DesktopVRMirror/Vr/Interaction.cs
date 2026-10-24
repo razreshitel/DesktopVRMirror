@@ -90,6 +90,7 @@ sealed class Interaction : IDisposable
     readonly double[] _lastGrip = new double[2], _lastStick = new double[2], _stickDownAt = new double[2];
     readonly string?[] _lastGripId = new string?[2];
     readonly bool[] _stickHoldFired = new bool[2];
+    readonly bool[] _gazeHold = new bool[2];
     readonly float[] _scrollAcc = new float[2];
     GrabState? _grab;
     MoveGrab? _move;
@@ -125,7 +126,7 @@ sealed class Interaction : IDisposable
         // engage only with sticks centered, else the game keeps a stale stick
         if (block && !_input.Blocking && (_input.Hands[0].Stick.Length() > 0.2f || _input.Hands[1].Stick.Length() > 0.2f)) block = false;
         _input.Update(block, Options.PointerPose, Options.PointerPitchDeg, Options.PointerYawDeg, Options.ControllersOnly);
-        devices.TryHmd(out var hmd);
+        var hmdOk = devices.TryHmd(out var hmd);
         var hmdPos = hmd.Translation;
         var dashboard = OpenVR.Overlay.IsDashboardVisible();
 
@@ -134,6 +135,7 @@ sealed class Interaction : IDisposable
             ref var hi = ref _input.Hands[h];
             ModeButtons(h, hi);
             _hits[h] = hi.PoseValid && !dashboard ? Cast(h, hi.Pose, targets) : null;
+            if (Options.GazeOnly && hmdOk) _hits[h] = GazeFilter(h, hi, _hits[h], hmd);
             _poke[h] = hi.PoseValid && !dashboard && _grab == null && _move == null ? Poke(h, hi.Pose.Translation, targets, devices, hmdPos) : null;
         }
 
@@ -171,6 +173,24 @@ sealed class Interaction : IDisposable
         var desktopBusy = (_hover[0] is DesktopTarget) || (_hover[1] is DesktopTarget) || _press[0] != null || _press[1] != null;
         if (desktopBusy) _desktopIdleSince = _time;
         else if (_time - _desktopIdleSince > 0.3) _guard.End(Options.ReturnCursor, !Options.GiveFocus);
+    }
+
+    // started in view: kept until release
+    Hit? GazeFilter(int h, HandInput hi, Hit? hit, Matrix4x4 hmd)
+    {
+        var inView = hit is { } x && InGaze(hmd, x.Point, Options.GazeConeDeg);
+        var held = hi.Click.Down || hi.Grip.Down || hi.Alt.Down || hi.Mid.Down || _press[h] != null;
+        _gazeHold[h] = held && (_gazeHold[h] || inView);
+        return inView || _gazeHold[h] ? hit : null;
+    }
+
+    // point inside the view cone
+    public static bool InGaze(Matrix4x4 hmd, Vector3 point, float coneDeg)
+    {
+        var to = point - hmd.Translation;
+        if (to.LengthSquared() < 1e-6f) return true;
+        var fwd = -Vector3.Normalize(new Vector3(hmd.M31, hmd.M32, hmd.M33));
+        return Vector3.Dot(Vector3.Normalize(to), fwd) >= MathF.Cos(coneDeg * 0.5f * MathF.PI / 180f);
     }
 
     Hit? Cast(int hand, Matrix4x4 pose, IReadOnlyList<ILaserTarget> targets)

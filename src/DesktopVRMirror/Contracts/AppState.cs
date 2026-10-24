@@ -144,7 +144,10 @@ public sealed record InputOptions(
     float PointerYawDeg = 0f,
     // ignore hand tracking, controllers only
     bool ControllersOnly = true,
-    bool ElevatedOnStart = false)
+    bool ElevatedOnStart = false,
+    // new interactions only in view
+    bool GazeOnly = false,
+    float GazeConeDeg = 60f)
 {
     public static readonly InputOptions Default = new(true, true, true, true, true, true);
 }
