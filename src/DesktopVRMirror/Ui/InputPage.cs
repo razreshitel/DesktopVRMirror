@@ -52,11 +52,9 @@ public sealed class InputPage
         ImGui.SameLine(0, c.M.Gap);
 
         Widgets.BeginColumn(c, "##inright", rightW, avail.Y);
-        DrawStatus(c);
+        DrawElevatedNote(c);
         Widgets.Space(c);
         DrawHelp(c);
-        Widgets.Space(c);
-        DrawElevatedNote(c);
         Widgets.EndColumn();
     }
 
@@ -195,34 +193,6 @@ public sealed class InputPage
         }
         Widgets.EndPanel();
     }
-
-    static void DrawStatus(UiContext c)
-    {
-        var s = c.State;
-        var i = s.Input;
-        var keyW = c.IsDashboard ? 190f : 150f;
-        if (Widgets.BeginPanel(c, "##instatus"))
-        {
-            Widgets.Section(c, "СОСТОЯНИЕ");
-            Widgets.Muted(c, "Режим");
-            ImGui.SameLine(keyW);
-            Widgets.Dot(c, i.InteractMode ? c.T.Good : c.T.TextMuted);
-            Widgets.Colored(i.InteractMode ? c.T.Good : c.T.TextMuted, i.InteractMode ? "Взаимодействие" : "Пассивный");
-
-            var hovered = Title(s, i.HoveredOverlayId);
-            var grabbed = Title(s, i.GrabbedOverlayId);
-            var maxW = ImGui.GetContentRegionAvail().X - keyW;
-            Widgets.KeyValue(c, "Под лазером", Widgets.Ellipsis(hovered ?? "ничего", maxW), hovered == null ? c.T.TextMuted : null, keyW);
-            Widgets.KeyValue(c, "Схвачено", Widgets.Ellipsis(grabbed ?? "ничего", maxW), grabbed == null ? c.T.TextMuted : null, keyW);
-            Widgets.KeyValue(c, "Ввод игре", i.BlockingGame ? "заблокирован" : "проходит", i.BlockingGame ? c.T.Warn : c.T.Good, keyW);
-            var ctl = s.Controllers;
-            Widgets.KeyValue(c, "Контроллеры", (ctl.Left ? "левый" : "левого нет") + ", " + (ctl.Right ? "правый" : "правого нет"),
-                ctl.Left && ctl.Right ? null : c.T.Warn, keyW);
-        }
-        Widgets.EndPanel();
-    }
-
-    static string? Title(AppState s, string? id) => id == null ? null : s.Overlays.FirstOrDefault(o => o.Id == id)?.Title ?? id;
 
     static void DrawHelp(UiContext c)
     {
