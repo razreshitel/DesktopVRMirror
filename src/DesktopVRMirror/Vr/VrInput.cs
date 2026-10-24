@@ -54,8 +54,9 @@ sealed class VrInput
         var input = OpenVR.Input;
         input.GetActionSetHandle("/actions/main", ref _main);
         input.GetActionSetHandle("/actions/window_grab", ref _grab);
-        input.GetActionSetHandle("/actions/space", ref _spaceSet);
-        input.GetActionHandle("/actions/space/in/drag", ref _space);
+        var e1 = input.GetActionSetHandle("/actions/space", ref _spaceSet);
+        var e2 = input.GetActionHandle("/actions/space/in/drag", ref _space);
+        if (e1 != EVRInputError.None || e2 != EVRInputError.None) Log.Warn($"Space action handles: {e1} {e2}");
         input.GetActionHandle("/actions/main/in/pointer", ref _pointers[0]);
         input.GetActionHandle("/actions/main/in/pointer_raw", ref _pointers[1]);
         input.GetActionHandle("/actions/main/in/pointer_aim", ref _pointers[2]);
@@ -142,6 +143,7 @@ sealed class VrInput
             hi.Mid = Read(btns[3], h, 3);
             hi.StickClick = Read(btns[4], h, 4);
             hi.Space = Read(_space, h, 5);
+            TraceSpace(h);
 
             var a = new InputAnalogActionData_t();
             OpenVR.Input.GetAnalogActionData(block ? _gStick : _scroll, ref a, AnalogSize, _hands[h]);
@@ -154,6 +156,29 @@ sealed class VrInput
                 hi.Stick = Vector2.Zero;
             }
         }
+    }
+
+    readonly bool?[] _spaceActive = new bool?[2];
+
+    // log binding changes
+    void TraceSpace(int hand)
+    {
+        var d = new InputDigitalActionData_t();
+        OpenVR.Input.GetDigitalActionData(_space, ref d, DigitalSize, _hands[hand]);
+        if (_spaceActive[hand] == d.bActive) return;
+        _spaceActive[hand] = d.bActive;
+        var origins = new ulong[16];
+        OpenVR.Input.GetActionOrigins(_spaceSet, _space, origins);
+        var sb = new System.Text.StringBuilder(128);
+        var names = new List<string>();
+        foreach (var o in origins)
+        {
+            if (o == 0) continue;
+            sb.Clear();
+            OpenVR.Input.GetOriginLocalizedName(o, sb, 128, -1);
+            names.Add(sb.ToString());
+        }
+        Log.Info($"Space action hand {hand}: active={d.bActive}, origins [{string.Join(", ", names)}]");
     }
 
     ButtonState Read(ulong action, int hand, int idx)

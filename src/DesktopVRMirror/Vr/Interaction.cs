@@ -183,13 +183,19 @@ sealed class Interaction : IDisposable
     {
         if (!Options.SpaceDrag)
         {
+            if (_input.Hands[0].Space.Pressed || _input.Hands[1].Space.Pressed) Log.Info("Space drag press ignored: off");
             _space.Reset();
             return;
         }
         for (int h = 0; h < 2; h++)
         {
             ref var hi = ref _input.Hands[h];
-            if (!hi.Space.Pressed || _space.Hand >= 0 || _grab != null || _move != null) continue;
+            if (!hi.Space.Pressed) continue;
+            if (_space.Hand >= 0 || _grab != null || _move != null)
+            {
+                Log.Info($"Space drag press hand {h} ignored: busy");
+                continue;
+            }
             // double tap resets
             if (_time - _dragTapAt[h] < DoubleTap)
             {

@@ -18,9 +18,25 @@ sealed class SpaceDrag
     public void Begin(int hand, double now)
     {
         Hand = -1;
-        if (!TryHand(hand, out _hand0)) return;
+        if (!TryHand(hand, out _hand0))
+        {
+            Log.Warn($"Space drag: no raw pose for hand {hand}");
+            return;
+        }
         var setup = OpenVR.ChaperoneSetup;
-        if (setup == null || !setup.GetWorkingStandingZeroPoseToRawTrackingPose(ref _zero0)) return;
+        if (setup == null)
+        {
+            Log.Warn("Space drag: no ChaperoneSetup");
+            return;
+        }
+        // load live into working
+        if (!Offset) setup.RevertWorkingCopy();
+        if (!setup.GetWorkingStandingZeroPoseToRawTrackingPose(ref _zero0))
+        {
+            Log.Warn("Space drag: zero pose unavailable");
+            return;
+        }
+        Log.Info($"Space drag start hand {hand}, zero ({_zero0.m3:0.##}, {_zero0.m7:0.##}, {_zero0.m11:0.##})");
         Hand = hand;
         _last = _hand0;
         _since = now;
