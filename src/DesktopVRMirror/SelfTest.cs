@@ -116,6 +116,10 @@ static class SelfTest
         var osc = Input.VrcOsc.Encode("/chatbox/input", "hi", true, false);
         Check($"osc chatbox bytes {osc.Length}", osc.Length == 28 && Encoding.ASCII.GetString(osc, 16, 4) == ",sTF" && osc[24] == (byte)'h' && osc.Length % 4 == 0);
 
+        var oscF = Input.VrcOsc.EncodeFloat("/avatar/parameters/v2/JawOpen", 0.5f);
+        Check($"osc float bytes {oscF.Length}", oscF.Length == 40 && oscF[32] == ',' && oscF[33] == 'f' && oscF[36] == 0x3F && oscF[37] == 0x00);
+        Check("mic gate mapping", Input.MicMouth.Open(-60, -45) == 0 && Input.MicMouth.Open(-33, -45) == 0.5f && Input.MicMouth.Open(0, -45) == 1);
+
         // XSO base64 picture
         using (var bmp = new System.Drawing.Bitmap(300, 150))
         using (var ms = new MemoryStream())

@@ -30,6 +30,15 @@ static class Program
             return 0;
         }
 
+        if (args.Contains("--probe-mic"))
+        {
+            using var mic = new Input.MicMouth();
+            mic.Apply(true, -45);
+            Thread.Sleep(3000);
+            File.WriteAllText(Path.Combine(Config.Paths.LogDir, "probe-mic.txt"), $"peak {mic.PeakDb:0.0} dB, error {mic.Error ?? "none"}");
+            return 0;
+        }
+
         if (args.Contains("--probe"))
         {
             var outFile = Path.Combine(Config.Paths.LogDir, "probe.txt");

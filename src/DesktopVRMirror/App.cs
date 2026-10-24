@@ -26,6 +26,7 @@ sealed partial class App : IBackend, IDisposable
     readonly Dictionary<MirrorOverlay, DesktopTarget> _targets = new();
     WatchOverlay? _watch;
     MouseWatcher? _mouse;
+    readonly Input.MicMouth _mic = new();
     readonly Monitor.VrStatsSampler _stats = new();
     readonly Monitor.BatterySampler _batteries = new();
     Monitor.PcMonitor? _pc;
@@ -70,6 +71,7 @@ sealed partial class App : IBackend, IDisposable
         Publish();
         RegisterActions();
         if (_settings.Value.Input.ElevatedOnStart) StartElevatedHelper();
+        _mic.Apply(_settings.Value.Input.MicMouth, _settings.Value.Input.MicGateDb);
         _vr.QuitRequested += Stop;
         _thread = new Thread(Loop) { Name = "VR", IsBackground = true };
         _thread.Start();
@@ -351,6 +353,7 @@ sealed partial class App : IBackend, IDisposable
     public void Dispose()
     {
         _mouse?.Dispose();
+        _mic.Dispose();
         Stop();
         _thread?.Join(3000);
     }

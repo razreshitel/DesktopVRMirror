@@ -149,7 +149,10 @@ public sealed record InputOptions(
     bool GazeOnly = false,
     float GazeConeDeg = 60f,
     // B / Y drags playspace
-    bool SpaceDrag = false)
+    bool SpaceDrag = false,
+    // mic drives JawOpen
+    bool MicMouth = false,
+    float MicGateDb = -45f)
 {
     public static readonly InputOptions Default = new(true, true, true, true, true, true);
 }

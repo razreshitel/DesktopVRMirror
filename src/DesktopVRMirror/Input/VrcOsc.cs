@@ -26,9 +26,24 @@ sealed class VrcOsc : IDisposable
         return buf.ToArray();
     }
 
-    void Send(string address, string? text, bool flag, bool? flag2)
+    // avatar float parameter
+    public void Float(string address, float value) => Send(EncodeFloat(address, value));
+
+    internal static byte[] EncodeFloat(string address, float value)
     {
-        var buf = Encode(address, text, flag, flag2);
+        var buf = new List<byte>(64);
+        Str(buf, address);
+        Str(buf, ",f");
+        var b = BitConverter.GetBytes(value);
+        if (BitConverter.IsLittleEndian) Array.Reverse(b);
+        buf.AddRange(b);
+        return buf.ToArray();
+    }
+
+    void Send(string address, string? text, bool flag, bool? flag2) => Send(Encode(address, text, flag, flag2));
+
+    void Send(byte[] buf)
+    {
         try
         {
             _udp.Send(buf, buf.Length, "127.0.0.1", Port);
