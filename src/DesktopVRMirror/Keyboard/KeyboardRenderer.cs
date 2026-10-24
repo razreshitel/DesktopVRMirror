@@ -523,14 +523,17 @@ public sealed class KeyboardRenderer
             // second tap: lock on quick double tap, else release
             if (_locked.Contains(code)) LatchUp(b, code);
             else if (now - lastTap < DoubleTap) _locked.Add(code);
-            else LatchUp(b, code);
+            else EndCombo(b, f);
             return;
         }
-        var others = _latchOrder.Where(m => !_locked.Contains(m)).ToList();
+        // modifiers accumulate
         LatchDown(b, code, now);
-        if (others.Count == 0) return;
-        // modifier-only combo: press and release
-        var combo = others.Append(code).ToList();
+    }
+
+    // release the whole combo
+    void EndCombo(IBackend b, Frame f)
+    {
+        var combo = _latchOrder.Where(m => !_locked.Contains(m)).ToList();
         ReleaseLatched(b);
         if (IsLayoutHotkey(combo)) NextLanguage(f);
     }
