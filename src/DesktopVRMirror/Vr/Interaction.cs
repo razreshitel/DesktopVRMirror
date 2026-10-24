@@ -191,7 +191,7 @@ sealed class Interaction : IDisposable
         {
             ref var hi = ref _input.Hands[h];
             if (!hi.Space.Pressed) continue;
-            if (_space.Hand >= 0 || _grab != null || _move != null)
+            if (_hover[h] != null || _space.Hand >= 0 || _grab != null || _move != null)
             {
                 Log.Info($"Space drag press hand {h} ignored: busy");
                 continue;

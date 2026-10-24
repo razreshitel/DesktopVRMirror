@@ -194,7 +194,7 @@ public sealed class InputPage
             if (Widgets.ToggleRow(c, "##spacedrag", "Space Drag", ref v, null, true, 0, rowH))
                 Set(c, o with { SpaceDrag = v });
             ImGui.PushFont(c.Fonts.Regular, c.M.SmallSize);
-            Widgets.MutedWrapped(c, "Кнопка задаётся в SteamVR: Настройки, Контроллеры, Привязки, DesktopVRMirror, раздел Space Drag. Держи её и тяни рукой. Двойное нажатие возвращает на место");
+            Widgets.MutedWrapped(c, "По умолчанию Y. Кнопку можно сменить в привязках SteamVR, действие Space Drag. Держи её и тяни рукой, двойное нажатие возвращает на место. Над окном не срабатывает");
             ImGui.PopFont();
             ImGui.PopStyleVar();
         }

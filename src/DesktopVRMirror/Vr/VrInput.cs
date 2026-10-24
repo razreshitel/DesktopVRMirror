@@ -22,7 +22,7 @@ struct HandInput
     public uint Device;
 }
 
-// SteamVR Input: main, window_grab, space
+// SteamVR Input: main + window_grab sets
 sealed class VrInput
 {
     static readonly uint DigitalSize = (uint)Marshal.SizeOf<InputDigitalActionData_t>();
@@ -30,7 +30,7 @@ sealed class VrInput
     static readonly uint PoseSize = (uint)Marshal.SizeOf<InputPoseActionData_t>();
     static readonly uint SetSize = (uint)Marshal.SizeOf<VRActiveActionSet_t>();
 
-    readonly ulong _main, _grab, _spaceSet, _space;
+    readonly ulong _main, _grab, _space;
     readonly ulong[] _pointers = new ulong[3];
     readonly ulong _haptic;
     readonly ulong[] _mainBtn = new ulong[5], _grabBtn = new ulong[5];
@@ -54,9 +54,7 @@ sealed class VrInput
         var input = OpenVR.Input;
         input.GetActionSetHandle("/actions/main", ref _main);
         input.GetActionSetHandle("/actions/window_grab", ref _grab);
-        var e1 = input.GetActionSetHandle("/actions/space", ref _spaceSet);
-        var e2 = input.GetActionHandle("/actions/space/in/drag", ref _space);
-        if (e1 != EVRInputError.None || e2 != EVRInputError.None) Log.Warn($"Space action handles: {e1} {e2}");
+        input.GetActionHandle("/actions/main/in/space_drag", ref _space);
         input.GetActionHandle("/actions/main/in/pointer", ref _pointers[0]);
         input.GetActionHandle("/actions/main/in/pointer_raw", ref _pointers[1]);
         input.GetActionHandle("/actions/main/in/pointer_aim", ref _pointers[2]);
@@ -111,10 +109,9 @@ sealed class VrInput
             ? new[]
             {
                 new VRActiveActionSet_t { ulActionSet = _main },
-                new VRActiveActionSet_t { ulActionSet = _spaceSet },
                 new VRActiveActionSet_t { ulActionSet = _grab, nPriority = OpenVR.k_nActionSetOverlayGlobalPriorityMin },
             }
-            : new[] { new VRActiveActionSet_t { ulActionSet = _main }, new VRActiveActionSet_t { ulActionSet = _spaceSet } };
+            : new[] { new VRActiveActionSet_t { ulActionSet = _main } };
         OpenVR.Input.UpdateActionState(sets, SetSize);
 
         var btns = block ? _grabBtn : _mainBtn;
@@ -168,7 +165,7 @@ sealed class VrInput
         if (_spaceActive[hand] == d.bActive) return;
         _spaceActive[hand] = d.bActive;
         var origins = new ulong[16];
-        OpenVR.Input.GetActionOrigins(_spaceSet, _space, origins);
+        OpenVR.Input.GetActionOrigins(_main, _space, origins);
         var sb = new System.Text.StringBuilder(128);
         var names = new List<string>();
         foreach (var o in origins)

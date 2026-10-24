@@ -87,7 +87,7 @@
       "type": "vector2"
     },
     {
-      "name": "/actions/space/in/drag",
+      "name": "/actions/main/in/space_drag",
       "type": "boolean"
     }
   ],
@@ -98,10 +98,6 @@
     },
     {
       "name": "/actions/window_grab",
-      "usage": "leftright"
-    },
-    {
-      "name": "/actions/space",
       "usage": "leftright"
     }
   ],
@@ -120,14 +116,35 @@
       "/actions/main/in/mid": "Middle button",
       "/actions/main/in/stickclick": "Stick click (double: interaction mode, hold: click through all)",
       "/actions/main/in/scroll": "Scroll / distance / size",
+      "/actions/main/in/space_drag": "Space Drag",
       "/actions/window_grab/in/g_click": "Click (left button)",
       "/actions/window_grab/in/g_grip": "Grab window",
       "/actions/window_grab/in/g_alt": "Right button",
       "/actions/window_grab/in/g_mid": "Middle button",
       "/actions/window_grab/in/g_stickclick": "Stick click (double: interaction mode, hold: click through all)",
-      "/actions/window_grab/in/g_stick": "Scroll / distance / size",
-      "/actions/space": "Space Drag",
-      "/actions/space/in/drag": "Space Drag (hold and move the hand, double tap: reset)"
+      "/actions/window_grab/in/g_stick": "Scroll / distance / size"
+    },
+    {
+      "language_tag": "ru_RU",
+      "/actions/main": "Overlay interaction",
+      "/actions/window_grab": "Window grab (blocks game input)",
+      "/actions/main/in/pointer": "Laser pose (tip)",
+      "/actions/main/in/pointer_raw": "Laser pose (raw)",
+      "/actions/main/in/pointer_aim": "Laser pose (aim)",
+      "/actions/main/out/haptic": "Haptics",
+      "/actions/main/in/click": "Click (left button)",
+      "/actions/main/in/grip": "Grab window",
+      "/actions/main/in/alt": "Right button",
+      "/actions/main/in/mid": "Middle button",
+      "/actions/main/in/stickclick": "Stick click (double: interaction mode, hold: click through all)",
+      "/actions/main/in/scroll": "Scroll / distance / size",
+      "/actions/main/in/space_drag": "Space Drag",
+      "/actions/window_grab/in/g_click": "Click (left button)",
+      "/actions/window_grab/in/g_grip": "Grab window",
+      "/actions/window_grab/in/g_alt": "Right button",
+      "/actions/window_grab/in/g_mid": "Middle button",
+      "/actions/window_grab/in/g_stickclick": "Stick click (double: interaction mode, hold: click through all)",
+      "/actions/window_grab/in/g_stick": "Scroll / distance / size"
     }
   ]
 }
