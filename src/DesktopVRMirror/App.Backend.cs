@@ -414,7 +414,6 @@ sealed partial class App
     {
         _settings.Value.Input = options;
         if (_interaction != null) _interaction.Options = options;
-        _mic.Apply(options.MicMouth, options.MicGateDb);
         _settings.MarkDirty();
     });
 

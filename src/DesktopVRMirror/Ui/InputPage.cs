@@ -196,18 +196,6 @@ public sealed class InputPage
             ImGui.PushFont(c.Fonts.Regular, c.M.SmallSize);
             Widgets.MutedWrapped(c, "Держи Y или B и тяни рукой, чтобы сдвинуть себя в мире. Двойное нажатие возвращает на место. На окне кнопка остаётся средним кликом");
             ImGui.PopFont();
-            v = o.MicMouth;
-            if (Widgets.ToggleRow(c, "##micmouth", "Рот аватара от микрофона", ref v, null, true, 0, rowH))
-                Set(c, o with { MicMouth = v });
-            if (o.MicMouth)
-            {
-                var gate = o.MicGateDb;
-                if (Widgets.StepSliderRow(c, "##micgate", "Порог", ref gate, -70f, -20f, 1f, "%.0f дБ"))
-                    Set(c, o with { MicGateDb = gate });
-            }
-            ImGui.PushFont(c.Fonts.Regular, c.M.SmallSize);
-            Widgets.MutedWrapped(c, "Открывает рот через OSC (JawOpen), даже если микрофон в VRChat выключен. Нужен аватар с параметрами лицевого трекинга и включённый OSC");
-            ImGui.PopFont();
             ImGui.PopStyleVar();
         }
         Widgets.EndPanel();
