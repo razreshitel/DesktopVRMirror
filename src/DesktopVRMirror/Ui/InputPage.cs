@@ -67,7 +67,7 @@ public sealed class InputPage
             Widgets.EndPanel();
             return;
         }
-        Widgets.SectionLabel(c, "ОКНА АДМИНИСТРАТОРА");
+        Widgets.SectionLabel(c, "АДМИНИСТРАТОР");
         // screenshots: DVRM_UI_ELEVATED=pending
         if (Environment.GetEnvironmentVariable("DVRM_UI_ELEVATED") == "pending") e = new ElevatedStatus(false, null) { Pending = true };
         var pending = e.Pending && !e.Running;
@@ -79,10 +79,11 @@ public sealed class InputPage
         else Widgets.Muted(c, "Выключен");
         var o = c.State.Input.Options;
         var auto = o.ElevatedOnStart;
-        if (Widgets.ToggleRow(c, "##elevauto", "Включать при запуске", ref auto, null, true, 0, c.M.RowH * 0.7f))
+        if (Widgets.ToggleRow(c, "##elevauto", "Автозапуск", ref auto, "от имени администратора", true, 0, c.M.RowH * 0.8f))
             Set(c, o with { ElevatedOnStart = auto });
+        Widgets.Space(c, 0.4f);
         ImGui.PushFont(c.Fonts.Regular, c.M.SmallSize);
-        Widgets.MutedWrapped(c, "Включается кнопкой \"Режим администратора\" на странице Активные или сам при запуске (тогда Windows спрашивает разрешение при каждом запуске): ввод в окна от администратора (диспетчер задач, установщики, виртуальные машины). Без него клик по такому окну не отправляется, а отпускание кнопки над ним уходит в точку нажатия, чтобы мышь не залипла.");
+        Widgets.MutedWrapped(c, "Нужен для кликов в окна администратора. Windows спросит разрешение при запуске.");
         ImGui.PopFont();
         Widgets.EndPanel();
     }
