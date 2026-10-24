@@ -17,12 +17,12 @@ struct HandInput
 {
     public bool PoseValid;
     public Matrix4x4 Pose;
-    public ButtonState Click, Grip, Alt, Mid, StickClick;
+    public ButtonState Click, Grip, Alt, Mid, StickClick, Space;
     public Vector2 Stick;
     public uint Device;
 }
 
-// SteamVR Input: main + window_grab sets
+// SteamVR Input: main, window_grab, space
 sealed class VrInput
 {
     static readonly uint DigitalSize = (uint)Marshal.SizeOf<InputDigitalActionData_t>();
@@ -30,13 +30,13 @@ sealed class VrInput
     static readonly uint PoseSize = (uint)Marshal.SizeOf<InputPoseActionData_t>();
     static readonly uint SetSize = (uint)Marshal.SizeOf<VRActiveActionSet_t>();
 
-    readonly ulong _main, _grab;
+    readonly ulong _main, _grab, _spaceSet, _space;
     readonly ulong[] _pointers = new ulong[3];
     readonly ulong _haptic;
     readonly ulong[] _mainBtn = new ulong[5], _grabBtn = new ulong[5];
     readonly ulong _scroll, _gStick;
     readonly ulong[] _hands = new ulong[2];
-    readonly bool[,] _prev = new bool[2, 5];
+    readonly bool[,] _prev = new bool[2, 6];
 
     public HandInput[] Hands { get; } = new HandInput[2];
     public bool Blocking { get; private set; }
@@ -54,6 +54,8 @@ sealed class VrInput
         var input = OpenVR.Input;
         input.GetActionSetHandle("/actions/main", ref _main);
         input.GetActionSetHandle("/actions/window_grab", ref _grab);
+        input.GetActionSetHandle("/actions/space", ref _spaceSet);
+        input.GetActionHandle("/actions/space/in/drag", ref _space);
         input.GetActionHandle("/actions/main/in/pointer", ref _pointers[0]);
         input.GetActionHandle("/actions/main/in/pointer_raw", ref _pointers[1]);
         input.GetActionHandle("/actions/main/in/pointer_aim", ref _pointers[2]);
@@ -108,9 +110,10 @@ sealed class VrInput
             ? new[]
             {
                 new VRActiveActionSet_t { ulActionSet = _main },
+                new VRActiveActionSet_t { ulActionSet = _spaceSet },
                 new VRActiveActionSet_t { ulActionSet = _grab, nPriority = OpenVR.k_nActionSetOverlayGlobalPriorityMin },
             }
-            : new[] { new VRActiveActionSet_t { ulActionSet = _main } };
+            : new[] { new VRActiveActionSet_t { ulActionSet = _main }, new VRActiveActionSet_t { ulActionSet = _spaceSet } };
         OpenVR.Input.UpdateActionState(sets, SetSize);
 
         var btns = block ? _grabBtn : _mainBtn;
@@ -138,6 +141,7 @@ sealed class VrInput
             hi.Alt = Read(btns[2], h, 2);
             hi.Mid = Read(btns[3], h, 3);
             hi.StickClick = Read(btns[4], h, 4);
+            hi.Space = Read(_space, h, 5);
 
             var a = new InputAnalogActionData_t();
             OpenVR.Input.GetAnalogActionData(block ? _gStick : _scroll, ref a, AnalogSize, _hands[h]);
@@ -146,7 +150,7 @@ sealed class VrInput
             if (controllersOnly && pose.bActive && IsHandTracking(hi.Device))
             {
                 hi.PoseValid = false;
-                hi.Click = hi.Grip = hi.Alt = hi.Mid = hi.StickClick = default;
+                hi.Click = hi.Grip = hi.Alt = hi.Mid = hi.StickClick = hi.Space = default;
                 hi.Stick = Vector2.Zero;
             }
         }

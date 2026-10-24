@@ -178,7 +178,7 @@ sealed class Interaction : IDisposable
         else if (_time - _desktopIdleSince > 0.3) _guard.End(Options.ReturnCursor, !Options.GiveFocus);
     }
 
-    // B / Y off windows
+    // SteamVR bound action
     void UpdateSpaceDrag()
     {
         if (!Options.SpaceDrag)
@@ -189,7 +189,7 @@ sealed class Interaction : IDisposable
         for (int h = 0; h < 2; h++)
         {
             ref var hi = ref _input.Hands[h];
-            if (!hi.Mid.Pressed || _hover[h] != null || _grab != null || _move != null) continue;
+            if (!hi.Space.Pressed || _space.Hand >= 0 || _grab != null || _move != null) continue;
             // double tap resets
             if (_time - _dragTapAt[h] < DoubleTap)
             {
@@ -200,7 +200,7 @@ sealed class Interaction : IDisposable
             }
             _space.Begin(h, _time);
         }
-        if (_space.Hand >= 0 && !_input.Hands[_space.Hand].Mid.Down)
+        if (_space.Hand >= 0 && !_input.Hands[_space.Hand].Space.Down)
         {
             var hand = _space.Hand;
             if (_space.End(_time)) _dragTapAt[hand] = _time;

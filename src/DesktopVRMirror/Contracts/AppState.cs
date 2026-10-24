@@ -148,7 +148,7 @@ public sealed record InputOptions(
     // new interactions only in view
     bool GazeOnly = false,
     float GazeConeDeg = 60f,
-    // B / Y drags playspace
+    // bound action drags playspace
     bool SpaceDrag = false)
 {
     public static readonly InputOptions Default = new(true, true, true, true, true, true);

@@ -85,6 +85,10 @@
     {
       "name": "/actions/window_grab/in/g_stick",
       "type": "vector2"
+    },
+    {
+      "name": "/actions/space/in/drag",
+      "type": "boolean"
     }
   ],
   "action_sets": [
@@ -94,6 +98,10 @@
     },
     {
       "name": "/actions/window_grab",
+      "usage": "leftright"
+    },
+    {
+      "name": "/actions/space",
       "usage": "leftright"
     }
   ],
@@ -117,7 +125,9 @@
       "/actions/window_grab/in/g_alt": "Right button",
       "/actions/window_grab/in/g_mid": "Middle button",
       "/actions/window_grab/in/g_stickclick": "Stick click (double: interaction mode, hold: click through all)",
-      "/actions/window_grab/in/g_stick": "Scroll / distance / size"
+      "/actions/window_grab/in/g_stick": "Scroll / distance / size",
+      "/actions/space": "Space Drag",
+      "/actions/space/in/drag": "Space Drag (hold and move the hand, double tap: reset)"
     }
   ]
 }
