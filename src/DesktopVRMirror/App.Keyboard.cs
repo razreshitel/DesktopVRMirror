@@ -25,6 +25,14 @@ sealed partial class App
     readonly VrcOsc _osc = new();
     string _draft = "";
     Voice.Dictation? _dictation;
+    // last dictation, for undo
+    string? _undoText;
+    bool _undoChat;
+    IntPtr _undoWindow;
+
+    bool CanUndoVoice => _undoText != null && (_undoChat
+        ? ChatboxMode && _draft.EndsWith(_undoText, StringComparison.Ordinal)
+        : !ChatboxMode && _kbTarget == _undoWindow);
 
     bool ChatboxMode => _settings.Value.Keyboard.Output == KeyboardOutput.VrcChatbox;
 
@@ -213,16 +221,42 @@ sealed partial class App
     // spacing against draft
     void Dictated(string text)
     {
+        _undoText = null;
         if (ChatboxMode)
         {
-            SetDraft(_draft.Length > 0 && !char.IsWhiteSpace(_draft[^1]) ? _draft + " " + text : _draft + text);
+            var add = _draft.Length > 0 && !char.IsWhiteSpace(_draft[^1]) ? " " + text : text;
+            SetDraft(_draft + add);
+            (_undoText, _undoChat) = (add, true);
             return;
         }
-        if (EnsureTarget()) TextSender.Text(text);
+        if (!EnsureTarget()) return;
+        TextSender.Text(text);
+        (_undoText, _undoChat, _undoWindow) = (text, false, _kbTarget);
     }
+
+    public void UndoDictation() => Post(() =>
+    {
+        if (!CanUndoVoice) return;
+        var text = _undoText!;
+        _undoText = null;
+        if (_undoChat)
+        {
+            SetDraft(_draft[..^text.Length]);
+            return;
+        }
+        if (!EnsureTarget()) return;
+        // one backspace per character
+        var n = new System.Globalization.StringInfo(text).LengthInTextElements;
+        for (int i = 0; i < n; i++)
+        {
+            TextSender.Key("Backspace", true);
+            TextSender.Key("Backspace", false);
+        }
+    });
 
     public void TypeText(string text) => Post(() =>
     {
+        _undoText = null;
         if (ChatboxMode) SetDraft(_draft + text);
         else if (EnsureTarget()) TextSender.Text(text);
     });
@@ -230,6 +264,7 @@ sealed partial class App
     public void Key(string code, bool down) => Post(() =>
     {
         if (!TextSender.IsKnown(code)) return;
+        if (down && code != "CapsLock") _undoText = null;
         // global toggle, no target needed
         if (code == "CapsLock")
         {
@@ -269,5 +304,6 @@ sealed partial class App
         Voice = _dictation?.State ?? VoiceState.Idle,
         VoiceLevel = _dictation?.Level ?? 0,
         VoiceMessage = _dictation?.Message,
+        CanUndoVoice = CanUndoVoice,
     };
 }

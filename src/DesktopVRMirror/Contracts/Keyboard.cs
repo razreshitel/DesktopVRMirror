@@ -70,6 +70,8 @@ public sealed record KeyboardStatus(
     // mic level or download progress
     public float VoiceLevel { get; init; }
     public string? VoiceMessage { get; init; }
+    // last dictation can be removed
+    public bool CanUndoVoice { get; init; }
 
     public static readonly KeyboardStatus Hidden = new(false, null, false, false);
 }

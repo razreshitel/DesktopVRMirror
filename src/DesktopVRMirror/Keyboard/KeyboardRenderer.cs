@@ -213,6 +213,27 @@ public sealed class KeyboardRenderer
         dl.AddLine(new Vector2(c.X - h * 0.11f, c.Y + h * 0.28f), new Vector2(c.X + h * 0.11f, c.Y + h * 0.28f), col, th);
     }
 
+    // remove last dictation
+    static void DrawUndo(Frame f, Vector2 min, Vector2 max)
+    {
+        var dl = ImGui.GetWindowDrawList();
+        var hover = false;
+        if (f.Interactive)
+        {
+            ImGui.SetCursorScreenPos(min);
+            if (ImGui.InvisibleButton("##voiceundo", max - min)) f.Backend.UndoDictation();
+            hover = ImGui.IsItemHovered();
+        }
+        dl.AddRectFilled(min, max, U32(hover ? UiTheme.Mix(f.T.KeyModBg, f.T.Text, 0.12f) : f.T.KeyModBg), f.Unit * 0.1f);
+        var c = (min + max) / 2f;
+        var h = max.Y - min.Y;
+        var col = U32(f.T.KeyText);
+        var th = MathF.Max(1.2f, h * 0.07f);
+        var tip = new Vector2(c.X - h * 0.26f, c.Y);
+        dl.AddLine(tip + new Vector2(th * 0.5f, 0), new Vector2(c.X + h * 0.26f, c.Y), col, th);
+        dl.AddTriangleFilled(tip, tip + new Vector2(h * 0.2f, -h * 0.17f), tip + new Vector2(h * 0.2f, h * 0.17f), col);
+    }
+
     // target, modifiers, hide
     void DrawStrip(Frame f)
     {
@@ -271,6 +292,12 @@ public sealed class KeyboardRenderer
         var micMax = new Vector2(modeMin.X - pad, modeMax.Y);
         var micMin = new Vector2(micMax.X - (micMax.Y - modeMin.Y) * 1.15f, modeMin.Y);
         DrawMic(f, micMin, micMax);
+        if (s.CanUndoVoice)
+        {
+            var undoMax = new Vector2(micMin.X - pad * 0.6f, micMax.Y);
+            micMin = new Vector2(undoMax.X - (micMax.X - micMin.X), micMin.Y);
+            DrawUndo(f, micMin, undoMax);
+        }
 
         var warn = !chatbox && (s.TargetTitle == null || s.TargetIsGame);
         var dot = u * 0.09f;

@@ -168,6 +168,11 @@ public sealed class FakeBackend : IBackend
 
     bool Chatbox => _state.Keyboard.Output == KeyboardOutput.VrcChatbox;
 
+    public void UndoDictation()
+    {
+        lock (_lock) _state = _state with { KeyboardStatus = _state.KeyboardStatus with { CanUndoVoice = false } };
+    }
+
     public void ToggleDictation()
     {
         lock (_lock)
@@ -366,6 +371,7 @@ public sealed class FakeBackend : IBackend
         KeyboardStatus = _state.KeyboardStatus with
         {
             TargetTitle = "Блокнот", FocusIsEdit = true, VoiceLevel = 0.6f,
+            CanUndoVoice = Environment.GetEnvironmentVariable("DVRM_UI_UNDO") == "1",
             Voice = Enum.TryParse<VoiceState>(Environment.GetEnvironmentVariable("DVRM_UI_VOICE"), true, out var vs) ? vs : VoiceState.Idle,
         },
         WatchStatus = _state.WatchStatus with { Visible = true },

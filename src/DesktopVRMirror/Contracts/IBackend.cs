@@ -83,6 +83,9 @@ public interface IBackend
     // mic dictation start or stop
     void ToggleDictation();
 
+    // remove last dictated phrase
+    void UndoDictation();
+
     // physical key by web code (KeyA, ShiftLeft, F5...), held keys repeat
     void Key(string code, bool down);
 
