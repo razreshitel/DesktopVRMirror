@@ -80,6 +80,9 @@ public interface IBackend
     // characters via Unicode input, layout independent
     void TypeText(string text);
 
+    // mic dictation start or stop
+    void ToggleDictation();
+
     // physical key by web code (KeyA, ShiftLeft, F5...), held keys repeat
     void Key(string code, bool down);
 

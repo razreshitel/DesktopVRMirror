@@ -24,6 +24,7 @@ sealed partial class App
     readonly Dictionary<string, long> _held = new();
     readonly VrcOsc _osc = new();
     string _draft = "";
+    Voice.Dictation? _dictation;
 
     bool ChatboxMode => _settings.Value.Keyboard.Output == KeyboardOutput.VrcChatbox;
 
@@ -90,6 +91,8 @@ sealed partial class App
         _focus = null;
         _keyboard?.Dispose();
         _keyboard = null;
+        _dictation?.Dispose();
+        _dictation = null;
     }
 
     static uint ScenePid()
@@ -197,6 +200,27 @@ sealed partial class App
         _autoShown = false;
     });
 
+    public void ToggleDictation() => Post(() =>
+    {
+        if (_dictation == null)
+        {
+            _dictation = new Voice.Dictation();
+            _dictation.Recognized += t => Post(() => Dictated(t));
+        }
+        _dictation.Toggle();
+    });
+
+    // spacing against draft
+    void Dictated(string text)
+    {
+        if (ChatboxMode)
+        {
+            SetDraft(_draft.Length > 0 && !char.IsWhiteSpace(_draft[^1]) ? _draft + " " + text : _draft + text);
+            return;
+        }
+        if (EnsureTarget()) TextSender.Text(text);
+    }
+
     public void TypeText(string text) => Post(() =>
     {
         if (ChatboxMode) SetDraft(_draft + text);
@@ -242,5 +266,8 @@ sealed partial class App
         ChatboxDraft = _draft,
         ChatboxError = ChatboxMode ? _osc.LastError : null,
         CapsLock = (Native.GetKeyState(0x14) & 1) != 0,
+        Voice = _dictation?.State ?? VoiceState.Idle,
+        VoiceLevel = _dictation?.Level ?? 0,
+        VoiceMessage = _dictation?.Message,
     };
 }

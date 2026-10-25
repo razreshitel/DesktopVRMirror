@@ -47,6 +47,14 @@ static class Program
         if (args.Contains("--selftest"))
             return SelfTest.Run(Path.Combine(Config.Paths.LogDir, "selftest.txt"));
 
+        var voice = Array.IndexOf(args, "--voice-test");
+        if (voice >= 0 && voice + 1 < args.Length)
+        {
+            // --voice-test in.wav
+            Log.Init("voicetest");
+            return Voice.VoiceTest.Run(args[voice + 1], Path.Combine(Config.Paths.LogDir, "voicetest.txt"));
+        }
+
         if (args.Contains("--ui-preview"))
         {
             Log.Init("preview");

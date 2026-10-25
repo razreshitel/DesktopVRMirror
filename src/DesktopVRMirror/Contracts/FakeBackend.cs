@@ -168,6 +168,15 @@ public sealed class FakeBackend : IBackend
 
     bool Chatbox => _state.Keyboard.Output == KeyboardOutput.VrcChatbox;
 
+    public void ToggleDictation()
+    {
+        lock (_lock)
+        {
+            var v = _state.KeyboardStatus.Voice == VoiceState.Idle ? VoiceState.Listening : VoiceState.Idle;
+            _state = _state with { KeyboardStatus = _state.KeyboardStatus with { Voice = v, VoiceLevel = 0.5f } };
+        }
+    }
+
     public void TypeText(string text)
     {
         lock (_lock)
@@ -353,7 +362,12 @@ public sealed class FakeBackend : IBackend
             new BatteryInfo(BatteryDevice.RightController, "Правый", 0.9f, true, BatterySource.PicoLog, DateTime.Now),
         },
         SelectedOverlayId = _overlays.Keys.FirstOrDefault(),
-        KeyboardStatus = _state.KeyboardStatus with { TargetTitle = "Блокнот", FocusIsEdit = true },
+        // screenshots: DVRM_UI_VOICE=listening
+        KeyboardStatus = _state.KeyboardStatus with
+        {
+            TargetTitle = "Блокнот", FocusIsEdit = true, VoiceLevel = 0.6f,
+            Voice = Enum.TryParse<VoiceState>(Environment.GetEnvironmentVariable("DVRM_UI_VOICE"), true, out var vs) ? vs : VoiceState.Idle,
+        },
         WatchStatus = _state.WatchStatus with { Visible = true },
     };
 }

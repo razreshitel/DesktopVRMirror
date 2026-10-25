@@ -66,7 +66,14 @@ public sealed record KeyboardStatus(
     // Windows Caps Lock toggle
     public bool CapsLock { get; init; }
 
+    public VoiceState Voice { get; init; }
+    // mic level or download progress
+    public float VoiceLevel { get; init; }
+    public string? VoiceMessage { get; init; }
+
     public static readonly KeyboardStatus Hidden = new(false, null, false, false);
 }
 
 public enum TextMode { Unicode, Scancode }
+
+public enum VoiceState { Idle, Downloading, Listening, Transcribing }

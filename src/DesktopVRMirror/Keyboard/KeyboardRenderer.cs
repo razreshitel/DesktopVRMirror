@@ -169,6 +169,50 @@ public sealed class KeyboardRenderer
         if (LangListOpen && f.Interactive) DrawLangList(f);
     }
 
+    // dictation button
+    static void DrawMic(Frame f, Vector2 min, Vector2 max)
+    {
+        var s = f.State.KeyboardStatus;
+        var u = f.Unit;
+        var dl = ImGui.GetWindowDrawList();
+        var hover = false;
+        if (f.Interactive)
+        {
+            ImGui.SetCursorScreenPos(min);
+            if (ImGui.InvisibleButton("##mic", max - min)) f.Backend.ToggleDictation();
+            hover = ImGui.IsItemHovered();
+        }
+        var listening = s.Voice == VoiceState.Listening;
+        var busy = s.Voice is VoiceState.Transcribing or VoiceState.Downloading;
+        var fill = listening ? f.T.Bad : busy ? UiTheme.Mix(f.T.KeyModBg, f.T.Accent, 0.35f) : f.T.KeyModBg;
+        if (hover) fill = UiTheme.Mix(fill, f.T.Text, 0.12f);
+        dl.AddRectFilled(min, max, U32(fill), u * 0.1f);
+        var c = (min + max) / 2f;
+        var h = max.Y - min.Y;
+        if (listening)
+        {
+            // level ring
+            var grow = h * 0.08f * (0.3f + s.VoiceLevel);
+            dl.AddRect(min - new Vector2(grow), max + new Vector2(grow), U32(UiTheme.WithAlpha(f.T.Bad, 0.7f)), u * 0.14f, ImDrawFlags.None, MathF.Max(1.5f, u * 0.04f));
+        }
+        else if (busy)
+        {
+            // spinner or progress
+            var a0 = s.Voice == VoiceState.Downloading ? -MathF.PI / 2 : (float)(f.Time * 6.0 % (MathF.PI * 2));
+            var a1 = s.Voice == VoiceState.Downloading ? a0 + MathF.PI * 2 * MathF.Max(0.02f, s.VoiceLevel) : a0 + MathF.PI * 1.2f;
+            dl.PathArcTo(c, h * 0.44f, a0, a1, 32);
+            dl.PathStroke(U32(f.T.Accent), ImDrawFlags.None, MathF.Max(1.5f, h * 0.06f));
+        }
+        var col = U32(listening ? f.T.AccentText : f.T.KeyText);
+        var th = MathF.Max(1.2f, h * 0.06f);
+        var bw = h * 0.13f;
+        dl.AddRectFilled(new Vector2(c.X - bw, c.Y - h * 0.3f), new Vector2(c.X + bw, c.Y + h * 0.06f), col, bw);
+        dl.PathArcTo(new Vector2(c.X, c.Y - h * 0.04f), h * 0.21f, 0, MathF.PI, 16);
+        dl.PathStroke(col, ImDrawFlags.None, th);
+        dl.AddLine(new Vector2(c.X, c.Y + h * 0.17f), new Vector2(c.X, c.Y + h * 0.28f), col, th);
+        dl.AddLine(new Vector2(c.X - h * 0.11f, c.Y + h * 0.28f), new Vector2(c.X + h * 0.11f, c.Y + h * 0.28f), col, th);
+    }
+
     // target, modifiers, hide
     void DrawStrip(Frame f)
     {
@@ -224,19 +268,35 @@ public sealed class KeyboardRenderer
             Centered(f.Fonts.Regular, fontSize * 0.9f, (bmin + bmax) / 2f, on ? f.T.AccentText : f.T.KeyText, i == 0 ? "Окно" : "Чат");
         }
 
+        var micMax = new Vector2(modeMin.X - pad, modeMax.Y);
+        var micMin = new Vector2(micMax.X - (micMax.Y - modeMin.Y) * 1.15f, modeMin.Y);
+        DrawMic(f, micMin, micMax);
+
         var warn = !chatbox && (s.TargetTitle == null || s.TargetIsGame);
         var dot = u * 0.09f;
         var dotCol = chatbox ? (s.ChatboxError != null ? f.T.Bad : f.T.Good) : warn ? f.T.Warn : f.T.Good;
-        dl.AddCircleFilled(new Vector2(x + dot, y + fontSize * 0.55f), dot, U32(dotCol));
-        x += dot * 2 + pad * 0.6f;
-        var maxTextW = modeMin.X - x - pad - u * 5f;
         var text = chatbox
             ? "Чат VRChat: Enter отправляет, Esc очищает"
             : warn
                 ? "Нет окна для ввода: кликни в поле ввода"
                 : "Ввод: " + s.TargetTitle + (s.FocusIsEdit ? "" : " (не поле ввода)");
+        var textCol = warn ? f.T.Warn : f.T.TextMuted;
+        // voice status wins
+        if (s.Voice != VoiceState.Idle || s.VoiceMessage != null)
+        {
+            (text, textCol, dotCol) = s.Voice switch
+            {
+                VoiceState.Listening => ("Говори, остановится само", f.T.Text, f.T.Bad),
+                VoiceState.Transcribing => ("Распознаю...", f.T.Text, f.T.Accent),
+                VoiceState.Downloading => ($"Загрузка модели речи {s.VoiceLevel * 100:0}%", f.T.Text, f.T.Accent),
+                _ => (s.VoiceMessage!, f.T.Warn, f.T.Warn),
+            };
+        }
+        dl.AddCircleFilled(new Vector2(x + dot, y + fontSize * 0.55f), dot, U32(dotCol));
+        x += dot * 2 + pad * 0.6f;
+        var maxTextW = micMin.X - x - pad - u * 5f;
         text = Ellipsis(f.Fonts.Regular, fontSize, text, maxTextW);
-        Text(f.Fonts.Regular, fontSize, new Vector2(x, y), warn ? f.T.Warn : f.T.TextMuted, text);
+        Text(f.Fonts.Regular, fontSize, new Vector2(x, y), textCol, text);
 
         // modifier chips, right to left
         var chips = new List<string>();
@@ -245,7 +305,7 @@ public sealed class KeyboardRenderer
         else if (_fn == 1) chips.Add("Fn");
         if (_altGr > 0) chips.Add("AltGr");
         foreach (var m in _latchOrder) chips.Add(KeyCodes.Label(m) + (_locked.Contains(m) ? " lock" : ""));
-        var cx = modeMin.X - pad;
+        var cx = micMin.X - pad;
         var chipSize = u * 0.24f;
         foreach (var chip in chips)
         {
