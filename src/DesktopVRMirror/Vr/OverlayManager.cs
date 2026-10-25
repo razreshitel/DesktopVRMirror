@@ -30,6 +30,9 @@ sealed class MirrorOverlay : IDisposable
     public int Frames;
     public double NextCopyMs;
     public bool Paused;
+    // capture closed while hidden
+    public bool Suspended;
+    public double HiddenSinceMs = -1;
     public FrameCheck? Check;
     // opaque panel behind
     public Overlay? Back;
@@ -67,6 +70,7 @@ sealed class OverlayManager : IDisposable
 {
     static readonly uint EventSize = (uint)Marshal.SizeOf<VREvent_t>();
     const float FadeSeconds = 0.15f;
+    const double SuspendAfterMs = 2000;
 
     // per layer, toward the viewer
     public const float LayerGap = 0.003f;
@@ -135,7 +139,7 @@ sealed class OverlayManager : IDisposable
 
     void Ensure(string id, IntPtr handle, Func<MirrorOverlay> create)
     {
-        if (_overlays.TryGetValue(id, out var o) && o.SourceHandle == handle && o.Capture is { Closed: false }) return;
+        if (_overlays.TryGetValue(id, out var o) && o.SourceHandle == handle && (o.Suspended || o.Capture is { Closed: false })) return;
         if (o != null) Remove(id);
         if (_retryAt.TryGetValue(id, out var at) && Environment.TickCount64 < at) return;
         try
@@ -271,15 +275,21 @@ sealed class OverlayManager : IDisposable
 
     void CopyFrame(MirrorOverlay o, Vortice.Direct3D11.ID3D11DeviceContext ctx, bool allHidden)
     {
+        var now = System.Diagnostics.Stopwatch.GetTimestamp() * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+        var invisible = allHidden || o.S.Hidden || !o.S.Enabled || o.Fade <= 0.01f;
+        o.Paused = Quality.PauseHidden && o.HasFrame && invisible;
+        if (o.Paused)
+        {
+            if (o.HiddenSinceMs < 0) o.HiddenSinceMs = now;
+            if (!o.Suspended && o.Capture != null && now - o.HiddenSinceMs > SuspendAfterMs) Suspend(o);
+            return;
+        }
+        o.HiddenSinceMs = -1;
+        if (o.Suspended) Resume(o);
         if (o.Capture is DdaCapture && Environment.TickCount64 >= o.DdaUntil) o.SwapToDda = false;
         if (o.SwapToDda is { } dda) SwapCapture(o, dda);
         if (o.Capture == null) return;
-        // not pulling frames stalls the capture
-        var invisible = allHidden || o.S.Hidden || !o.S.Enabled || o.Fade <= 0.01f;
-        o.Paused = Quality.PauseHidden && o.HasFrame && invisible;
-        if (o.Paused) return;
         // due-time schedule, no throttle at or above loop rate
-        var now = System.Diagnostics.Stopwatch.GetTimestamp() * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
         var limit = Quality.CaptureFps > 0 && Quality.CaptureFps < DisplayHz - 0.5f;
         if (limit && now < o.NextCopyMs) return;
         var t0 = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -335,6 +345,33 @@ sealed class OverlayManager : IDisposable
         if (++o.EmptyRuns < 3) return;
         o.EmptyRuns = 0;
         o.SwapToDda = o.Recreated;
+    }
+
+    // stop the capture session
+    static void Suspend(MirrorOverlay o)
+    {
+        o.Capture?.Dispose();
+        o.Capture = null;
+        o.Suspended = true;
+        Log.Info($"{o.Id} hidden, capture stopped");
+    }
+
+    void Resume(MirrorOverlay o)
+    {
+        o.Suspended = false;
+        try
+        {
+            if (Environment.TickCount64 < o.DdaUntil && o.Source == SourceKind.Monitor)
+                o.Capture = new DdaCapture(_dev.Device, o.SourceHandle);
+            else
+            {
+                var item = o.Source == SourceKind.Monitor ? WgcInterop.ForMonitor(o.SourceHandle) : WgcInterop.ForWindow(o.SourceHandle);
+                o.Capture = new WgcCapture(_winrtDevice, item, Quality.ShowCursor);
+            }
+            o.AppliedCursor = Quality.ShowCursor;
+            Log.Info($"{o.Id} shown, capture started");
+        }
+        catch (Exception ex) { Log.Error($"{o.Id} capture resume", ex); }
     }
 
     // recreate WGC, then fall back to duplication
