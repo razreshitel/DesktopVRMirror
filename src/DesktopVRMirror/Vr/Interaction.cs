@@ -68,6 +68,7 @@ sealed class PressState
 {
     public ILaserTarget Target = null!;
     public Vector2 StartUv, LastUv;
+    public Vector3 StartPoint;
     public double Time;
     public bool Sent, Dragging;
 }
@@ -77,6 +78,8 @@ sealed class Interaction : IDisposable
 {
     const float NearGrab = 0.10f, AttachDistance = 0.15f, DeadZone = 0.15f;
     const double DoubleTap = 0.4, LongPress = 0.8, StickHold = 1.0;
+    // click lock radius, rad
+    const float ClickLock = 0.035f;
 
     readonly VrInput _input;
     readonly FocusGuard _guard = new();
@@ -416,9 +419,10 @@ sealed class Interaction : IDisposable
             _guard.Begin();
         }
         var uv = hit.Value.Uv;
-        t.Move(uv);
+        // cursor held until drag
+        if (_press[h] is not { Dragging: false } || hi.Click.Pressed) t.Move(uv);
 
-        Buttons(h, hi, t, uv);
+        Buttons(h, hi, t, hit.Value);
 
         if (hi.Alt.Pressed) Click(t, MouseButton.Right, uv, h);
         if (hi.Mid.Pressed) Click(t, MouseButton.Middle, uv, h);
@@ -436,12 +440,13 @@ sealed class Interaction : IDisposable
         }
     }
 
-    void Buttons(int h, HandInput hi, ILaserTarget t, Vector2 uv)
+    void Buttons(int h, HandInput hi, ILaserTarget t, Hit hit)
     {
+        var uv = hit.Uv;
         var longPress = Options.LongPressRightClick && t is DesktopTarget;
         if (hi.Click.Pressed)
         {
-            _press[h] = new PressState { Target = t, StartUv = uv, LastUv = uv, Time = _time };
+            _press[h] = new PressState { Target = t, StartUv = uv, LastUv = uv, StartPoint = hit.Point, Time = _time };
             if (!longPress)
             {
                 t.Button(MouseButton.Left, true, uv);
@@ -451,9 +456,9 @@ sealed class Interaction : IDisposable
         }
         if (_press[h] is not { } pr) return;
         pr.LastUv = uv;
-        if (!pr.Sent && Vector2.Distance(uv, pr.StartUv) > 0.01f)
+        if (!pr.Dragging && Vector3.Distance(hit.Point, pr.StartPoint) > ClickLock * MathF.Max(hit.Distance, 0.05f))
         {
-            t.Button(MouseButton.Left, true, pr.StartUv);
+            if (!pr.Sent) t.Button(MouseButton.Left, true, pr.StartUv);
             t.Move(uv);
             pr.Sent = pr.Dragging = true;
         }
@@ -473,7 +478,7 @@ sealed class Interaction : IDisposable
     void Finish(int h, PressState pr, Vector2 uv)
     {
         if (!pr.Sent) pr.Target.Button(MouseButton.Left, true, pr.StartUv);
-        pr.Target.Button(MouseButton.Left, false, pr.Sent ? uv : pr.StartUv);
+        pr.Target.Button(MouseButton.Left, false, pr.Dragging ? uv : pr.StartUv);
     }
 
     void Click(ILaserTarget t, MouseButton b, Vector2 uv, int h)
