@@ -67,6 +67,11 @@ sealed partial class App
         {
             if (_selected != null) FaceMeNow(_selected);
         })));
+        Actions.Register(new ActionInfo(ActionIds.FaceAll, "Все окна к себе", "face", () => Post(() =>
+        {
+            foreach (var o in _overlays?.Overlays ?? Array.Empty<MirrorOverlay>())
+                if (o.S.Anchor == AnchorKind.World && !o.S.Hidden) FaceMeNow(o.Id);
+        })));
         Actions.Register(new ActionInfo(ActionIds.SelectedClose, "Закрыть окно", "close", () => Post(() =>
         {
             if (_selected != null) RemoveOverlayNow(_selected);
@@ -449,6 +454,12 @@ sealed partial class App
             targets.Add(t);
         }
         _interaction.Update(dt, _devices, targets, _settings.Value, o => Changed(o.Id));
+        if (_vrInput != null)
+            foreach (var id in _vrInput.HotkeysPressed)
+            {
+                Log.Info($"Hotkey {id}");
+                Actions.Invoke(id);
+            }
         _perf.Mark("laser", _clock.Elapsed.TotalMilliseconds);
         if (_interaction.LastHoveredDesktop is DesktopTarget dtg && _overlays.Get(dtg.Id) != null) _selected = dtg.Id;
         if (_watch != null)

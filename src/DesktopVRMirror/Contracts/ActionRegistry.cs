@@ -46,6 +46,7 @@ public static class ActionIds
     public const string SelectedClickThrough = "selected.clickThrough";
     public const string SelectedToHand = "selected.toHand";
     public const string SelectedFaceMe = "selected.faceMe";
+    public const string FaceAll = "windows.faceAll";
     public const string SelectedClose = "selected.close";
     public const string ToggleKeyboard = "keyboard.toggle";
     public const string NextLayout = "layouts.next";

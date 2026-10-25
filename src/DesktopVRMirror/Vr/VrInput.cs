@@ -38,6 +38,28 @@ sealed class VrInput
     readonly ulong[] _hands = new ulong[2];
     readonly bool[,] _prev = new bool[2, 6];
 
+    // SteamVR action to app action
+    public static readonly (string Name, string ActionId)[] HotkeyMap =
+    {
+        ("hk_face_all", "windows.faceAll"),
+        ("hk_face_pointed", "selected.faceMe"),
+        ("hk_hide_all", "windows.hideAll"),
+        ("hk_interact", "input.interact"),
+        ("hk_click_through_all", "windows.clickThroughAll"),
+        ("hk_lock_all", "windows.lockAll"),
+        ("hk_recenter", "windows.recenter"),
+        ("hk_grid", "windows.grid"),
+        ("hk_keyboard", "keyboard.toggle"),
+        ("hk_watch", "watch.toggle"),
+        ("hk_next_layout", "layouts.next"),
+        ("hk_media_play", "media.playPause"),
+        ("hk_media_next", "media.next"),
+        ("hk_media_prev", "media.previous"),
+    };
+    readonly ulong[] _hotkeys = new ulong[HotkeyMap.Length];
+    readonly bool[] _hotPrev = new bool[HotkeyMap.Length];
+    public List<string> HotkeysPressed { get; } = new();
+
     public HandInput[] Hands { get; } = new HandInput[2];
     public bool Blocking { get; private set; }
     public bool Ready { get; }
@@ -67,6 +89,8 @@ sealed class VrInput
             input.GetActionHandle($"/actions/main/in/{names[i]}", ref _mainBtn[i]);
             input.GetActionHandle($"/actions/window_grab/in/g_{names[i]}", ref _grabBtn[i]);
         }
+        for (int i = 0; i < HotkeyMap.Length; i++)
+            input.GetActionHandle($"/actions/main/in/{HotkeyMap[i].Name}", ref _hotkeys[i]);
         input.GetInputSourceHandle("/user/hand/left", ref _hands[0]);
         input.GetInputSourceHandle("/user/hand/right", ref _hands[1]);
         Ready = true;
@@ -113,6 +137,7 @@ sealed class VrInput
             }
             : new[] { new VRActiveActionSet_t { ulActionSet = _main } };
         OpenVR.Input.UpdateActionState(sets, SetSize);
+        ReadHotkeys();
 
         var btns = block ? _grabBtn : _mainBtn;
         var pointer = _pointers[(int)poseSource];
@@ -176,6 +201,20 @@ sealed class VrInput
             names.Add(sb.ToString());
         }
         Log.Info($"Space action hand {hand}: active={d.bActive}, origins [{string.Join(", ", names)}]");
+    }
+
+    // rising edge, any hand
+    void ReadHotkeys()
+    {
+        HotkeysPressed.Clear();
+        for (int i = 0; i < _hotkeys.Length; i++)
+        {
+            var d = new InputDigitalActionData_t();
+            OpenVR.Input.GetDigitalActionData(_hotkeys[i], ref d, DigitalSize, OpenVR.k_ulInvalidInputValueHandle);
+            var down = d.bActive && d.bState;
+            if (down && !_hotPrev[i]) HotkeysPressed.Add(HotkeyMap[i].ActionId);
+            _hotPrev[i] = down;
+        }
     }
 
     ButtonState Read(ulong action, int hand, int idx)

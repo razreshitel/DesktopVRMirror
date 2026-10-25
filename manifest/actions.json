@@ -89,6 +89,76 @@
     {
       "name": "/actions/main/in/space_drag",
       "type": "boolean"
+    },
+    {
+      "name": "/actions/main/in/hk_face_all",
+      "type": "boolean",
+      "requirement": "optional"
+    },
+    {
+      "name": "/actions/main/in/hk_face_pointed",
+      "type": "boolean",
+      "requirement": "optional"
+    },
+    {
+      "name": "/actions/main/in/hk_hide_all",
+      "type": "boolean",
+      "requirement": "optional"
+    },
+    {
+      "name": "/actions/main/in/hk_interact",
+      "type": "boolean",
+      "requirement": "optional"
+    },
+    {
+      "name": "/actions/main/in/hk_click_through_all",
+      "type": "boolean",
+      "requirement": "optional"
+    },
+    {
+      "name": "/actions/main/in/hk_lock_all",
+      "type": "boolean",
+      "requirement": "optional"
+    },
+    {
+      "name": "/actions/main/in/hk_recenter",
+      "type": "boolean",
+      "requirement": "optional"
+    },
+    {
+      "name": "/actions/main/in/hk_grid",
+      "type": "boolean",
+      "requirement": "optional"
+    },
+    {
+      "name": "/actions/main/in/hk_keyboard",
+      "type": "boolean",
+      "requirement": "optional"
+    },
+    {
+      "name": "/actions/main/in/hk_watch",
+      "type": "boolean",
+      "requirement": "optional"
+    },
+    {
+      "name": "/actions/main/in/hk_next_layout",
+      "type": "boolean",
+      "requirement": "optional"
+    },
+    {
+      "name": "/actions/main/in/hk_media_play",
+      "type": "boolean",
+      "requirement": "optional"
+    },
+    {
+      "name": "/actions/main/in/hk_media_next",
+      "type": "boolean",
+      "requirement": "optional"
+    },
+    {
+      "name": "/actions/main/in/hk_media_prev",
+      "type": "boolean",
+      "requirement": "optional"
     }
   ],
   "action_sets": [
@@ -122,7 +192,21 @@
       "/actions/window_grab/in/g_alt": "Right button",
       "/actions/window_grab/in/g_mid": "Middle button",
       "/actions/window_grab/in/g_stickclick": "Stick click (double: interaction mode, hold: click through all)",
-      "/actions/window_grab/in/g_stick": "Scroll / distance / size"
+      "/actions/window_grab/in/g_stick": "Scroll / distance / size",
+      "/actions/main/in/hk_face_all": "Hotkey: turn all windows to me",
+      "/actions/main/in/hk_face_pointed": "Hotkey: turn pointed window to me",
+      "/actions/main/in/hk_hide_all": "Hotkey: hide / show all windows",
+      "/actions/main/in/hk_interact": "Hotkey: lasers on / off",
+      "/actions/main/in/hk_click_through_all": "Hotkey: click through all windows",
+      "/actions/main/in/hk_lock_all": "Hotkey: lock all windows",
+      "/actions/main/in/hk_recenter": "Hotkey: recenter windows",
+      "/actions/main/in/hk_grid": "Hotkey: all windows grid",
+      "/actions/main/in/hk_keyboard": "Hotkey: keyboard",
+      "/actions/main/in/hk_watch": "Hotkey: watch",
+      "/actions/main/in/hk_next_layout": "Hotkey: next layout",
+      "/actions/main/in/hk_media_play": "Hotkey: media play / pause",
+      "/actions/main/in/hk_media_next": "Hotkey: next track",
+      "/actions/main/in/hk_media_prev": "Hotkey: previous track"
     },
     {
       "language_tag": "ru_RU",
@@ -144,7 +228,21 @@
       "/actions/window_grab/in/g_alt": "Right button",
       "/actions/window_grab/in/g_mid": "Middle button",
       "/actions/window_grab/in/g_stickclick": "Stick click (double: interaction mode, hold: click through all)",
-      "/actions/window_grab/in/g_stick": "Scroll / distance / size"
+      "/actions/window_grab/in/g_stick": "Scroll / distance / size",
+      "/actions/main/in/hk_face_all": "Хоткей: все окна к себе",
+      "/actions/main/in/hk_face_pointed": "Хоткей: окно под лазером к себе",
+      "/actions/main/in/hk_hide_all": "Хоткей: скрыть / показать все окна",
+      "/actions/main/in/hk_interact": "Хоткей: лазеры вкл / выкл",
+      "/actions/main/in/hk_click_through_all": "Хоткей: клик сквозь все окна",
+      "/actions/main/in/hk_lock_all": "Хоткей: заблокировать все окна",
+      "/actions/main/in/hk_recenter": "Хоткей: перецентровать окна",
+      "/actions/main/in/hk_grid": "Хоткей: все окна сеткой",
+      "/actions/main/in/hk_keyboard": "Хоткей: клавиатура",
+      "/actions/main/in/hk_watch": "Хоткей: часы",
+      "/actions/main/in/hk_next_layout": "Хоткей: следующая раскладка",
+      "/actions/main/in/hk_media_play": "Хоткей: медиа пауза / play",
+      "/actions/main/in/hk_media_next": "Хоткей: следующий трек",
+      "/actions/main/in/hk_media_prev": "Хоткей: предыдущий трек"
     }
   ]
 }
