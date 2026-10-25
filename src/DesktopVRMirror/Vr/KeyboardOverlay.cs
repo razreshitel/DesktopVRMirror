@@ -68,7 +68,22 @@ sealed class KeyboardOverlay : IMovable, IDisposable
         if (Visible) return;
         Visible = true;
         if (_s.RememberPosition && _s.PositionSaved) _world = VrMath.Pose(_s.Position, _s.RotationDeg);
-        else if (below is { } b && devices.TryHmd(out var hmd))
+        else Place(devices, below);
+        _dirty = true;
+    }
+
+    // one-shot placement reset
+    public void ResetPlace(Devices devices, (Matrix4x4 world, float height)? below)
+    {
+        Visible = true;
+        Place(devices, below);
+        _dirty = true;
+        if (_s.PositionSaved) Commit();
+    }
+
+    void Place(Devices devices, (Matrix4x4 world, float height)? below)
+    {
+        if (below is { } b && devices.TryHmd(out var hmd))
         {
             var up = Vector3.Normalize(new Vector3(b.world.M21, b.world.M22, b.world.M23));
             var normal = Vector3.Normalize(new Vector3(b.world.M31, b.world.M32, b.world.M33));
@@ -83,7 +98,6 @@ sealed class KeyboardOverlay : IMovable, IDisposable
             var front = Placement.InFront(devices, 0.55f, 0.45f);
             _world = Matrix4x4.CreateRotationX(-30f * MathF.PI / 180f) * front;
         }
-        _dirty = true;
     }
 
     public void Hide()

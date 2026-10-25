@@ -83,6 +83,11 @@ sealed partial class App
             else _keyboard.Show(_devices, WindowInView());
             _autoShown = false;
         }), () => _keyboard?.Visible ?? false));
+        Actions.Register(new ActionInfo(ActionIds.ResetKeyboard, "Сброс позиции клавиатуры", "keyboard", () => Post(() =>
+        {
+            _keyboard?.ResetPlace(_devices, WindowInView());
+            _autoShown = false;
+        })));
         Actions.Register(new ActionInfo(ActionIds.MediaPlayPause, "Пауза / играть", "play", () => _media.PlayPause(), () => _media.Current.Playing));
         Actions.Register(new ActionInfo(ActionIds.MediaNext, "Следующий трек", "next", () => _media.Next()));
         Actions.Register(new ActionInfo(ActionIds.MediaPrevious, "Предыдущий трек", "previous", () => _media.Previous()));

@@ -29,6 +29,7 @@ public sealed class WatchRenderer
 
     double _holdStart = -1;
     bool _holdFired;
+    double _kbHoverStart = -1;
 
     public bool PickerOpen { get; set; }
 
@@ -594,6 +595,8 @@ public sealed class WatchRenderer
             action = undo;
         }
         var active = action?.IsActive?.Invoke() ?? false;
+        var isKeyboard = actionId == ActionIds.ToggleKeyboard;
+        if (isKeyboard && f.Interactive) ImGui.SetNextItemAllowOverlap();
         var (clicked, hovered, held) = Hit(f, "##btn", min, max);
         ButtonFace(f, min, max, active, hovered, held && !isReset, out var textCol);
         if (action == null) textCol = f.T.TextMuted;
@@ -631,8 +634,50 @@ public sealed class WatchRenderer
             return;
         }
 
+        if (isKeyboard)
+        {
+            if (KeyboardReset(f, min, max)) clicked = false;
+            center.Y = min.Y + (max.Y - min.Y) * 0.68f;
+        }
         if (clicked && action != null) action.Invoke();
         WrappedCentered(f.Fonts.Bold, size, center, innerW, textCol, title);
+    }
+
+    // corner reset circle
+    bool KeyboardReset(Frame f, Vector2 min, Vector2 max)
+    {
+        var half = MathF.Min(max.X - min.X, max.Y - min.Y) / 2f;
+        var r = half * 0.42f;
+        var c = new Vector2(max.X - half * 0.5f, min.Y + half * 0.5f);
+        var (clicked, hovered, held) = Hit(f, "##kbreset", c - new Vector2(r), c + new Vector2(r));
+        var inside = Vector2.Distance(ImGui.GetMousePos(), c) <= r;
+        hovered &= inside;
+        clicked &= inside;
+        var dl = ImGui.GetWindowDrawList();
+        var fill = held && inside ? f.T.Accent : UiTheme.Mix(f.T.Panel, f.T.Text, hovered ? 0.22f : 0.1f);
+        dl.AddCircleFilled(c, r, U32(fill), 32);
+        dl.AddCircle(c, r, U32(hovered ? f.T.Accent : f.T.PanelBorder), 32, MathF.Max(1f, r * 0.06f));
+        // reset arrow
+        var col = U32(held && inside ? f.T.AccentText : f.T.Text);
+        var ar = r * 0.52f;
+        var th = MathF.Max(1.5f, r * 0.13f);
+        const float a0 = -MathF.PI * 0.35f, a1 = MathF.PI * 1.25f;
+        dl.PathArcTo(c, ar, a0, a1, 24);
+        dl.PathStroke(col, ImDrawFlags.None, th);
+        var rad = new Vector2(MathF.Cos(a0), MathF.Sin(a0));
+        var tan = new Vector2(MathF.Sin(a0), -MathF.Cos(a0));
+        var tip = c + rad * ar;
+        var hs = th * 2f;
+        dl.AddTriangleFilled(tip + tan * hs, tip + rad * hs, tip - rad * hs, col);
+
+        if (hovered)
+        {
+            if (_kbHoverStart < 0) _kbHoverStart = f.Time;
+            if (f.Time - _kbHoverStart >= 2.0) ImGui.SetTooltip("Сброс позиции клавиатуры");
+        }
+        else _kbHoverStart = -1;
+        if (clicked) f.Backend.Actions.Invoke(ActionIds.ResetKeyboard);
+        return hovered || held;
     }
 
     void DrawAddWindow(Frame f, Vector2 min, Vector2 max)

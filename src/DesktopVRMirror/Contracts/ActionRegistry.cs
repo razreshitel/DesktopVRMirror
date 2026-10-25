@@ -49,6 +49,7 @@ public static class ActionIds
     public const string FaceAll = "windows.faceAll";
     public const string SelectedClose = "selected.close";
     public const string ToggleKeyboard = "keyboard.toggle";
+    public const string ResetKeyboard = "keyboard.reset";
     public const string NextLayout = "layouts.next";
     public const string ToggleWatch = "watch.toggle";
     public const string MediaPlayPause = "media.playPause";
