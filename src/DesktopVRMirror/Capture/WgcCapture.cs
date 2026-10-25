@@ -28,6 +28,11 @@ sealed class WgcCapture : IFrameSource
     readonly GraphicsCaptureSession _session;
     SizeInt32 _poolSize;
     volatile bool _closed;
+    readonly Thread _worker;
+    readonly AutoResetEvent _want = new(false);
+    readonly object _lock = new();
+    CapturedFrame? _ready;
+    volatile bool _disposed;
 
     public string Name => _item.DisplayName;
     public bool Closed => _closed;
@@ -47,6 +52,31 @@ sealed class WgcCapture : IFrameSource
         if (HasCursorToggle) _session.IsCursorCaptureEnabled = cursor;
         _item.Closed += (_, _) => _closed = true;
         _session.StartCapture();
+        _worker = new Thread(Work) { Name = "Capture " + item.DisplayName, IsBackground = true };
+        _worker.Start();
+    }
+
+    // fetch can block, keep it off VR thread
+    void Work()
+    {
+        while (true)
+        {
+            _want.WaitOne();
+            if (_disposed) return;
+            try
+            {
+                var f = Fetch();
+                if (f == null) continue;
+                CapturedFrame? old;
+                lock (_lock)
+                {
+                    old = _ready;
+                    _ready = f;
+                }
+                old?.Dispose();
+            }
+            catch (Exception ex) { Log.Warn($"Capture fetch: {ex.Message}"); }
+        }
     }
 
     public bool Cursor
@@ -54,8 +84,20 @@ sealed class WgcCapture : IFrameSource
         set { if (HasCursorToggle) _session.IsCursorCaptureEnabled = value; }
     }
 
-    // latest frame or null
+    // ready frame, asks for next
     public CapturedFrame? TryGetFrame()
+    {
+        CapturedFrame? f;
+        lock (_lock)
+        {
+            f = _ready;
+            _ready = null;
+        }
+        _want.Set();
+        return f;
+    }
+
+    CapturedFrame? Fetch()
     {
         Direct3D11CaptureFrame? last = null;
         while (_pool.TryGetNextFrame() is { } f)
@@ -76,6 +118,14 @@ sealed class WgcCapture : IFrameSource
 
     public void Dispose()
     {
+        _disposed = true;
+        _want.Set();
+        _worker.Join(1000);
+        lock (_lock)
+        {
+            _ready?.Dispose();
+            _ready = null;
+        }
         _session.Dispose();
         _pool.Dispose();
     }

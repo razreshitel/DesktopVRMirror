@@ -31,6 +31,7 @@ sealed class MirrorOverlay : IDisposable
     public double NextCopyMs;
     public bool Paused;
     public FrameCheck? Check;
+    public bool Behind;
 
     public bool AppliedCursor;
     public uint AppliedDevice = OpenVR.k_unTrackedDeviceIndexInvalid;
@@ -229,7 +230,8 @@ sealed class OverlayManager : IDisposable
                 o.AppliedCursor = Quality.ShowCursor;
             }
             UpdateInput(o, allClickThrough);
-            CopyFrame(o, ctx, allHidden, InView(o, devices, hmd));
+            o.Behind = Behind(o, hmd);
+            CopyFrame(o, ctx, allHidden, !o.Behind && InView(o, devices, hmd));
             UpdateVisibility(o, devices, hmd, dt, allHidden);
         }
     }
@@ -237,6 +239,15 @@ sealed class OverlayManager : IDisposable
     // out of view: slow capture
     const double OffViewIntervalMs = 200;
     const float ViewHalfAngleDeg = 65f;
+
+    // viewer behind world overlay
+    static bool Behind(MirrorOverlay o, Matrix4x4 hmd)
+    {
+        if (o.Anchor != AnchorKind.World) return false;
+        var world = o.Grid ?? o.S.Transform;
+        var normal = new Vector3(world.M31, world.M32, world.M33);
+        return Vector3.Dot(normal, hmd.Translation - world.Translation) < 0;
+    }
 
     static bool InView(MirrorOverlay o, Devices devices, Matrix4x4 hmd)
     {
@@ -267,8 +278,10 @@ sealed class OverlayManager : IDisposable
         var limit = Quality.CaptureFps > 0 && Quality.CaptureFps < DisplayHz - 0.5f;
         var slow = !inView && o.HasFrame;
         if ((limit || slow) && now < o.NextCopyMs) return;
+        var t0 = System.Diagnostics.Stopwatch.GetTimestamp();
         using var frame = o.Capture.TryGetFrame();
         if (frame == null) return;
+        var t1 = System.Diagnostics.Stopwatch.GetTimestamp();
         if (slow) o.NextCopyMs = now + OffViewIntervalMs;
         else if (limit)
         {
@@ -278,8 +291,14 @@ sealed class OverlayManager : IDisposable
         var resized = o.Texture.Ensure(frame.Width, frame.Height, Quality.Mipmaps);
         var box = new Vortice.Mathematics.Box(0, 0, 0, frame.Width, frame.Height, 1);
         ctx.CopySubresourceRegion(o.Texture.Texture!, 0, 0, 0, 0, frame.Texture, 0, box);
+        var t2 = System.Diagnostics.Stopwatch.GetTimestamp();
         if (o.Texture.Mips) o.Texture.GenerateMips();
+        var t3 = System.Diagnostics.Stopwatch.GetTimestamp();
         o.Overlay.SetTexture(o.Texture.Texture!.NativePointer);
+        var t4 = System.Diagnostics.Stopwatch.GetTimestamp();
+        double Ms(long a, long b) => (b - a) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+        if (Ms(t0, t4) > 10)
+            Log.Info($"Slow capture {o.Id}: get {Ms(t0, t1):0.0}, copy {Ms(t1, t2):0.0}, mips {Ms(t2, t3):0.0}, set {Ms(t3, t4):0.0} ms");
         o.Frames++;
         if (resized) Log.Info($"{o.Id} texture {frame.Width}x{frame.Height}");
         if (o.Source == SourceKind.Monitor && o.Capture is WgcCapture) WatchEmpty(o, now);
@@ -379,10 +398,12 @@ sealed class OverlayManager : IDisposable
         }
         var alpha = o.S.Alpha * o.Fade * gaze;
         var visible = !hidden && !o.S.Hidden && o.S.Enabled && o.HasFrame && deviceOk && o.Fade > 0.01f;
-        if (MathF.Abs(_brightness - o.AppliedBrightness) > 0.005f)
+        // black back side
+        var bright = o.Behind ? 0f : _brightness;
+        if (MathF.Abs(bright - o.AppliedBrightness) > 0.005f)
         {
-            o.Overlay.Brightness = _brightness;
-            o.AppliedBrightness = _brightness;
+            o.Overlay.Brightness = bright;
+            o.AppliedBrightness = bright;
         }
         if (MathF.Abs(alpha - o.AppliedAlpha) > 0.002f)
         {

@@ -412,6 +412,7 @@ sealed class LoopPerf
     const int PeriodMs = 15000;
     long _from = Environment.TickCount64;
     int _loops, _frames = -1;
+    readonly Dictionary<string, int> _per = new();
     double _sum, _max, _mark;
     readonly Dictionary<string, double> _peak = new();
     public int Late;
@@ -439,8 +440,15 @@ sealed class LoopPerf
         if (now - _from < PeriodMs) return;
         var frames = overlays?.Overlays.Sum(o => o.Frames) ?? 0;
         var sec = (now - _from) / 1000.0;
+        // copies per overlay
+        var parts = new List<string>();
+        foreach (var o in overlays?.Overlays ?? Array.Empty<MirrorOverlay>())
+        {
+            if (_per.TryGetValue(o.Id, out var was) && o.Frames >= was) parts.Add($"{o.Id} {(o.Frames - was) / sec:0}");
+            _per[o.Id] = o.Frames;
+        }
         if (_frames >= 0 && frames >= _frames)
-            Log.Info($"Perf: loop {_loops / sec:0}/s, work avg {_sum / Math.Max(1, _loops):0.0} ms max {_max:0.0} ms, late {Late}, copies {(frames - _frames) / sec:0}/s, hmd {hz:0} Hz, game {vr.AppFps:0} fps gpu {vr.GpuMs:0.0} ms reproj {vr.ReprojectionPct:0.#}% dropped {vr.DroppedPerSec}/s{Peaks()}");
+            Log.Info($"Perf: loop {_loops / sec:0}/s, work avg {_sum / Math.Max(1, _loops):0.0} ms max {_max:0.0} ms, late {Late}, copies {(frames - _frames) / sec:0}/s ({string.Join(", ", parts)}), hmd {hz:0} Hz, game {vr.AppFps:0} fps gpu {vr.GpuMs:0.0} ms reproj {vr.ReprojectionPct:0.#}% dropped {vr.DroppedPerSec}/s{Peaks()}");
         _frames = frames;
         _from = now;
         _loops = Late = 0;
