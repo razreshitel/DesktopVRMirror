@@ -5,7 +5,7 @@ namespace DesktopVRMirror.Vr;
 
 static class Manifest
 {
-    public const string AppKey = "razreshitel.DesktopVRMirror";
+    public const string AppKey = "razreshitel.desktopvrmirror";
 
     public static bool IsRegistered => OpenVR.Applications.IsApplicationInstalled(AppKey);
     public static bool AutoLaunch => OpenVR.Applications.GetApplicationAutoLaunch(AppKey);

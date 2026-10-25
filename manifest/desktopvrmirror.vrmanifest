@@ -2,7 +2,7 @@
   "source": "builtin",
   "applications": [
     {
-      "app_key": "razreshitel.DesktopVRMirror",
+      "app_key": "razreshitel.desktopvrmirror",
       "launch_type": "binary",
       "binary_path_windows": "DesktopVRMirror.exe",
       "is_dashboard_overlay": true,
