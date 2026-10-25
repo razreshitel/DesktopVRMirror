@@ -30,6 +30,7 @@ sealed class MirrorOverlay : IDisposable
     public int Frames;
     public double NextCopyMs;
     public bool Paused;
+    public FrameCheck? Check;
 
     public bool AppliedCursor;
     public uint AppliedDevice = OpenVR.k_unTrackedDeviceIndexInvalid;
@@ -52,6 +53,7 @@ sealed class MirrorOverlay : IDisposable
     public void Dispose()
     {
         Capture?.Dispose();
+        Check?.Dispose();
         Overlay.Dispose();
         Texture.Dispose();
     }
@@ -71,7 +73,6 @@ sealed class OverlayManager : IDisposable
     readonly IDirect3DDevice _winrtDevice;
     readonly Dictionary<string, MirrorOverlay> _overlays = new();
     readonly Dictionary<string, long> _retryAt = new();
-    readonly FrameCheck _check;
 
     public IReadOnlyCollection<MirrorOverlay> Overlays => _overlays.Values;
 
@@ -79,7 +80,6 @@ sealed class OverlayManager : IDisposable
     {
         _dev = dev;
         _winrtDevice = WgcInterop.CreateDevice(dev.Device);
-        _check = new FrameCheck(dev.Device, dev.Context);
     }
 
     public static string MonitorOverlayId(string monitorId) => "mon:" + monitorId;
@@ -229,12 +229,31 @@ sealed class OverlayManager : IDisposable
                 o.AppliedCursor = Quality.ShowCursor;
             }
             UpdateInput(o, allClickThrough);
-            CopyFrame(o, ctx, allHidden);
+            CopyFrame(o, ctx, allHidden, InView(o, devices, hmd));
             UpdateVisibility(o, devices, hmd, dt, allHidden);
         }
     }
 
-    void CopyFrame(MirrorOverlay o, Vortice.Direct3D11.ID3D11DeviceContext ctx, bool allHidden)
+    // out of view: slow capture
+    const double OffViewIntervalMs = 200;
+    const float ViewHalfAngleDeg = 65f;
+
+    static bool InView(MirrorOverlay o, Devices devices, Matrix4x4 hmd)
+    {
+        Matrix4x4 world;
+        if (o.Anchor == AnchorKind.World) world = o.Grid ?? o.S.Transform;
+        else if (devices.TryPose(devices.IndexFor(o.Anchor), out var dev)) world = o.S.Transform * dev;
+        else return true;
+        var fwd = -new Vector3(hmd.M31, hmd.M32, hmd.M33);
+        var dir = world.Translation - hmd.Translation;
+        var dist = dir.Length();
+        var radius = (o.Grid != null ? o.GridWidth : o.S.Width) * 0.6f;
+        if (dist <= radius || fwd.LengthSquared() < 1e-6f) return true;
+        var angle = MathF.Acos(Math.Clamp(Vector3.Dot(dir / dist, Vector3.Normalize(fwd)), -1f, 1f));
+        return angle - MathF.Asin(radius / dist) < ViewHalfAngleDeg * MathF.PI / 180f;
+    }
+
+    void CopyFrame(MirrorOverlay o, Vortice.Direct3D11.ID3D11DeviceContext ctx, bool allHidden, bool inView)
     {
         if (o.Capture is DdaCapture && Environment.TickCount64 >= o.DdaUntil) o.SwapToDda = false;
         if (o.SwapToDda is { } dda) SwapCapture(o, dda);
@@ -246,10 +265,12 @@ sealed class OverlayManager : IDisposable
         // due-time schedule, no throttle at or above loop rate
         var now = System.Diagnostics.Stopwatch.GetTimestamp() * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
         var limit = Quality.CaptureFps > 0 && Quality.CaptureFps < DisplayHz - 0.5f;
-        if (limit && now < o.NextCopyMs) return;
+        var slow = !inView && o.HasFrame;
+        if ((limit || slow) && now < o.NextCopyMs) return;
         using var frame = o.Capture.TryGetFrame();
         if (frame == null) return;
-        if (limit)
+        if (slow) o.NextCopyMs = now + OffViewIntervalMs;
+        else if (limit)
         {
             var interval = 1000.0 / Quality.CaptureFps;
             o.NextCopyMs = Math.Max(o.NextCopyMs + interval, now - interval);
@@ -261,14 +282,25 @@ sealed class OverlayManager : IDisposable
         o.Overlay.SetTexture(o.Texture.Texture!.NativePointer);
         o.Frames++;
         if (resized) Log.Info($"{o.Id} texture {frame.Width}x{frame.Height}");
-        if (o.Source == SourceKind.Monitor && o.Capture is WgcCapture && now >= o.NextCheckMs) WatchEmpty(o, frame, now);
+        if (o.Source == SourceKind.Monitor && o.Capture is WgcCapture) WatchEmpty(o, now);
     }
 
     // WGC sometimes yields blank monitor frames
-    void WatchEmpty(MirrorOverlay o, CapturedFrame f, double now)
+    void WatchEmpty(MirrorOverlay o, double now)
     {
-        o.NextCheckMs = now + 1000;
-        if (!_check.IsEmpty(f.Texture, f.Width, f.Height))
+        var check = o.Check ??= new FrameCheck(_dev.Device, _dev.Context);
+        // async readback, no GPU stall
+        var empty = check.TryResult();
+        if (empty == null)
+        {
+            if (!check.Pending && now >= o.NextCheckMs)
+            {
+                o.NextCheckMs = now + 1000;
+                check.Request(o.Texture.Texture!, o.Texture.Width, o.Texture.Height);
+            }
+            return;
+        }
+        if (empty == false)
         {
             o.EmptyRuns = 0;
             o.Recreated = false;
@@ -389,7 +421,6 @@ sealed class OverlayManager : IDisposable
     {
         foreach (var o in _overlays.Values) o.Dispose();
         _overlays.Clear();
-        _check.Dispose();
     }
 }
 

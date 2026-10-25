@@ -38,6 +38,7 @@ sealed partial class App : IBackend, IDisposable
     long _nextConnect;
     double _lastFrame;
     long _uvProbeAt;
+    readonly LoopPerf _perf = new();
 
     public void DevUvProbe() => Post(() =>
     {
@@ -71,7 +72,7 @@ sealed partial class App : IBackend, IDisposable
         RegisterActions();
         if (_settings.Value.Input.ElevatedOnStart) StartElevatedHelper();
         _vr.QuitRequested += Stop;
-        _thread = new Thread(Loop) { Name = "VR", IsBackground = true };
+        _thread = new Thread(Loop) { Name = "VR", IsBackground = true, Priority = ThreadPriority.AboveNormal };
         _thread.Start();
     }
 
@@ -82,14 +83,22 @@ sealed partial class App : IBackend, IDisposable
 
     public void AttachWindow(SettingsWindow w) => Post(() => _window = w);
 
+    [System.Runtime.InteropServices.DllImport("winmm.dll")] static extern uint timeBeginPeriod(uint ms);
+    [System.Runtime.InteropServices.DllImport("winmm.dll")] static extern uint timeEndPeriod(uint ms);
+
     void Loop()
     {
+        // 1 ms timer
+        timeBeginPeriod(1);
         try
         {
             _dev = new D3DDevice(-1);
             Log.Info($"D3D11 on {_dev.AdapterName}");
+            var quick = 0;
             while (!_stop.IsSet)
             {
+                var workFrom = _clock.Elapsed.TotalMilliseconds;
+                _perf.Begin(workFrom);
                 var now = _clock.Elapsed.TotalSeconds;
                 var dt = (float)Math.Clamp(now - _lastFrame, 0, 0.1);
                 _lastFrame = now;
@@ -99,8 +108,10 @@ sealed partial class App : IBackend, IDisposable
                     try { a(); }
                     catch (Exception ex) { Log.Error("Queued action", ex); }
                 }
+                _perf.Mark("queue", _clock.Elapsed.TotalMilliseconds);
 
                 RefreshSources(false);
+                _perf.Mark("sources", _clock.Elapsed.TotalMilliseconds);
                 if (!_vr.Running && Environment.TickCount64 >= _nextConnect)
                 {
                     _nextConnect = Environment.TickCount64 + 5000;
@@ -112,19 +123,27 @@ sealed partial class App : IBackend, IDisposable
                     _vr.PollEvents();
                     if (_stop.IsSet) break;
                     _devices.Update();
+                    _perf.Mark("vr", _clock.Elapsed.TotalMilliseconds);
                     _overlays!.Sync(_settings.Value, _monitors, _bound);
                     _overlays.Quality = _settings.Value.Quality;
                     _overlays.Brightness = Input.ElevatedBridge.Pending ? 0.35f : 1f;
                     _overlays.DisplayHz = _vr.DisplayHz;
                     _overlays.Update(_devices, dt, _settings.Value.AllClickThrough, _settings.Value.AllHidden);
+                    _perf.Mark("capture", _clock.Elapsed.TotalMilliseconds);
                     CheckCurrentApp();
+                    _perf.Mark("app", _clock.Elapsed.TotalMilliseconds);
                     _media.Tick();
+                    _perf.Mark("media", _clock.Elapsed.TotalMilliseconds);
                     _stats.Tick(_vr.DisplayHz);
                     _batteries.Tick();
+                    _perf.Mark("battery", _clock.Elapsed.TotalMilliseconds);
                     _pc?.Tick(_stats.Current, _settings.Value.Monitor);
+                    _perf.Mark("pc", _clock.Elapsed.TotalMilliseconds);
                     _toasts.RemoveAll(t => t.ExpiresAt < DateTime.Now);
                     _toastOverlay?.Update(this, _toasts.Count > 0);
+                    _perf.Mark("toast", _clock.Elapsed.TotalMilliseconds);
                     UpdateInteraction(dt);
+                    _perf.Mark("input", _clock.Elapsed.TotalMilliseconds);
                     if (_uvProbeAt > 0 && Environment.TickCount64 > _uvProbeAt)
                     {
                         _uvProbeAt = 0;
@@ -132,17 +151,28 @@ sealed partial class App : IBackend, IDisposable
                         foreach (var k in _uvProbeRestore ?? new()) _settings.Value.Monitors[k].Enabled = false;
                     }
                     _dashboard?.Update(this);
+                    _perf.Mark("dashboard", _clock.Elapsed.TotalMilliseconds);
                 }
 
                 RenderWindow();
+                _perf.Mark("window", _clock.Elapsed.TotalMilliseconds);
                 _settings.Tick();
                 Publish();
+                _perf.Mark("publish", _clock.Elapsed.TotalMilliseconds);
 
+                _perf.Work(_clock.Elapsed.TotalMilliseconds - workFrom);
                 if (_vr.Running)
                 {
-                    var sw = Stopwatch.StartNew();
+                    var waitFrom = _clock.Elapsed.TotalMilliseconds;
                     _vr.WaitFrame(50);
-                    if (sw.ElapsedMilliseconds < 2) _stop.Wait(5);
+                    // late frame: no sleep
+                    if (_clock.Elapsed.TotalMilliseconds - waitFrom < 1)
+                    {
+                        _perf.Late++;
+                        if (++quick >= 3) _stop.Wait(10);
+                    }
+                    else quick = 0;
+                    _perf.Tick(_overlays, _stats.Current, _vr.DisplayHz);
                 }
                 else _stop.Wait(16);
             }
@@ -153,6 +183,7 @@ sealed partial class App : IBackend, IDisposable
         }
         finally
         {
+            timeEndPeriod(1);
             _settings.Tick(true);
             Teardown();
             Exited?.Invoke();
@@ -207,14 +238,33 @@ sealed partial class App : IBackend, IDisposable
         }
     }
 
+    Task<(List<MonitorSource.Monitor>, List<WindowSource.Window>)>? _sourcesJob;
+
     void RefreshSources(bool force)
     {
+        if (_sourcesJob is { IsCompleted: true } || force && _sourcesJob != null)
+        {
+            var job = _sourcesJob!;
+            _sourcesJob = null;
+            try
+            {
+                (_monitors, _windows) = job.Result;
+                BindWindows();
+            }
+            catch (Exception ex) { Log.Warn($"Sources: {ex.InnerException?.Message ?? ex.Message}"); }
+        }
         var now = Environment.TickCount64;
-        if (!force && now - _sourcesAt < 2000 && _monitors.Count > 0) return;
+        if (!force && (_sourcesJob != null || now - _sourcesAt < 2000 && _monitors.Count > 0)) return;
         _sourcesAt = now;
-        _monitors = MonitorSource.Enumerate();
-        _windows = WindowSource.Enumerate();
-        BindWindows();
+        if (force || _monitors.Count == 0)
+        {
+            _monitors = MonitorSource.Enumerate();
+            _windows = WindowSource.Enumerate();
+            BindWindows();
+            return;
+        }
+        // off the VR thread
+        _sourcesJob = Task.Run(() => (MonitorSource.Enumerate(), WindowSource.Enumerate()));
     }
 
     // settings entry to live window
@@ -353,5 +403,55 @@ sealed partial class App : IBackend, IDisposable
         _mouse?.Dispose();
         Stop();
         _thread?.Join(3000);
+    }
+}
+
+// loop timing to log
+sealed class LoopPerf
+{
+    const int PeriodMs = 15000;
+    long _from = Environment.TickCount64;
+    int _loops, _frames = -1;
+    double _sum, _max, _mark;
+    readonly Dictionary<string, double> _peak = new();
+    public int Late;
+
+    public void Begin(double now) => _mark = now;
+
+    // worst time per section
+    public void Mark(string name, double now)
+    {
+        var d = now - _mark;
+        _mark = now;
+        if (d > _peak.GetValueOrDefault(name)) _peak[name] = d;
+    }
+
+    public void Work(double ms)
+    {
+        _loops++;
+        _sum += ms;
+        if (ms > _max) _max = ms;
+    }
+
+    public void Tick(OverlayManager? overlays, Contracts.VrStats vr, float hz)
+    {
+        var now = Environment.TickCount64;
+        if (now - _from < PeriodMs) return;
+        var frames = overlays?.Overlays.Sum(o => o.Frames) ?? 0;
+        var sec = (now - _from) / 1000.0;
+        if (_frames >= 0 && frames >= _frames)
+            Log.Info($"Perf: loop {_loops / sec:0}/s, work avg {_sum / Math.Max(1, _loops):0.0} ms max {_max:0.0} ms, late {Late}, copies {(frames - _frames) / sec:0}/s, hmd {hz:0} Hz, game {vr.AppFps:0} fps gpu {vr.GpuMs:0.0} ms reproj {vr.ReprojectionPct:0.#}% dropped {vr.DroppedPerSec}/s{Peaks()}");
+        _frames = frames;
+        _from = now;
+        _loops = Late = 0;
+        _sum = _max = 0;
+        _peak.Clear();
+    }
+
+    string Peaks()
+    {
+        var slow = _peak.Where(p => p.Value >= 4).OrderByDescending(p => p.Value).Select(p => $"{p.Key} {p.Value:0.0}");
+        var text = string.Join(", ", slow);
+        return text.Length > 0 ? $", peaks {text} ms" : "";
     }
 }

@@ -15,6 +15,9 @@ sealed class PcMonitor : IDisposable
     readonly Dictionary<BatteryDevice, int> _warned = new();
     long _nextSample, _nextBattery, _fpsLowSince;
     IReadOnlyList<BatteryInfo> _picoBatteries = Array.Empty<BatteryInfo>();
+    Task<Sample>? _job;
+
+    sealed record Sample(float Cpu, float RamUsed, float RamTotal, (float pct, float vramUsedGb, float vramTotalGb, float tempC, float powerW) Gpu, IReadOnlyList<BatteryInfo>? Pico);
 
     public PcStats Stats { get; private set; } = PcStats.Empty;
     public StatsHistory History { get; private set; } = StatsHistory.Empty;
@@ -30,23 +33,35 @@ sealed class PcMonitor : IDisposable
     public void Tick(VrStats vr, MonitorSettings settings)
     {
         var now = Environment.TickCount64;
-        if (now >= _nextBattery)
+        if (_job is { IsCompleted: true } job)
         {
-            _nextBattery = now + 10000;
-            _picoBatteries = _pico.Read();
+            _job = null;
+            if (job.IsCompletedSuccessfully) Apply(job.Result, vr, settings, now);
+            else Log.Warn($"PC stats: {job.Exception?.InnerException?.Message}");
         }
         // adb only while the Pico log has no headset
         _adb.Tick(settings.AdbBattery && _picoBatteries.All(b => b.Device != BatteryDevice.Hmd), settings.AdbPath);
-        if (now < _nextSample) return;
+        if (now < _nextSample || _job != null) return;
         _nextSample = now + 1000;
+        var battery = now >= _nextBattery;
+        if (battery) _nextBattery = now + 10000;
+        // off the VR thread
+        _job = Task.Run(() =>
+        {
+            var cpu = _sys.CpuPct();
+            var (ramUsed, ramTotal) = _sys.Ram();
+            return new Sample(cpu, ramUsed, ramTotal, _nvml.Read(), battery ? _pico.Read() : null);
+        });
+    }
 
-        var cpu = _sys.CpuPct();
-        var (ramUsed, ramTotal) = _sys.Ram();
-        var (gpu, vramUsed, vramTotal, temp, power) = _nvml.Read();
-        Stats = new PcStats(cpu, ramUsed, ramTotal, gpu, vramUsed, vramTotal, temp, power, _nvml.Name);
+    void Apply(Sample x, VrStats vr, MonitorSettings settings, long now)
+    {
+        if (x.Pico != null) _picoBatteries = x.Pico;
+        var (gpu, vramUsed, vramTotal, temp, power) = x.Gpu;
+        Stats = new PcStats(x.Cpu, x.RamUsed, x.RamTotal, gpu, vramUsed, vramTotal, temp, power, _nvml.Name);
 
-        Push(HistoryKeys.Cpu, cpu);
-        Push(HistoryKeys.Ram, ramTotal > 0 ? 100f * ramUsed / ramTotal : float.NaN);
+        Push(HistoryKeys.Cpu, x.Cpu);
+        Push(HistoryKeys.Ram, x.RamTotal > 0 ? 100f * x.RamUsed / x.RamTotal : float.NaN);
         Push(HistoryKeys.Gpu, gpu);
         Push(HistoryKeys.Vram, vramTotal > 0 ? 100f * vramUsed / vramTotal : float.NaN);
         Push(HistoryKeys.GpuTemp, temp);
@@ -123,6 +138,7 @@ sealed class PcMonitor : IDisposable
 
     public void Dispose()
     {
+        try { _job?.Wait(2000); } catch { }
         _sys.Dispose();
         _nvml.Dispose();
     }
