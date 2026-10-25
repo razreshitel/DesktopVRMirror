@@ -25,7 +25,7 @@ public sealed record OverlayPatch(
 
 public static class Limits
 {
-    public const float WidthMin = 0.1f, WidthMax = 10f;
+    public const float WidthMin = 0.1f, WidthMax = 20f;
     public const float AlphaMin = 0.05f, AlphaMax = 1f;
     public const float CurvatureMin = 0f, CurvatureMax = 1f;
     public const float HandOffsetMax = 0.5f;

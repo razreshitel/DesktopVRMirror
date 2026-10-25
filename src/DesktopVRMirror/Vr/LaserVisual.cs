@@ -80,7 +80,7 @@ sealed class LaserVisual : IDisposable
     // origin, dir, length; hit for cursor
     public void Show(Vector3 origin, Vector3 dir, float length, Vector3 hmd, Vector3? hit, Vector3 hitNormal, bool pressed)
     {
-        length = Math.Clamp(length, 0.05f, 10f);
+        length = Math.Clamp(length, 0.05f, 25f);
         var mid = origin + dir * (length / 2f);
         var toEye = hmd - mid;
         var z = toEye - Vector3.Dot(toEye, dir) * dir;

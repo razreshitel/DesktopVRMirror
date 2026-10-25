@@ -125,21 +125,22 @@ sealed class VrInput
     // device roles change when tracking switches
     public void ResetDeviceCache() => _isHand.Clear();
 
-    public void Update(bool block, PointerPose poseSource, float pitchDeg, float yawDeg, bool controllersOnly = true)
+    // blocked per hand
+    public bool[] BlockingHand { get; } = new bool[2];
+
+    public void Update(bool[] block, PointerPose poseSource, float pitchDeg, float yawDeg, bool controllersOnly = true)
     {
         if (!Ready) return;
-        Blocking = block;
-        var sets = block
-            ? new[]
-            {
-                new VRActiveActionSet_t { ulActionSet = _main },
-                new VRActiveActionSet_t { ulActionSet = _grab, nPriority = OpenVR.k_nActionSetOverlayGlobalPriorityMin },
-            }
-            : new[] { new VRActiveActionSet_t { ulActionSet = _main } };
-        OpenVR.Input.UpdateActionState(sets, SetSize);
+        BlockingHand[0] = block[0];
+        BlockingHand[1] = block[1];
+        Blocking = block[0] || block[1];
+        var sets = new List<VRActiveActionSet_t>(3) { new() { ulActionSet = _main } };
+        // grab set only on that controller
+        for (int h = 0; h < 2; h++)
+            if (block[h]) sets.Add(new VRActiveActionSet_t { ulActionSet = _grab, ulRestrictedToDevice = _hands[h], nPriority = OpenVR.k_nActionSetOverlayGlobalPriorityMin });
+        OpenVR.Input.UpdateActionState(sets.ToArray(), SetSize);
         ReadHotkeys();
 
-        var btns = block ? _grabBtn : _mainBtn;
         var pointer = _pointers[(int)poseSource];
         // yaw mirrored for the left hand
         var pitch = Matrix4x4.CreateRotationX(pitchDeg * MathF.PI / 180f);
@@ -159,6 +160,7 @@ sealed class VrInput
                     hi.Device = info.trackedDeviceIndex;
             }
 
+            var btns = block[h] ? _grabBtn : _mainBtn;
             hi.Click = Read(btns[0], h, 0);
             hi.Grip = Read(btns[1], h, 1);
             hi.Alt = Read(btns[2], h, 2);
@@ -168,7 +170,7 @@ sealed class VrInput
             TraceSpace(h);
 
             var a = new InputAnalogActionData_t();
-            OpenVR.Input.GetAnalogActionData(block ? _gStick : _scroll, ref a, AnalogSize, _hands[h]);
+            OpenVR.Input.GetAnalogActionData(block[h] ? _gStick : _scroll, ref a, AnalogSize, _hands[h]);
             hi.Stick = a.bActive ? new Vector2(a.x, a.y) : Vector2.Zero;
 
             if (controllersOnly && pose.bActive && IsHandTracking(hi.Device))

@@ -107,6 +107,7 @@ sealed class Interaction : IDisposable
     public string? GrabbedId => _grab?.Overlay.Id;
     public ILaserTarget? LastHoveredDesktop { get; private set; }
     public bool Blocking => _input.Blocking;
+    readonly bool[] _block = new bool[2];
     public string? MovingId => _move?.Target.Id;
 
     public event Action? ToggleClickThroughAll;
@@ -124,10 +125,14 @@ sealed class Interaction : IDisposable
         _dt = dt;
         var active = InteractMode || Options.LaserMode == LaserMode.Always;
         bool Live(Hit? x) => x is { } v && (active || v.Target.AlwaysActive);
-        var block = _grab != null || _move != null || (Options.BlockGameWhenPointing && (Live(_hits[0]) || Live(_hits[1])));
-        // engage only with sticks centered, else the game keeps a stale stick
-        if (block && !_input.Blocking && (_input.Hands[0].Stick.Length() > 0.2f || _input.Hands[1].Stick.Length() > 0.2f)) block = false;
-        _input.Update(block, Options.PointerPose, Options.PointerPitchDeg, Options.PointerYawDeg, Options.ControllersOnly);
+        // block only the pointing hand
+        for (int h = 0; h < 2; h++)
+        {
+            _block[h] = _grab?.Hand == h || _move?.Hand == h || (Options.BlockGameWhenPointing && Live(_hits[h]));
+            // stick centered first
+            if (_block[h] && !_input.BlockingHand[h] && _input.Hands[h].Stick.Length() > 0.2f) _block[h] = false;
+        }
+        _input.Update(_block, Options.PointerPose, Options.PointerPitchDeg, Options.PointerYawDeg, Options.ControllersOnly);
         var hmdOk = devices.TryHmd(out var hmd);
         var hmdPos = hmd.Translation;
         var dashboard = OpenVR.Overlay.IsDashboardVisible();
@@ -548,7 +553,7 @@ sealed class Interaction : IDisposable
             {
                 var pos = world.Translation + dir * (v * 2.5f * dt);
                 var dist = Vector3.Dot(pos - origin, dir);
-                if (dist is >= 0.2f and <= 10f) world.Translation = pos;
+                if (dist is >= 0.2f and <= 20f) world.Translation = pos;
             }
         }
         if (Options.KeepUpright && o.S.Anchor == AnchorKind.World) world = Upright(world);
@@ -591,7 +596,7 @@ sealed class Interaction : IDisposable
                 var dir = -Vector3.Normalize(new Vector3(hi.Pose.M31, hi.Pose.M32, hi.Pose.M33));
                 var pos = world.Translation + dir * (v * 2.5f * dt);
                 var dist = Vector3.Dot(pos - hi.Pose.Translation, dir);
-                if (dist is >= 0.1f and <= 5f) world.Translation = pos;
+                if (dist is >= 0.1f and <= 10f) world.Translation = pos;
                 g.Offset = world * VrMath.Invert(hi.Pose);
             }
         }
