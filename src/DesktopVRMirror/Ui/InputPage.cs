@@ -188,7 +188,7 @@ public sealed class InputPage
                     Set(c, o with { GazeConeDeg = cone });
             }
             ImGui.PushFont(c.Fonts.Regular, c.M.SmallSize);
-            Widgets.MutedWrapped(c, "Включено: кликать и переносить можно только то, что перед очками. Начатое действие продолжается до отпускания кнопок, даже если отвернуться");
+            Widgets.MutedWrapped(c, "Включено: кликать и переносить можно только то, что перед очками. Начатое действие продолжается до отпускания кнопок, даже если отвернуться. Клавиатура и часы работают всегда");
             ImGui.PopFont();
             v = o.SpaceDrag;
             if (Widgets.ToggleRow(c, "##spacedrag", "Space Drag", ref v, null, true, 0, rowH))

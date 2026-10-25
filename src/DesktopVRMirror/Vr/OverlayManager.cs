@@ -31,7 +31,9 @@ sealed class MirrorOverlay : IDisposable
     public double NextCopyMs;
     public bool Paused;
     public FrameCheck? Check;
-    public bool Behind;
+    // opaque panel behind
+    public Overlay? Back;
+    public bool BackVisible;
 
     public bool AppliedCursor;
     public uint AppliedDevice = OpenVR.k_unTrackedDeviceIndexInvalid;
@@ -55,6 +57,7 @@ sealed class MirrorOverlay : IDisposable
     {
         Capture?.Dispose();
         Check?.Dispose();
+        Back?.Dispose();
         Overlay.Dispose();
         Texture.Dispose();
     }
@@ -202,8 +205,39 @@ sealed class OverlayManager : IDisposable
             if (idx != OpenVR.k_unTrackedDeviceIndexInvalid) o.Overlay.SetDeviceTransform(idx, t);
             o.AppliedDevice = idx;
         }
+        ApplyBack(o, t);
         o.AppliedAlpha = -1f;
         o.Dirty = false;
+    }
+
+    public static readonly byte[] BackPixels = { 0x1E, 0x1F, 0x24, 0xFF };
+
+    // back faces away, front culls it
+    static void ApplyBack(MirrorOverlay o, Matrix4x4 front)
+    {
+        if (o.Anchor != AnchorKind.World || !o.HasFrame)
+        {
+            if (o.Back != null)
+            {
+                o.Back.Dispose();
+                o.Back = null;
+                o.BackVisible = false;
+            }
+            return;
+        }
+        if (o.Back == null)
+        {
+            o.Back = new Overlay("dvrm.back." + o.Id, "DesktopVRMirror back " + o.Id);
+            o.Back.SetRaw(BackPixels, 1, 1);
+            OpenVR.Overlay.SetOverlayInputMethod(o.Back.Handle, VROverlayInputMethod.None);
+        }
+        var c = o.S.Crop;
+        var w = o.Texture.Width * MathF.Max(0.01f, c.U1 - c.U0);
+        var h = o.Texture.Height * MathF.Max(0.01f, c.V1 - c.V0);
+        o.Back.TexelAspect = w / h;
+        o.Back.WidthMeters = o.Grid != null ? o.GridWidth : o.S.Width;
+        o.Back.SortOrder = BaseSortOrder + (uint)o.Layer;
+        o.Back.SetWorldTransform(Matrix4x4.CreateRotationY(MathF.PI) * Matrix4x4.CreateTranslation(0, 0, -0.001f) * front);
     }
 
     public QualitySettings Quality = QualitySettings.Default;
@@ -230,41 +264,12 @@ sealed class OverlayManager : IDisposable
                 o.AppliedCursor = Quality.ShowCursor;
             }
             UpdateInput(o, allClickThrough);
-            o.Behind = Behind(o, hmd);
-            CopyFrame(o, ctx, allHidden, !o.Behind && InView(o, devices, hmd));
+            CopyFrame(o, ctx, allHidden);
             UpdateVisibility(o, devices, hmd, dt, allHidden);
         }
     }
 
-    // out of view: slow capture
-    const double OffViewIntervalMs = 200;
-    const float ViewHalfAngleDeg = 65f;
-
-    // viewer behind world overlay
-    static bool Behind(MirrorOverlay o, Matrix4x4 hmd)
-    {
-        if (o.Anchor != AnchorKind.World) return false;
-        var world = o.Grid ?? o.S.Transform;
-        var normal = new Vector3(world.M31, world.M32, world.M33);
-        return Vector3.Dot(normal, hmd.Translation - world.Translation) < 0;
-    }
-
-    static bool InView(MirrorOverlay o, Devices devices, Matrix4x4 hmd)
-    {
-        Matrix4x4 world;
-        if (o.Anchor == AnchorKind.World) world = o.Grid ?? o.S.Transform;
-        else if (devices.TryPose(devices.IndexFor(o.Anchor), out var dev)) world = o.S.Transform * dev;
-        else return true;
-        var fwd = -new Vector3(hmd.M31, hmd.M32, hmd.M33);
-        var dir = world.Translation - hmd.Translation;
-        var dist = dir.Length();
-        var radius = (o.Grid != null ? o.GridWidth : o.S.Width) * 0.6f;
-        if (dist <= radius || fwd.LengthSquared() < 1e-6f) return true;
-        var angle = MathF.Acos(Math.Clamp(Vector3.Dot(dir / dist, Vector3.Normalize(fwd)), -1f, 1f));
-        return angle - MathF.Asin(radius / dist) < ViewHalfAngleDeg * MathF.PI / 180f;
-    }
-
-    void CopyFrame(MirrorOverlay o, Vortice.Direct3D11.ID3D11DeviceContext ctx, bool allHidden, bool inView)
+    void CopyFrame(MirrorOverlay o, Vortice.Direct3D11.ID3D11DeviceContext ctx, bool allHidden)
     {
         if (o.Capture is DdaCapture && Environment.TickCount64 >= o.DdaUntil) o.SwapToDda = false;
         if (o.SwapToDda is { } dda) SwapCapture(o, dda);
@@ -276,14 +281,12 @@ sealed class OverlayManager : IDisposable
         // due-time schedule, no throttle at or above loop rate
         var now = System.Diagnostics.Stopwatch.GetTimestamp() * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
         var limit = Quality.CaptureFps > 0 && Quality.CaptureFps < DisplayHz - 0.5f;
-        var slow = !inView && o.HasFrame;
-        if ((limit || slow) && now < o.NextCopyMs) return;
+        if (limit && now < o.NextCopyMs) return;
         var t0 = System.Diagnostics.Stopwatch.GetTimestamp();
         using var frame = o.Capture.TryGetFrame();
         if (frame == null) return;
         var t1 = System.Diagnostics.Stopwatch.GetTimestamp();
-        if (slow) o.NextCopyMs = now + OffViewIntervalMs;
-        else if (limit)
+        if (limit)
         {
             var interval = 1000.0 / Quality.CaptureFps;
             o.NextCopyMs = Math.Max(o.NextCopyMs + interval, now - interval);
@@ -300,7 +303,11 @@ sealed class OverlayManager : IDisposable
         if (Ms(t0, t4) > 10)
             Log.Info($"Slow capture {o.Id}: get {Ms(t0, t1):0.0}, copy {Ms(t1, t2):0.0}, mips {Ms(t2, t3):0.0}, set {Ms(t3, t4):0.0} ms");
         o.Frames++;
-        if (resized) Log.Info($"{o.Id} texture {frame.Width}x{frame.Height}");
+        if (resized)
+        {
+            Log.Info($"{o.Id} texture {frame.Width}x{frame.Height}");
+            o.Dirty = true;
+        }
         if (o.Source == SourceKind.Monitor && o.Capture is WgcCapture) WatchEmpty(o, now);
     }
 
@@ -398,22 +405,26 @@ sealed class OverlayManager : IDisposable
         }
         var alpha = o.S.Alpha * o.Fade * gaze;
         var visible = !hidden && !o.S.Hidden && o.S.Enabled && o.HasFrame && deviceOk && o.Fade > 0.01f;
-        // black back side
-        var bright = o.Behind ? 0f : _brightness;
-        if (MathF.Abs(bright - o.AppliedBrightness) > 0.005f)
+        if (MathF.Abs(_brightness - o.AppliedBrightness) > 0.005f)
         {
-            o.Overlay.Brightness = bright;
-            o.AppliedBrightness = bright;
+            o.Overlay.Brightness = _brightness;
+            o.AppliedBrightness = _brightness;
         }
         if (MathF.Abs(alpha - o.AppliedAlpha) > 0.002f)
         {
             o.Overlay.Alpha = alpha;
+            if (o.Back != null) o.Back.Alpha = alpha;
             o.AppliedAlpha = alpha;
         }
         if (visible != o.AppliedVisible)
         {
             o.Overlay.Visible = visible;
             o.AppliedVisible = visible;
+        }
+        if (o.Back != null && visible != o.BackVisible)
+        {
+            o.Back.Visible = visible;
+            o.BackVisible = visible;
         }
     }
 

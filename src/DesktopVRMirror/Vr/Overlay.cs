@@ -31,6 +31,16 @@ sealed class Overlay : IDisposable
         Try(OpenVR.Overlay.SetOverlayTexture(_handle, ref t), "SetOverlayTexture");
     }
 
+    // static RGBA pixels
+    public void SetRaw(byte[] rgba, uint w, uint h)
+    {
+        var pin = System.Runtime.InteropServices.GCHandle.Alloc(rgba, System.Runtime.InteropServices.GCHandleType.Pinned);
+        try { Try(OpenVR.Overlay.SetOverlayRaw(_handle, pin.AddrOfPinnedObject(), w, h, 4), "SetOverlayRaw"); }
+        finally { pin.Free(); }
+    }
+
+    public float TexelAspect { set => Try(OpenVR.Overlay.SetOverlayTexelAspect(_handle, value), "SetOverlayTexelAspect"); }
+
     public float WidthMeters { set => Try(OpenVR.Overlay.SetOverlayWidthInMeters(_handle, value), "SetOverlayWidthInMeters"); }
     public float Alpha { set => Try(OpenVR.Overlay.SetOverlayAlpha(_handle, value), "SetOverlayAlpha"); }
     // gray tint, 1 = normal

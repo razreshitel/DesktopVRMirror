@@ -217,6 +217,8 @@ sealed class Interaction : IDisposable
     // started in view: kept until release
     Hit? GazeFilter(int h, HandInput hi, Hit? hit, Matrix4x4 hmd)
     {
+        // keyboard and watch exempt
+        if (hit is { Target: KeyboardOverlay or WatchOverlay }) return hit;
         var inView = hit is { } x && InGaze(hmd, x.Point, Options.GazeConeDeg);
         var held = hi.Click.Down || hi.Grip.Down || hi.Alt.Down || hi.Mid.Down || _press[h] != null;
         _gazeHold[h] = held && (_gazeHold[h] || inView);

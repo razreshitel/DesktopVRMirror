@@ -99,6 +99,7 @@ sealed partial class App : IBackend, IDisposable
             {
                 var workFrom = _clock.Elapsed.TotalMilliseconds;
                 _perf.Begin(workFrom);
+                _perf.Gap(workFrom);
                 var now = _clock.Elapsed.TotalSeconds;
                 var dt = (float)Math.Clamp(now - _lastFrame, 0, 0.1);
                 _lastFrame = now;
@@ -143,7 +144,7 @@ sealed partial class App : IBackend, IDisposable
                     _toastOverlay?.Update(this, _toasts.Count > 0);
                     _perf.Mark("toast", _clock.Elapsed.TotalMilliseconds);
                     UpdateInteraction(dt);
-                    _perf.Mark("input", _clock.Elapsed.TotalMilliseconds);
+                    _perf.Mark("keyboard", _clock.Elapsed.TotalMilliseconds);
                     if (_uvProbeAt > 0 && Environment.TickCount64 > _uvProbeAt)
                     {
                         _uvProbeAt = 0;
@@ -165,6 +166,7 @@ sealed partial class App : IBackend, IDisposable
                 {
                     var waitFrom = _clock.Elapsed.TotalMilliseconds;
                     _vr.WaitFrame(50);
+                    _perf.Waited(_clock.Elapsed.TotalMilliseconds - waitFrom);
                     // late frame: no sleep
                     if (_clock.Elapsed.TotalMilliseconds - waitFrom < 1)
                     {
@@ -419,16 +421,32 @@ sealed class LoopPerf
 
     public void Begin(double now) => _mark = now;
 
+    double _lastStart, _lastWork, _lastWait;
+    string _lastPeak = "";
+
+    // loop stall over 60 ms
+    public void Gap(double now)
+    {
+        var gap = now - _lastStart;
+        if (_lastStart > 0 && gap > 60)
+            Log.Info($"Hitch: {gap:0} ms between frames, work {_lastWork:0.0} ms ({_lastPeak}), wait {_lastWait:0.0} ms");
+        _lastStart = now;
+    }
+
+    public void Waited(double ms) => _lastWait = ms;
+
     // worst time per section
     public void Mark(string name, double now)
     {
         var d = now - _mark;
         _mark = now;
+        if (d > 5) _lastPeak = $"{name} {d:0.0}";
         if (d > _peak.GetValueOrDefault(name)) _peak[name] = d;
     }
 
     public void Work(double ms)
     {
+        _lastWork = ms;
         _loops++;
         _sum += ms;
         if (ms > _max) _max = ms;

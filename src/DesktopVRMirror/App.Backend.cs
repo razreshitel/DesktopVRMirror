@@ -449,12 +449,14 @@ sealed partial class App
             targets.Add(t);
         }
         _interaction.Update(dt, _devices, targets, _settings.Value, o => Changed(o.Id));
+        _perf.Mark("laser", _clock.Elapsed.TotalMilliseconds);
         if (_interaction.LastHoveredDesktop is DesktopTarget dtg && _overlays.Get(dtg.Id) != null) _selected = dtg.Id;
         if (_watch != null)
         {
             _watch.Hovered = _interaction.HoveredId == _watch.Id;
             if (_interaction.MovingId != _watch.Id) _watch.Configure(_settings.Value.Watch, _watchPage);
             _watch.Update(dt, _devices, this);
+            _perf.Mark("watch", _clock.Elapsed.TotalMilliseconds);
         }
         UpdateKeyboard(dt);
     }

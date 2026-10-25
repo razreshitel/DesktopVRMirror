@@ -18,11 +18,32 @@ sealed class VrStatsSampler
 
     public VrStats Current { get; private set; } = VrStats.Empty;
 
+    long _hitchMinute;
+    int _hitchCount;
+
+    // slow or dropped compositor frame
+    void CheckHitch(Compositor_FrameTiming f)
+    {
+        if (f.m_flClientFrameIntervalMs < 50 && f.m_nNumDroppedFrames == 0 && f.m_flCompositorRenderGpuMs < 15 && f.m_nNumMisPresented == 0) return;
+        var minute = Environment.TickCount64 / 60000;
+        if (minute != _hitchMinute) { _hitchMinute = minute; _hitchCount = 0; }
+        if (++_hitchCount > 30) return;
+        Log.Info($"VR frame {f.m_nFrameIndex}: interval {f.m_flClientFrameIntervalMs:0.0} ms, presents {f.m_nNumFramePresents}, mispresented {f.m_nNumMisPresented}, dropped {f.m_nNumDroppedFrames}, game gpu {f.m_flTotalRenderGpuMs:0.0} (pre {f.m_flPreSubmitGpuMs:0.0} post {f.m_flPostSubmitGpuMs:0.0}), compositor gpu {f.m_flCompositorRenderGpuMs:0.0} cpu {f.m_flCompositorRenderCpuMs:0.0} idle {f.m_flCompositorIdleCpuMs:0.0}, submit {f.m_flSubmitFrameMs:0.0}, poses {f.m_flNewPosesReadyMs:0.0} ready {f.m_flNewFrameReadyMs:0.0}, reproj 0x{f.m_nReprojectionFlags:X}");
+    }
+
     public void Tick(float displayHz)
     {
         var t = new Compositor_FrameTiming { m_nSize = TimingSize };
         if (OpenVR.Compositor.GetFrameTiming(ref t, 0) && t.m_nFrameIndex != _lastFrame)
         {
+            // every frame since last tick
+            var missed = _lastFrame == 0 ? 0 : (int)Math.Min(t.m_nFrameIndex - _lastFrame - 1, 30);
+            for (var ago = (uint)missed; ago > 0; ago--)
+            {
+                var old = new Compositor_FrameTiming { m_nSize = TimingSize };
+                if (OpenVR.Compositor.GetFrameTiming(ref old, ago)) CheckHitch(old);
+            }
+            CheckHitch(t);
             _lastFrame = t.m_nFrameIndex;
             _gpuSum += t.m_flTotalRenderGpuMs;
             _cpuSum += Math.Max(0, t.m_flNewFrameReadyMs - t.m_flNewPosesReadyMs);

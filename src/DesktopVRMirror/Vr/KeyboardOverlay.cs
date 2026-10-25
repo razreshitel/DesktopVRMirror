@@ -14,6 +14,8 @@ sealed class KeyboardOverlay : IMovable, IDisposable
 
     readonly D3DDevice _dev;
     readonly Overlay _overlay;
+    // opaque panel behind
+    readonly Overlay _back;
     readonly ImGuiSurface _surface;
     readonly OverlayTexture _tex;
     ID3D11RenderTargetView? _rtv;
@@ -32,6 +34,10 @@ sealed class KeyboardOverlay : IMovable, IDisposable
         _dev = dev;
         _overlay = new Overlay("dvrm.keyboard", "DesktopVRMirror keyboard");
         _overlay.SortOrder = 200;
+        _back = new Overlay("dvrm.keyboard.back", "DesktopVRMirror keyboard back");
+        _back.SortOrder = 200;
+        _back.SetRaw(OverlayManager.BackPixels, 1, 1);
+        OpenVR.Overlay.SetOverlayInputMethod(_back.Handle, VROverlayInputMethod.None);
         _tex = new OverlayTexture(dev);
         _surface = new ImGuiSurface(dev, ui, UiSurfaceKind.Keyboard);
     }
@@ -85,6 +91,7 @@ sealed class KeyboardOverlay : IMovable, IDisposable
         Visible = false;
         if (!_shown) return;
         _overlay.Visible = false;
+        _back.Visible = false;
         _shown = false;
         _surface.Post(new UiMouseLeave());
     }
@@ -129,6 +136,10 @@ sealed class KeyboardOverlay : IMovable, IDisposable
             _overlay.Alpha = _s.Alpha;
             _overlay.SetWorldTransform(_world);
             OpenVR.Overlay.SetOverlayInputMethod(_overlay.Handle, VROverlayInputMethod.None);
+            _back.WidthMeters = _width;
+            _back.Alpha = _s.Alpha;
+            _back.TexelAspect = (float)w / h;
+            _back.SetWorldTransform(Matrix4x4.CreateRotationY(MathF.PI) * Matrix4x4.CreateTranslation(0, 0, -0.001f) * _world);
             _dirty = false;
             _lastRender = 0;
         }
@@ -142,6 +153,7 @@ sealed class KeyboardOverlay : IMovable, IDisposable
         if (!_shown)
         {
             _overlay.Visible = true;
+            _back.Visible = true;
             _shown = true;
         }
     }
@@ -186,5 +198,6 @@ sealed class KeyboardOverlay : IMovable, IDisposable
         _rtv?.Dispose();
         _tex.Dispose();
         _overlay.Dispose();
+        _back.Dispose();
     }
 }
