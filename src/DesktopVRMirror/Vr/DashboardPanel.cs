@@ -30,7 +30,9 @@ sealed class DashboardPanel : IDisposable
         var scale = new HmdVector2_t { v0 = Width, v1 = Height };
         OpenVR.Overlay.SetOverlayMouseScale(_main, ref scale);
         OpenVR.Overlay.SetOverlayFlag(_main, VROverlayFlags.SendVRSmoothScrollEvents, true);
-        OpenVR.Overlay.SetOverlayFromFile(_thumb, Icons.DashboardIconPath());
+        var icon = Icons.DashboardIconPath();
+        var iconErr = OpenVR.Overlay.SetOverlayFromFile(_thumb, icon);
+        Log.Info($"Dashboard icon {icon}: {iconErr}");
 
         _tex = new OverlayTexture(dev);
         _tex.Ensure(Width, Height);

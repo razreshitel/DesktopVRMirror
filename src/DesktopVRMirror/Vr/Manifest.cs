@@ -15,6 +15,10 @@ static class Manifest
     {
         var err = OpenVR.Applications.IdentifyApplication((uint)Environment.ProcessId, AppKey);
         if (err != EVRApplicationError.None) Log.Warn($"IdentifyApplication: {err}");
+        var sb = new System.Text.StringBuilder(1024);
+        var e = EVRApplicationError.None;
+        OpenVR.Applications.GetApplicationPropertyString(AppKey, EVRApplicationProperty.ImagePath_String, sb, 1024, ref e);
+        Log.Info($"SteamVR image path: {sb} ({e})");
     }
 
     public static string Register()
