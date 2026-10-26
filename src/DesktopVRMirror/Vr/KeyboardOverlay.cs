@@ -72,13 +72,27 @@ sealed class KeyboardOverlay : IMovable, IDisposable
         _dirty = true;
     }
 
-    // one-shot placement reset
-    public void ResetPlace(Devices devices, (Matrix4x4 world, float height)? below)
+    // one-shot reset, watch plane
+    public void ResetPlace(Devices devices, (Matrix4x4 world, float height)? watch, (Matrix4x4 world, float height)? below)
     {
         Visible = true;
-        Place(devices, below);
+        if (watch is { } w) PlaceOnWatch(w.world, w.height);
+        else Place(devices, below);
         _dirty = true;
         if (_s.PositionSaved) Commit();
+    }
+
+    // above the watch, level
+    void PlaceOnWatch(Matrix4x4 w, float watchH)
+    {
+        var n = Vector3.Normalize(new Vector3(w.M31, w.M32, w.M33));
+        var x = Vector3.Cross(Vector3.UnitY, n);
+        if (x.LengthSquared() < 1e-3f) x = new Vector3(w.M11, w.M12, w.M13);
+        x = Vector3.Normalize(x);
+        var y = Vector3.Cross(n, x);
+        var kbH = _width * _s.AspectHW;
+        var p = w.Translation + y * (watchH / 2f + kbH / 2f + 0.02f);
+        _world = new Matrix4x4(x.X, x.Y, x.Z, 0, y.X, y.Y, y.Z, 0, n.X, n.Y, n.Z, 0, p.X, p.Y, p.Z, 1);
     }
 
     void Place(Devices devices, (Matrix4x4 world, float height)? below)

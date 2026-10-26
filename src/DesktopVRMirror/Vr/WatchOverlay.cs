@@ -96,6 +96,7 @@ sealed class WatchOverlay : IMovable, IDisposable
         return next with { Offset = next.Offset + Vector3.TransformNormal(d, r) };
     }
 
+    public float ShownHeight => _s.WidthMeters / Math.Max(1, _s.Cols) * _rows;
     public bool Grabbable => AcceptsLaser && !_s.Locked;
     public WatchSettings Settings => _s;
 

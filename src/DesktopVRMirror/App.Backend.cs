@@ -85,7 +85,9 @@ sealed partial class App
         }), () => _keyboard?.Visible ?? false));
         Actions.Register(new ActionInfo(ActionIds.ResetKeyboard, "Сброс позиции клавиатуры", "keyboard", () => Post(() =>
         {
-            _keyboard?.ResetPlace(_devices, WindowInView());
+            (Matrix4x4, float)? watch = null;
+            if (_watch is { Visible: true } && _watch.TryWorld(_devices, out var ww)) watch = (ww, _watch.ShownHeight);
+            _keyboard?.ResetPlace(_devices, watch, WindowInView());
             _autoShown = false;
         })));
         Actions.Register(new ActionInfo(ActionIds.MediaPlayPause, "Пауза / играть", "play", () => _media.PlayPause(), () => _media.Current.Playing));
