@@ -42,6 +42,7 @@ public static class ActionIds
     public const string ResetSelected = "windows.resetSelected";
     public const string ResetAll = "windows.resetAll";
     public const string UndoReset = "windows.undoReset";
+    public const string ArrangeAll = "windows.arrange";
     public const string SelectedLock = "selected.lock";
     public const string SelectedClickThrough = "selected.clickThrough";
     public const string SelectedToHand = "selected.toHand";

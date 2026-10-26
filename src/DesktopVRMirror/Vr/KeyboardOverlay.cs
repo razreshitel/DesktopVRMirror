@@ -82,6 +82,17 @@ sealed class KeyboardOverlay : IMovable, IDisposable
         if (_s.PositionSaved) Commit();
     }
 
+    // one-shot, given pose
+    public void PlaceAt(Matrix4x4 world)
+    {
+        Visible = true;
+        _world = world;
+        _dirty = true;
+        if (_s.PositionSaved) Commit();
+    }
+
+    public float Height => _width * _s.AspectHW;
+
     // above the watch, level
     void PlaceOnWatch(Matrix4x4 w, float watchH)
     {

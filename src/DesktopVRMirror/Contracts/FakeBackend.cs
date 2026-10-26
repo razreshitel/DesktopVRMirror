@@ -36,6 +36,7 @@ public sealed class FakeBackend : IBackend
         {
             (ActionIds.HideAll, "Скрыть все окна", "eye-off"), (ActionIds.ResetSelected, "Сбросить позицию окна", "reset"),
             (ActionIds.ResetAll, "Сбросить позиции всех окон", "reset-all"), (ActionIds.UndoReset, "Вернуть", "undo"),
+            (ActionIds.ArrangeAll, "Расставить окна перед собой", "grid"),
             (ActionIds.SelectedLock, "Замок", "lock"), (ActionIds.SelectedClickThrough, "Клик сквозь", "pointer-off"),
             (ActionIds.SelectedToHand, "На руку / снять", "hand"), (ActionIds.SelectedFaceMe, "К себе", "face"),
             (ActionIds.SelectedClose, "Закрыть окно", "close"), (ActionIds.ToggleWatch, "Показать часы", "watch"),

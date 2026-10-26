@@ -51,6 +51,7 @@ sealed partial class App
         })));
         Actions.Register(new ActionInfo(ActionIds.ResetAll, "Сбросить позиции всех окон", "reset-all", () => Post(ResetAll)));
         Actions.Register(new ActionInfo(ActionIds.UndoReset, "Вернуть", "undo", () => Post(UndoReset)));
+        Actions.Register(new ActionInfo(ActionIds.ArrangeAll, "Расставить окна перед собой", "grid", () => Post(ArrangeAll)));
         Actions.Register(new ActionInfo(ActionIds.SelectedLock, "Замок", "lock", () => Post(() => EditSelected(s => s.Locked = !s.Locked)),
             () => FindSelected()?.Locked ?? false));
         Actions.Register(new ActionInfo(ActionIds.SelectedClickThrough, "Клик сквозь", "pointer-off", () => Post(() => EditSelected(s => s.ClickThrough = !s.ClickThrough)),
@@ -251,6 +252,58 @@ sealed partial class App
         _resetUndoUntil = Environment.TickCount64 + 10000;
         _settings.MarkDirty();
         Log.Info($"Reset all: {snap.Count} overlays");
+    }
+
+    // grid in front, not on hands
+    void ArrangeAll()
+    {
+        const float Gap = 0.06f, KbGap = 0.1f;
+        var items = new List<(string id, OverlaySettings s, float w, float h)>();
+        foreach (var (id, s) in AllOverlaySettings().OrderBy(x => x.s.Order).ToList())
+        {
+            if (s.Hidden || s.Anchor is not (AnchorKind.World or AnchorKind.Head) || _overlays?.Get(id) is not { } o) continue;
+            var c = s.Crop;
+            var cw = o.Texture.Width * (c.U1 - c.U0);
+            var aspect = cw > 0 ? o.Texture.Height * (c.V1 - c.V0) / cw : 9f / 16f;
+            items.Add((id, s, s.Width, s.Width * aspect));
+        }
+        var n = items.Count;
+        var cols = Math.Max(1, (int)MathF.Ceiling(MathF.Sqrt(n)));
+        var rows = Math.Max(1, (n + cols - 1) / cols);
+        var colW = new float[cols];
+        var rowH = new float[rows];
+        for (int i = 0; i < n; i++)
+        {
+            colW[i % cols] = MathF.Max(colW[i % cols], items[i].w);
+            rowH[i / cols] = MathF.Max(rowH[i / cols], items[i].h);
+        }
+        var gridW = n > 0 ? colW.Sum() + Gap * (cols - 1) : 0;
+        var gridH = n > 0 ? rowH.Sum() + Gap * (rows - 1) : 0;
+        var kb = _keyboard;
+        var kbH = kb != null ? kb.Height : 0;
+        var totalW = MathF.Max(gridW, kb?.Width ?? 0);
+        var totalH = gridH + (kb != null ? (n > 0 ? KbGap : 0) + kbH : 0);
+        // fit about 70 by 56 degrees
+        var dist = MathF.Max(1.2f, MathF.Max(totalW / 2f / MathF.Tan(35f * MathF.PI / 180f), totalH / 2f / MathF.Tan(28f * MathF.PI / 180f)));
+        var front = Placement.InFront(_devices, dist, 0.1f);
+        var top = totalH / 2f;
+        for (int i = 0; i < n; i++)
+        {
+            int col = i % cols, row = i / cols;
+            var x = -gridW / 2f + colW.Take(col).Sum() + Gap * col + colW[col] / 2f;
+            var y = top - rowH.Take(row).Sum() - Gap * row - rowH[row] / 2f;
+            var (id, s, _, _) = items[i];
+            s.Anchor = AnchorKind.World;
+            s.Transform = Matrix4x4.CreateTranslation(x, y, 0) * front;
+            _overlays?.MarkDirty(id);
+        }
+        if (kb != null)
+        {
+            kb.PlaceAt(Matrix4x4.CreateTranslation(0, top - totalH + kbH / 2f, 0) * front);
+            _autoShown = false;
+        }
+        _settings.MarkDirty();
+        Log.Info($"Arrange: {n} windows, {cols}x{rows}, {dist:0.00} m");
     }
 
     void UndoReset()

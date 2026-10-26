@@ -46,6 +46,7 @@ public static class WatchCatalog
         (ActionIds.Recenter, "Перецентровать"),
         (ActionIds.ResetSelected, "Сбросить позицию окна"),
         (ActionIds.ResetAll, "Сбросить позиции всех"),
+        (ActionIds.ArrangeAll, "Окна перед собой"),
         (ActionIds.ToggleAllLocked, "Заблокировать все"),
         (ActionIds.ToggleAllClickThrough, "Клик сквозь все"),
         (ActionIds.ToggleInteract, "Режим взаимодействия"),

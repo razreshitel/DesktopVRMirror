@@ -598,6 +598,9 @@ public sealed class WatchRenderer
         var isKeyboard = actionId == ActionIds.ToggleKeyboard;
         if (isKeyboard && f.Interactive) ImGui.SetNextItemAllowOverlap();
         var (clicked, hovered, held) = Hit(f, "##btn", min, max);
+        // release after hold is not undo
+        var afterHold = undo != null && _holdFired;
+        if (afterHold && !held) _holdFired = false;
         ButtonFace(f, min, max, active, hovered, held && !isReset, out var textCol);
         if (action == null) textCol = f.T.TextMuted;
 
@@ -639,6 +642,7 @@ public sealed class WatchRenderer
             if (KeyboardReset(f, min, max)) clicked = false;
             center.Y = min.Y + (max.Y - min.Y) * 0.68f;
         }
+        if (afterHold) clicked = false;
         if (clicked && action != null) action.Invoke();
         WrappedCentered(f.Fonts.Bold, size, center, innerW, textCol, title);
     }
