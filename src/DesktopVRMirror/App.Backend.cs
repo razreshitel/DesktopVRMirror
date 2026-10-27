@@ -43,7 +43,7 @@ sealed partial class App
             }),
             () => _settings.Value.InteractMode));
         Actions.Register(new ActionInfo(ActionIds.HideAll, "Скрыть все окна", "eye-off",
-            () => Post(() => { _settings.Value.AllHidden = !_settings.Value.AllHidden; _settings.MarkDirty(); }),
+            () => Post(ToggleHideAll),
             () => _settings.Value.AllHidden));
         Actions.Register(new ActionInfo(ActionIds.ResetSelected, "Сбросить позицию окна", "reset", () => Post(() =>
         {
@@ -252,6 +252,24 @@ sealed partial class App
         _resetUndoUntil = Environment.TickCount64 + 10000;
         _settings.MarkDirty();
         Log.Info($"Reset all: {snap.Count} overlays");
+    }
+
+    // keyboard follows hide all
+    void ToggleHideAll()
+    {
+        var hide = _settings.Value.AllHidden = !_settings.Value.AllHidden;
+        _settings.MarkDirty();
+        if (_keyboard == null) return;
+        if (hide)
+        {
+            _kbHiddenByAll = _keyboard.Visible;
+            _keyboard.Hide();
+        }
+        else if (_kbHiddenByAll)
+        {
+            _keyboard.Show(_devices, WindowInView());
+            _kbHiddenByAll = false;
+        }
     }
 
     // grid in front, not on hands

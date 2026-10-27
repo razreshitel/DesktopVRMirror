@@ -18,7 +18,7 @@ sealed partial class App
     FocusWatcher? _focus;
     IntPtr _kbTarget;
     string? _kbTargetTitle;
-    bool _focusIsEdit, _autoShown, _targetIsGame;
+    bool _focusIsEdit, _autoShown, _targetIsGame, _kbHiddenByAll;
     IntPtr _shownFor;
     long _leftFieldAt;
     readonly Dictionary<string, long> _held = new();
@@ -124,7 +124,7 @@ sealed partial class App
         var mode = _settings.Value.Keyboard.AutoShow;
         if (_focusIsEdit && (mode == KeyboardAutoShow.Always || (mode == KeyboardAutoShow.AfterVrClick && f.FromVrClick)))
         {
-            if (_keyboard is { Visible: false })
+            if (_keyboard is { Visible: false } && !_settings.Value.AllHidden)
             {
                 _keyboard.Show(_devices, WindowInView());
                 _autoShown = true;
