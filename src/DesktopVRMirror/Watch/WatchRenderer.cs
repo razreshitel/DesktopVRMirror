@@ -691,7 +691,7 @@ public sealed class WatchRenderer
         var icon = useIcons ? glyph : textGlyph;
         var iconFont = useIcons ? f.Fonts.Icons : f.Fonts.Bold;
         var hasIcon = icon != null;
-        var r = hasIcon ? Math.Clamp(MathF.Min(w, h) * 0.18f, f.Cell * 0.12f, f.Cell * 0.24f) : 0f;
+        var r = hasIcon ? IconRadius(f, w, h) : 0f;
         var font = hasIcon ? f.Fonts.Regular : f.Fonts.Bold;
         var (lines, size) = WrapFit(font, f.Cell * (hasIcon ? 0.145f : 0.17f), label, innerW, h > f.Cell * 1.5f ? 3 : 2, f.Cell * 0.11f);
         var lineH = size * 1.1f;
@@ -726,6 +726,8 @@ public sealed class WatchRenderer
         }
         if (hint != null) Centered(f.Fonts.Regular, hs, new Vector2(cx, y + hintH / 2f), f.T.TextMuted, hint);
     }
+
+    static float IconRadius(Frame f, float w, float h) => Math.Clamp(MathF.Min(w, h) * 0.18f, f.Cell * 0.12f, f.Cell * 0.24f);
 
     static void DrawIconCircle(Frame f, ImDrawListPtr dl, Vector2 c, float r, Face face, string icon, float progress, bool strike, ImFontPtr font)
     {
@@ -808,10 +810,12 @@ public sealed class WatchRenderer
     bool KeyboardReset(Frame f, Vector2 min, Vector2 max)
     {
         var half = MathF.Min(max.X - min.X, max.Y - min.Y) / 2f;
-        var r = half * 0.42f;
+        // hit area stays larger
+        var hitR = half * 0.42f;
+        var r = IconRadius(f, max.X - min.X, max.Y - min.Y);
         var c = new Vector2(max.X - half * 0.5f, min.Y + half * 0.5f);
-        var (clicked, hovered, held) = Hit(f, "##kbreset", c - new Vector2(r), c + new Vector2(r));
-        var inside = Vector2.Distance(ImGui.GetMousePos(), c) <= r;
+        var (clicked, hovered, held) = Hit(f, "##kbreset", c - new Vector2(hitR), c + new Vector2(hitR));
+        var inside = Vector2.Distance(ImGui.GetMousePos(), c) <= hitR;
         hovered &= inside;
         clicked &= inside;
         var dl = ImGui.GetWindowDrawList();

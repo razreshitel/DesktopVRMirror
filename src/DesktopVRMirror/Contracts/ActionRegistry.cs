@@ -60,5 +60,11 @@ public static class ActionIds
     // pause every playing session
     public const string MediaStopAll = "media.stopAll";
     public const string OpenSettings = "app.settings";
+    public const string ToggleDictation = "voice.toggle";
+    public const string SpaceReset = "space.reset";
+    public const string SpaceToggle = "space.toggle";
+    public const string WatchLock = "watch.lock";
+    public const string DismissNotifications = "notify.dismissAll";
+    public const string AdminMode = "input.elevated";
     public const string Quit = "app.quit";
 }

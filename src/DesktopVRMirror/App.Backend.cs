@@ -96,6 +96,24 @@ sealed partial class App
         Actions.Register(new ActionInfo(ActionIds.MediaPrevious, "Предыдущий трек", "previous", () => _media.Previous()));
         Actions.Register(new ActionInfo(ActionIds.MediaStopAll, "Остановить всё", "stop", () => _media.StopAll()));
         Actions.Register(new ActionInfo(ActionIds.NextLayout, "Следующая раскладка", "layouts", () => Post(NextLayout)));
+        Actions.Register(new ActionInfo(ActionIds.ToggleDictation, "Голосовой ввод", "mic", ToggleDictation,
+            () => _dictation is { State: not VoiceState.Idle }));
+        Actions.Register(new ActionInfo(ActionIds.SpaceReset, "Сбросить сдвиг Space Drag", "reset", () => Post(() => _interaction?.ResetSpaceDrag())));
+        Actions.Register(new ActionInfo(ActionIds.SpaceToggle, "Space Drag", "hand",
+            () => Post(() =>
+            {
+                var o = _settings.Value.Input with { SpaceDrag = !_settings.Value.Input.SpaceDrag };
+                _settings.Value.Input = o;
+                if (_interaction != null) _interaction.Options = o;
+                _settings.MarkDirty();
+            }),
+            () => _settings.Value.Input.SpaceDrag));
+        Actions.Register(new ActionInfo(ActionIds.WatchLock, "Замок часов", "lock",
+            () => Post(() => SetWatch(_settings.Value.Watch with { Locked = !_settings.Value.Watch.Locked })),
+            () => _settings.Value.Watch.Locked));
+        Actions.Register(new ActionInfo(ActionIds.DismissNotifications, "Убрать уведомления", "close", () => Post(() => _toasts.Clear())));
+        Actions.Register(new ActionInfo(ActionIds.AdminMode, "Режим администратора", "shield", StartElevatedHelper,
+            () => Input.ElevatedBridge.Connected));
         Actions.Register(new ActionInfo(ActionIds.ToggleWatch, "Показать часы", "watch", () => Post(() => _watch?.ToggleButtonVisibility())));
     }
 

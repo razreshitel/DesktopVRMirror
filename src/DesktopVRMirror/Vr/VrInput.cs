@@ -55,6 +55,23 @@ sealed class VrInput
         ("hk_media_play", "media.playPause"),
         ("hk_media_next", "media.next"),
         ("hk_media_prev", "media.previous"),
+        ("hk_reset_pointed", "windows.resetSelected"),
+        ("hk_reset_all", "windows.resetAll"),
+        ("hk_undo_reset", "windows.undoReset"),
+        ("hk_arrange", "windows.arrange"),
+        ("hk_lock_pointed", "selected.lock"),
+        ("hk_click_through_pointed", "selected.clickThrough"),
+        ("hk_to_hand", "selected.toHand"),
+        ("hk_close_pointed", "selected.close"),
+        ("hk_keyboard_reset", "keyboard.reset"),
+        ("hk_dictation", "voice.toggle"),
+        ("hk_space_reset", "space.reset"),
+        ("hk_space_toggle", "space.toggle"),
+        ("hk_watch_lock", "watch.lock"),
+        ("hk_dismiss", "notify.dismissAll"),
+        ("hk_admin", "input.elevated"),
+        ("hk_media_stop", "media.stopAll"),
+        ("hk_settings", "app.settings"),
     };
     readonly ulong[] _hotkeys = new ulong[HotkeyMap.Length];
     readonly bool[] _hotPrev = new bool[HotkeyMap.Length];

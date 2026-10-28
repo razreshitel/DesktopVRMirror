@@ -159,6 +159,91 @@
       "name": "/actions/main/in/hk_media_prev",
       "type": "boolean",
       "requirement": "optional"
+    },
+    {
+      "name": "/actions/main/in/hk_reset_pointed",
+      "type": "boolean",
+      "requirement": "optional"
+    },
+    {
+      "name": "/actions/main/in/hk_reset_all",
+      "type": "boolean",
+      "requirement": "optional"
+    },
+    {
+      "name": "/actions/main/in/hk_undo_reset",
+      "type": "boolean",
+      "requirement": "optional"
+    },
+    {
+      "name": "/actions/main/in/hk_arrange",
+      "type": "boolean",
+      "requirement": "optional"
+    },
+    {
+      "name": "/actions/main/in/hk_lock_pointed",
+      "type": "boolean",
+      "requirement": "optional"
+    },
+    {
+      "name": "/actions/main/in/hk_click_through_pointed",
+      "type": "boolean",
+      "requirement": "optional"
+    },
+    {
+      "name": "/actions/main/in/hk_to_hand",
+      "type": "boolean",
+      "requirement": "optional"
+    },
+    {
+      "name": "/actions/main/in/hk_close_pointed",
+      "type": "boolean",
+      "requirement": "optional"
+    },
+    {
+      "name": "/actions/main/in/hk_keyboard_reset",
+      "type": "boolean",
+      "requirement": "optional"
+    },
+    {
+      "name": "/actions/main/in/hk_dictation",
+      "type": "boolean",
+      "requirement": "optional"
+    },
+    {
+      "name": "/actions/main/in/hk_space_reset",
+      "type": "boolean",
+      "requirement": "optional"
+    },
+    {
+      "name": "/actions/main/in/hk_space_toggle",
+      "type": "boolean",
+      "requirement": "optional"
+    },
+    {
+      "name": "/actions/main/in/hk_watch_lock",
+      "type": "boolean",
+      "requirement": "optional"
+    },
+    {
+      "name": "/actions/main/in/hk_dismiss",
+      "type": "boolean",
+      "requirement": "optional"
+    },
+    {
+      "name": "/actions/main/in/hk_admin",
+      "type": "boolean",
+      "requirement": "optional"
+    },
+    {
+      "name": "/actions/main/in/hk_media_stop",
+      "type": "boolean",
+      "requirement": "optional"
+    },
+    {
+      "name": "/actions/main/in/hk_settings",
+      "type": "boolean",
+      "requirement": "optional"
     }
   ],
   "action_sets": [
@@ -206,7 +291,24 @@
       "/actions/main/in/hk_next_layout": "Hotkey: next layout",
       "/actions/main/in/hk_media_play": "Hotkey: media play / pause",
       "/actions/main/in/hk_media_next": "Hotkey: next track",
-      "/actions/main/in/hk_media_prev": "Hotkey: previous track"
+      "/actions/main/in/hk_media_prev": "Hotkey: previous track",
+      "/actions/main/in/hk_reset_pointed": "Hotkey: reset pointed window position",
+      "/actions/main/in/hk_reset_all": "Hotkey: reset all window positions",
+      "/actions/main/in/hk_undo_reset": "Hotkey: undo position reset",
+      "/actions/main/in/hk_arrange": "Hotkey: arrange windows in front",
+      "/actions/main/in/hk_lock_pointed": "Hotkey: lock pointed window",
+      "/actions/main/in/hk_click_through_pointed": "Hotkey: click through pointed window",
+      "/actions/main/in/hk_to_hand": "Hotkey: pointed window to hand / release",
+      "/actions/main/in/hk_close_pointed": "Hotkey: close pointed window",
+      "/actions/main/in/hk_keyboard_reset": "Hotkey: reset keyboard position",
+      "/actions/main/in/hk_dictation": "Hotkey: voice input",
+      "/actions/main/in/hk_space_reset": "Hotkey: reset Space Drag offset",
+      "/actions/main/in/hk_space_toggle": "Hotkey: Space Drag on / off",
+      "/actions/main/in/hk_watch_lock": "Hotkey: lock watch",
+      "/actions/main/in/hk_dismiss": "Hotkey: dismiss notifications",
+      "/actions/main/in/hk_admin": "Hotkey: admin mode (UAC prompt)",
+      "/actions/main/in/hk_media_stop": "Hotkey: pause all media",
+      "/actions/main/in/hk_settings": "Hotkey: open settings"
     },
     {
       "language_tag": "ru_RU",
@@ -242,7 +344,24 @@
       "/actions/main/in/hk_next_layout": "Хоткей: следующая раскладка",
       "/actions/main/in/hk_media_play": "Хоткей: медиа пауза / play",
       "/actions/main/in/hk_media_next": "Хоткей: следующий трек",
-      "/actions/main/in/hk_media_prev": "Хоткей: предыдущий трек"
+      "/actions/main/in/hk_media_prev": "Хоткей: предыдущий трек",
+      "/actions/main/in/hk_reset_pointed": "Хоткей: сбросить позицию окна под лазером",
+      "/actions/main/in/hk_reset_all": "Хоткей: сбросить позиции всех окон",
+      "/actions/main/in/hk_undo_reset": "Хоткей: вернуть позиции после сброса",
+      "/actions/main/in/hk_arrange": "Хоткей: расставить окна перед собой",
+      "/actions/main/in/hk_lock_pointed": "Хоткей: замок окна под лазером",
+      "/actions/main/in/hk_click_through_pointed": "Хоткей: клик сквозь окно под лазером",
+      "/actions/main/in/hk_to_hand": "Хоткей: окно под лазером на руку / снять",
+      "/actions/main/in/hk_close_pointed": "Хоткей: закрыть окно под лазером",
+      "/actions/main/in/hk_keyboard_reset": "Хоткей: сброс позиции клавиатуры",
+      "/actions/main/in/hk_dictation": "Хоткей: голосовой ввод",
+      "/actions/main/in/hk_space_reset": "Хоткей: сбросить сдвиг Space Drag",
+      "/actions/main/in/hk_space_toggle": "Хоткей: Space Drag вкл / выкл",
+      "/actions/main/in/hk_watch_lock": "Хоткей: замок часов",
+      "/actions/main/in/hk_dismiss": "Хоткей: убрать уведомления",
+      "/actions/main/in/hk_admin": "Хоткей: режим администратора (запрос UAC)",
+      "/actions/main/in/hk_media_stop": "Хоткей: остановить всё медиа",
+      "/actions/main/in/hk_settings": "Хоткей: открыть настройки"
     }
   ]
 }

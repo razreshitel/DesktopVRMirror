@@ -186,6 +186,10 @@ sealed class Interaction : IDisposable
         else if (_time - _desktopIdleSince > 0.3) _guard.End(Options.ReturnCursor, !Options.GiveFocus);
     }
 
+    public bool SpaceOffset => _space.Offset;
+
+    public void ResetSpaceDrag() => _space.Reset();
+
     // SteamVR bound action
     void UpdateSpaceDrag()
     {
