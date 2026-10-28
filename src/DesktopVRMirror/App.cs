@@ -239,6 +239,7 @@ sealed partial class App : IBackend, IDisposable
             _interaction.ToggleClickThroughAll += () => { _settings.Value.AllClickThrough = !_settings.Value.AllClickThrough; _settings.MarkDirty(); };
             _interaction.FaceRequested += id => FaceMeNow(id);
             _mouse ??= new MouseWatcher();
+            _adminFocus.PhysicalTicks = () => _mouse.LastPhysicalTicks;
             _adminFocus.Bounced -= OnAdminBounced;
             _adminFocus.Bounced += OnAdminBounced;
             _interaction.PhysicalMouseTicks = () => _mouse.LastPhysicalTicks;

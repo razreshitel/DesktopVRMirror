@@ -11,6 +11,7 @@ sealed class AdminFocus
 
     // restored window title
     public event Action<string>? Bounced;
+    public Func<long>? PhysicalTicks;
 
     public void Tick()
     {
@@ -24,6 +25,9 @@ sealed class AdminFocus
             return;
         }
         if (ElevatedBridge.Connected || ElevatedBridge.Pending || IsUac(fg)) return;
+        // only switches made from VR
+        var inject = InputInjector.LastInjectTicks;
+        if (Environment.TickCount64 - inject > 1500 || inject < (PhysicalTicks?.Invoke() ?? 0)) return;
         var name = ProcessName(fg);
         var target = _good != IntPtr.Zero && IsWindow(_good) && IsWindowVisible(_good) ? _good : IntPtr.Zero;
         var how = Restore(fg, target);
