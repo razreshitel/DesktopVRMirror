@@ -167,6 +167,53 @@ public sealed class WatchRenderer
         return s[..n].TrimEnd() + "...";
     }
 
+    // at most maxLines: shrink, then ellipsis
+    static (List<string> Lines, float Size) WrapFit(ImFontPtr font, float size, string text, float maxW, int maxLines, float minSize)
+    {
+        var lines = Wrap(font, size, text, maxW);
+        while (size > minSize && (lines.Count > maxLines || lines.Any(l => Measure(font, size, l).X > maxW)))
+        {
+            size = MathF.Max(minSize, size * 0.92f);
+            lines = Wrap(font, size, text, maxW);
+        }
+        if (lines.Count > maxLines)
+        {
+            var rest = string.Join(' ', lines.Skip(maxLines - 1));
+            lines = lines.Take(maxLines - 1).ToList();
+            lines.Add(Ellipsis(font, size, rest, maxW));
+        }
+        else for (var i = 0; i < lines.Count; i++) lines[i] = Ellipsis(font, size, lines[i], maxW);
+        return (lines, size);
+    }
+
+    // Segoe Fluent / MDL2 code points
+    static string? Glyph(string? icon) => icon switch
+    {
+        "grid" => "",
+        "layouts" => "",
+        "settings" => "",
+        "lock" => "",
+        "unlock" => "",
+        "pointer" or "pointer-off" => "",
+        "eye-off" => "",
+        "target" => "",
+        "reset" => "",
+        "reset-all" => "",
+        "undo" => "",
+        "keyboard" => "",
+        "stop" => "",
+        "play" => "",
+        "pause" => "",
+        "next" => "",
+        "previous" => "",
+        "close" => "",
+        "hand" => "",
+        "power" => "",
+        "watch" => "",
+        "add" => "",
+        _ => null,
+    };
+
     static bool Opt(WatchWidget w, string key) => w.Options.TryGetValue(key, out var v) && v == "true";
 
     // tile background
@@ -479,20 +526,19 @@ public sealed class WatchRenderer
             ImGui.PushID(i);
             var (clicked, hovered, held) = Hit(f, "##m", bmin, bmax);
             ImGui.PopID();
-            var fill = held ? f.T.Accent : UiTheme.Mix(f.T.Panel, f.T.Text, hovered ? 0.16f : 0.08f);
-            dl.AddRectFilled(bmin, bmax, U32(fill), f.Cell * 0.07f);
-            var col = held ? f.T.AccentText : f.T.Text;
+            // play/pause is the primary one
+            var shift = SmallFace(f, bmin, bmax, f.Cell * 0.07f, true, slots[i] == 1, hovered, held, out var col);
+            var cen = (bmin + bmax) / 2f + shift;
             if (slots[i] < 0)
             {
                 // stop: outline square, glyph weight
                 var sq = bh * 0.2f;
-                var cen = (bmin + bmax) / 2f;
                 dl.AddRect(cen - new Vector2(sq, sq), cen + new Vector2(sq, sq), U32(col), sq * 0.15f, ImDrawFlags.None, MathF.Max(1.5f, bh * 0.05f));
             }
             else
             {
                 var font = f.Fonts.HasIcons ? f.Fonts.Icons : f.Fonts.Bold;
-                Centered(font, bh * (f.Fonts.HasIcons ? 0.55f : 0.5f), (bmin + bmax) / 2f, col, glyphs[slots[i]]);
+                Centered(font, bh * (f.Fonts.HasIcons ? 0.55f : 0.5f), cen, col, glyphs[slots[i]]);
             }
             if (clicked) f.Backend.Actions.Invoke(ids[i]);
         }
@@ -572,14 +618,137 @@ public sealed class WatchRenderer
         return (clicked, ImGui.IsItemHovered(), ImGui.IsItemActive());
     }
 
-    static void ButtonFace(Frame f, Vector2 min, Vector2 max, bool active, bool hovered, bool held, out Vector4 textCol)
+    // vertical gradient, keeps AA fringe alpha
+    static unsafe void Gradient(ImDrawListPtr dl, Vector2 min, Vector2 max, float r, Vector4 top, Vector4 bottom)
     {
-        var fill = active ? UiTheme.Mix(f.T.Panel, f.T.Accent, 0.75f) : UiTheme.WithAlpha(f.T.Panel, f.T.PanelAlpha);
-        if (held) fill = f.T.Accent;
-        else if (hovered) fill = UiTheme.Mix(fill, f.T.Text, 0.1f);
-        var border = active || held ? f.T.Accent : f.T.PanelBorder;
-        Tile(f, min, max, fill, border);
-        textCol = active || held ? f.T.AccentText : f.T.Text;
+        var start = dl.VtxBuffer.Size;
+        dl.AddRectFilled(min, max, U32(top), r);
+        var data = dl.VtxBuffer.Data;
+        var end = dl.VtxBuffer.Size;
+        var h = MathF.Max(1f, max.Y - min.Y);
+        for (var i = start; i < end; i++)
+        {
+            var t = Math.Clamp((data[i].Pos.Y - min.Y) / h, 0f, 1f);
+            data[i].Col = (U32(Vector4.Lerp(top, bottom, t)) & 0x00FFFFFFu) | (data[i].Col & 0xFF000000u);
+        }
+    }
+
+    // content colours and press shift of a button
+    readonly record struct Face(Vector4 Icon, Vector4 IconBg, Vector4 Label, Vector2 Shift);
+
+    static Face ButtonFace(Frame f, Vector2 min, Vector2 max, bool active, bool hovered, bool held, bool enabled = true)
+    {
+        var t = f.T;
+        var dl = ImGui.GetWindowDrawList();
+        var r = f.Cell * 0.12f;
+        var fill = active ? UiTheme.Mix(t.Panel, t.Accent, 0.16f) : UiTheme.Mix(t.Panel, t.Text, 0.04f);
+        if (hovered && !held) fill = UiTheme.Mix(fill, t.Text, 0.07f);
+        fill = UiTheme.WithAlpha(fill, t.PanelAlpha);
+        var shade = UiTheme.WithAlpha(UiTheme.Mix(fill, t.Bg, 0.45f), fill.W);
+        // pressed: inverted gradient reads as inset
+        if (held) Gradient(dl, min, max, r, shade, fill);
+        else Gradient(dl, min, max, r, fill, shade);
+        var border = held ? t.Accent
+            : active ? UiTheme.Mix(t.PanelBorder, t.Accent, 0.6f)
+            : hovered ? UiTheme.Mix(t.PanelBorder, t.Text, 0.3f)
+            : t.PanelBorder;
+        dl.AddRect(min, max, U32(border), r, ImDrawFlags.None, MathF.Max(1f, f.Cell * 0.012f));
+
+        var neutral = UiTheme.WithAlpha(UiTheme.Mix(t.Panel, t.Text, hovered ? 0.14f : 0.09f), t.PanelAlpha);
+        if (!enabled) return new Face(t.TextMuted, UiTheme.WithAlpha(UiTheme.Mix(t.Panel, t.Text, 0.05f), t.PanelAlpha), t.TextMuted, Vector2.Zero);
+        var shift = held ? new Vector2(0, f.Cell * 0.015f) : Vector2.Zero;
+        if (active || held) return new Face(t.AccentText, t.Accent, t.Text, shift);
+        return new Face(t.Text, neutral, hovered ? t.Text : t.TextMuted, shift);
+    }
+
+    // inner button face, returns press shift
+    static Vector2 SmallFace(Frame f, Vector2 min, Vector2 max, float r, bool enabled, bool active, bool hovered, bool held, out Vector4 col)
+    {
+        var t = f.T;
+        var dl = ImGui.GetWindowDrawList();
+        var fill = !enabled ? UiTheme.Mix(t.Panel, t.Text, 0.03f) : active ? UiTheme.Mix(t.Panel, t.Accent, 0.28f) : UiTheme.Mix(t.Panel, t.Text, 0.08f);
+        if (hovered && !held) fill = UiTheme.Mix(fill, t.Text, 0.08f);
+        var shade = UiTheme.Mix(fill, t.Bg, 0.35f);
+        if (held) Gradient(dl, min, max, r, shade, fill);
+        else Gradient(dl, min, max, r, fill, shade);
+        var bw = MathF.Max(1f, f.Cell * 0.012f);
+        if (held) dl.AddRect(min, max, U32(t.Accent), r, ImDrawFlags.None, bw);
+        else if (active) dl.AddRect(min, max, U32(UiTheme.Mix(t.PanelBorder, t.Accent, 0.7f)), r, ImDrawFlags.None, bw);
+        col = enabled ? t.Text : t.TextMuted;
+        return held ? new Vector2(0, f.Cell * 0.01f) : Vector2.Zero;
+    }
+
+    // icon in a circle, label, optional hint and hold ring
+    static void ButtonContent(Frame f, Vector2 min, Vector2 max, Face face, string? glyph, string label, string? hint,
+        float progress = 0f, bool iconLeft = false, bool strike = false, string? textGlyph = null)
+    {
+        var dl = ImGui.GetWindowDrawList();
+        var w = max.X - min.X;
+        var h = max.Y - min.Y;
+        var cx = (min.X + max.X) / 2f + face.Shift.X;
+        var innerW = w - f.Cell * 0.16f;
+        var useIcons = f.Fonts.HasIcons && glyph != null;
+        var icon = useIcons ? glyph : textGlyph;
+        var iconFont = useIcons ? f.Fonts.Icons : f.Fonts.Bold;
+        var hasIcon = icon != null;
+        var r = hasIcon ? Math.Clamp(MathF.Min(w, h) * 0.18f, f.Cell * 0.12f, f.Cell * 0.24f) : 0f;
+        var font = hasIcon ? f.Fonts.Regular : f.Fonts.Bold;
+        var (lines, size) = WrapFit(font, f.Cell * (hasIcon ? 0.145f : 0.17f), label, innerW, h > f.Cell * 1.5f ? 3 : 2, f.Cell * 0.11f);
+        var lineH = size * 1.1f;
+        var gap = f.Cell * 0.05f;
+        var hs = f.Cell * 0.115f;
+        var hintH = hint == null ? 0f : hs * 1.25f;
+        var textH = lines.Count * lineH + hintH;
+        float y;
+        if (hasIcon && iconLeft)
+        {
+            // mirrors the corner reset circle
+            var half = MathF.Min(w, h) / 2f;
+            var c = new Vector2(min.X + half * 0.5f, min.Y + half * 0.5f) + face.Shift;
+            DrawIconCircle(f, dl, c, r, face, icon!, progress, strike, iconFont);
+            var top = min.Y + half * 0.92f + gap;
+            y = top + (max.Y - top - textH) / 2f + face.Shift.Y;
+        }
+        else
+        {
+            var total = (hasIcon ? r * 2 + gap : 0) + textH;
+            y = (min.Y + max.Y - total) / 2f + face.Shift.Y;
+            if (hasIcon)
+            {
+                DrawIconCircle(f, dl, new Vector2(cx, y + r), r, face, icon!, progress, strike, iconFont);
+                y += r * 2 + gap;
+            }
+        }
+        foreach (var l in lines)
+        {
+            Centered(font, size, new Vector2(cx, y + lineH / 2f), face.Label, l);
+            y += lineH;
+        }
+        if (hint != null) Centered(f.Fonts.Regular, hs, new Vector2(cx, y + hintH / 2f), f.T.TextMuted, hint);
+    }
+
+    static void DrawIconCircle(Frame f, ImDrawListPtr dl, Vector2 c, float r, Face face, string icon, float progress, bool strike, ImFontPtr font)
+    {
+        var bg = progress > 0 ? UiTheme.Mix(face.IconBg, f.T.Accent, progress) : face.IconBg;
+        var fg = progress > 0 ? UiTheme.Mix(face.Icon, f.T.AccentText, progress) : face.Icon;
+        dl.AddCircleFilled(c, r, U32(bg), 48);
+        if (progress > 0)
+        {
+            // hold ring
+            var rw = MathF.Max(2f, f.Cell * 0.025f);
+            var rr = r + rw * 1.2f;
+            dl.AddCircle(c, rr, U32(UiTheme.Mix(f.T.Panel, f.T.Text, 0.15f)), 48, rw);
+            dl.PathArcTo(c, rr, -MathF.PI / 2f, -MathF.PI / 2f + MathF.PI * 2f * Math.Clamp(progress, 0f, 1f), 48);
+            dl.PathStroke(U32(f.T.Accent), ImDrawFlags.None, rw);
+        }
+        Centered(font, r * 1.2f, c, fg, icon);
+        if (strike)
+        {
+            var d = r * 0.55f;
+            var th = MathF.Max(2f, r * 0.14f);
+            dl.AddLine(c + new Vector2(-d, -d), c + new Vector2(d, d), U32(bg), th * 3f);
+            dl.AddLine(c + new Vector2(-d, -d), c + new Vector2(d, d), U32(fg), th);
+        }
     }
 
     void DrawActionButton(Frame f, Vector2 min, Vector2 max, string actionId)
@@ -601,12 +770,9 @@ public sealed class WatchRenderer
         // release after hold is not undo
         var afterHold = undo != null && _holdFired;
         if (afterHold && !held) _holdFired = false;
-        ButtonFace(f, min, max, active, hovered, held && !isReset, out var textCol);
-        if (action == null) textCol = f.T.TextMuted;
-
-        var size = f.Cell * 0.17f;
-        var center = new Vector2((min.X + max.X) / 2f, (min.Y + max.Y) / 2f);
-        var innerW = max.X - min.X - f.Cell * 0.16f;
+        var face = ButtonFace(f, min, max, active, hovered, held && !isReset, action != null);
+        var glyph = Glyph(action?.Icon);
+        var strike = action?.Icon == "pointer-off";
 
         if (isReset && undo == null)
         {
@@ -627,24 +793,15 @@ public sealed class WatchRenderer
                 _holdStart = -1;
                 _holdFired = false;
             }
-            WrappedCentered(f.Fonts.Bold, size, center - new Vector2(0, f.Cell * 0.08f), innerW, textCol, title);
             var hint = progress > 0 ? (progress >= 1f ? "сброшено" : "держи...") : "держать 1 с";
-            var hs = f.Cell * 0.12f;
-            Centered(f.Fonts.Regular, hs, new Vector2(center.X, max.Y - f.Cell * 0.2f), f.T.TextMuted, hint);
-            var pad = f.Cell * 0.09f;
-            var barH = f.Cell * 0.05f;
-            Bar(f, new Vector2(min.X + pad, max.Y - pad - barH), new Vector2(max.X - pad, max.Y - pad), progress, f.T.Accent);
+            ButtonContent(f, min, max, face, glyph, title, hint, progress);
             return;
         }
 
-        if (isKeyboard)
-        {
-            if (KeyboardReset(f, min, max)) clicked = false;
-            center.Y = min.Y + (max.Y - min.Y) * 0.68f;
-        }
+        if (isKeyboard && KeyboardReset(f, min, max)) clicked = false;
         if (afterHold) clicked = false;
         if (clicked && action != null) action.Invoke();
-        WrappedCentered(f.Fonts.Bold, size, center, innerW, textCol, title);
+        ButtonContent(f, min, max, face, glyph, title, null, 0f, isKeyboard, strike);
     }
 
     // corner reset circle
@@ -687,13 +844,9 @@ public sealed class WatchRenderer
     void DrawAddWindow(Frame f, Vector2 min, Vector2 max)
     {
         var (clicked, hovered, held) = Hit(f, "##add", min, max);
-        ButtonFace(f, min, max, false, hovered, held, out var textCol);
+        var face = ButtonFace(f, min, max, false, hovered, held);
         if (clicked) PickerOpen = true;
-        var h = max.Y - min.Y;
-        var cx = (min.X + max.X) / 2f;
-        Centered(f.Fonts.Bold, h * 0.4f, new Vector2(cx, min.Y + h * 0.36f), textCol, "+");
-        var size = f.Cell * 0.15f;
-        WrappedCentered(f.Fonts.Bold, size, new Vector2(cx, max.Y - h * 0.24f), max.X - min.X - f.Cell * 0.14f, textCol, "Добавить окно");
+        ButtonContent(f, min, max, face, Glyph("add"), "Добавить окно", null, textGlyph: "+");
     }
 
     void DrawSelected(Frame f, WatchWidget w, Vector2 min, Vector2 max)
@@ -746,7 +899,6 @@ public sealed class WatchRenderer
         var bw = (areaW - g * (cols - 1)) / cols;
         var bh = (areaH - g * (rows - 1)) / rows;
         var r = f.Cell * 0.07f;
-        var dl = ImGui.GetWindowDrawList();
         for (var i = 0; i < items.Length; i++)
         {
             var it = items[i];
@@ -755,13 +907,9 @@ public sealed class WatchRenderer
             ImGui.PushID(i);
             var (clicked, hovered, held) = it.Enabled ? Hit(f, "##sb", bmin, bmax) : (false, false, false);
             ImGui.PopID();
-            var fill = it.Active ? UiTheme.Mix(f.T.Panel, f.T.Accent, 0.75f) : UiTheme.Mix(f.T.Panel, f.T.Text, 0.08f);
-            if (held) fill = f.T.Accent;
-            else if (hovered) fill = UiTheme.Mix(fill, f.T.Text, 0.1f);
-            dl.AddRectFilled(bmin, bmax, U32(fill), r);
-            var col = !it.Enabled ? f.T.TextMuted : it.Active || held ? f.T.AccentText : f.T.Text;
+            var shift = SmallFace(f, bmin, bmax, r, it.Enabled, it.Active, hovered, held, out var col);
             var size = Fit(f.Fonts.Bold, MathF.Min(bh * 0.42f, f.Cell * 0.14f), bw - g * 2, it.Label, f.Cell * 0.08f);
-            Centered(f.Fonts.Bold, size, (bmin + bmax) / 2f, col, it.Label);
+            Centered(f.Fonts.Bold, size, (bmin + bmax) / 2f + shift, col, it.Label);
             if (clicked) it.Act();
         }
     }
@@ -771,14 +919,10 @@ public sealed class WatchRenderer
     {
         var w = f.State.Watch;
         var (clicked, hovered, held) = Hit(f, "##lock", min, max);
-        ButtonFace(f, min, max, w.Locked, hovered, held, out var textCol);
+        var face = ButtonFace(f, min, max, w.Locked, hovered, held);
         if (clicked) f.Backend.SetWatch(w with { Locked = !w.Locked });
-        var center = (min + max) / 2f;
-        var innerW = max.X - min.X - f.Cell * 0.16f;
-        WrappedCentered(f.Fonts.Bold, f.Cell * 0.17f, center - new Vector2(0, f.Cell * 0.07f), innerW, textCol, "Замок");
         var sub = w.Locked ? "часы закреплены" : "можно двигать";
-        var subCol = w.Locked ? textCol : f.T.TextMuted;
-        Centered(f.Fonts.Regular, Fit(f.Fonts.Regular, f.Cell * 0.12f, innerW, sub, f.Cell * 0.08f), new Vector2(center.X, max.Y - f.Cell * 0.18f), subCol, sub);
+        ButtonContent(f, min, max, face, Glyph(w.Locked ? "lock" : "unlock"), "Замок", sub);
     }
 
     static void Unknown(Frame f, WatchWidget w, Vector2 min, Vector2 max)
