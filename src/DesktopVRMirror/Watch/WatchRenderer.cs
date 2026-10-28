@@ -810,12 +810,10 @@ public sealed class WatchRenderer
     bool KeyboardReset(Frame f, Vector2 min, Vector2 max)
     {
         var half = MathF.Min(max.X - min.X, max.Y - min.Y) / 2f;
-        // hit area stays larger
-        var hitR = half * 0.42f;
         var r = IconRadius(f, max.X - min.X, max.Y - min.Y);
         var c = new Vector2(max.X - half * 0.5f, min.Y + half * 0.5f);
-        var (clicked, hovered, held) = Hit(f, "##kbreset", c - new Vector2(hitR), c + new Vector2(hitR));
-        var inside = Vector2.Distance(ImGui.GetMousePos(), c) <= hitR;
+        var (clicked, hovered, held) = Hit(f, "##kbreset", c - new Vector2(r), c + new Vector2(r));
+        var inside = Vector2.Distance(ImGui.GetMousePos(), c) <= r;
         hovered &= inside;
         clicked &= inside;
         var dl = ImGui.GetWindowDrawList();
