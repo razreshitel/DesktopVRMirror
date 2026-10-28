@@ -64,7 +64,7 @@ public sealed class ActivePage
 
     bool _envElevated;
 
-    public void Draw(UiContext c, Action goAdd)
+    public void Draw(UiContext c, Action goAdd, Action goWatch)
     {
         if (!_envElevated)
         {
@@ -95,7 +95,7 @@ public sealed class ActivePage
         var right = avail.X - listW - c.M.Gap;
 
         Widgets.BeginColumn(c, "##ovlist", listW, avail.Y);
-        DrawList(c, goAdd);
+        DrawList(c, goAdd, goWatch);
         Widgets.EndColumn();
 
         ImGui.SameLine(0, c.M.Gap);
@@ -162,7 +162,7 @@ public sealed class ActivePage
         return $"{kind} {o.SourceWidth} x {o.SourceHeight}, {anchor}";
     }
 
-    void DrawList(UiContext c, Action goAdd)
+    void DrawList(UiContext c, Action goAdd, Action goWatch)
     {
         var s = c.State;
         if (!Widgets.BeginPanel(c, "##listpanel", 0, ImGui.GetContentRegionAvail().Y))
@@ -170,9 +170,10 @@ public sealed class ActivePage
             Widgets.EndPanel();
             return;
         }
+        var rowH = Widgets.RowHeight(c);
+        DrawWatchRow(c, rowH, goWatch);
         if (s.Overlays.Count == 0) Widgets.Small(c, "Пока ничего нет");
 
-        var rowH = Widgets.RowHeight(c);
         foreach (var o in s.Overlays)
         {
             ImGui.PushID(o.Id);
@@ -203,6 +204,20 @@ public sealed class ActivePage
         Widgets.Space(c, 0.5f);
         if (Widgets.BigButton(c, "Добавить", c.IsDashboard ? 220 : 170, accent: true)) goAdd();
         Widgets.EndPanel();
+    }
+
+    // link to watch tab
+    static void DrawWatchRow(UiContext c, float rowH, Action goWatch)
+    {
+        var w = c.State.Watch;
+        var avail = ImGui.GetContentRegionAvail().X;
+        ImGui.PushID("##watchrow");
+        if (Widgets.RowBegin(c, false, true, rowH, out var start, out var after)) goWatch();
+        var hand = w.Hand == AnchorKind.RightHand ? "правая рука" : "левая рука";
+        string? badge = w.Enabled ? null : "выкл";
+        Widgets.RowText(c, start, rowH, avail - c.M.Gap * 2, "Часы", w.Enabled, $"{hand}, {w.Cols} x {w.Rows}, настройка во вкладке Часы", null, badge, c.T.TextMuted);
+        Widgets.EndOverlap(after);
+        ImGui.PopID();
     }
 
     static void DrawNoOverlay(UiContext c, Action goAdd)

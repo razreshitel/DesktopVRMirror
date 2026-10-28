@@ -10,7 +10,7 @@ public sealed class AddPage
     public void Draw(UiContext c, Action<SourceKind, string> onAdded)
     {
         var s = c.State;
-        Widgets.Heading(c, "Добавить");
+        Widgets.Heading(c, "Новые");
         Widgets.Small(c, "Монитор или окно появится перед вами в VR");
         Widgets.Space(c, 0.5f);
 

@@ -20,7 +20,7 @@ public sealed class LayoutsPage
     public unsafe void Draw(UiContext c)
     {
         var s = c.State;
-        Widgets.Heading(c, "Раскладки");
+        Widgets.Heading(c, "Пресеты");
         Widgets.Space(c, 0.5f);
 
         if (Widgets.BeginPanel(c, "##lsave"))

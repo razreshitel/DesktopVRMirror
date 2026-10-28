@@ -23,7 +23,7 @@ public sealed class MonitorPage
 
     public void Draw(UiContext c)
     {
-        Widgets.Heading(c, "Монитор");
+        Widgets.Heading(c, "Мониторинг");
         Widgets.Space(c, 0.5f);
 
         var avail = ImGui.GetContentRegionAvail();

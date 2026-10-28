@@ -13,10 +13,10 @@ public sealed class SettingsUi : IUiFrontend
     static readonly (Page Page, string Title)[] Nav =
     {
         (Page.Active, "Активные"),
-        (Page.Add, "Добавить"),
-        (Page.Layouts, "Раскладки"),
+        (Page.Add, "Новые"),
+        (Page.Layouts, "Пресеты"),
         (Page.Watch, "Часы"),
-        (Page.Monitor, "Монитор"),
+        (Page.Monitor, "Мониторинг"),
         (Page.Keyboard, "Клавиатура"),
         (Page.Input, "Ввод"),
         (Page.Quality, "Качество"),
@@ -196,7 +196,7 @@ public sealed class SettingsUi : IUiFrontend
 
         switch (_page)
         {
-            case Page.Active: _active.Draw(c, () => _page = Page.Add); break;
+            case Page.Active: _active.Draw(c, () => _page = Page.Add, () => _page = Page.Watch); break;
             case Page.Add:
                 _add.Draw(c, (kind, id) =>
                 {
