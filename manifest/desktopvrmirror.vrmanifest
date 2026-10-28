@@ -6,8 +6,8 @@
       "launch_type": "binary",
       "binary_path_windows": "DesktopVRMirror.exe",
       "is_dashboard_overlay": true,
-      "action_manifest_path": "input/actions.json",
-      "image_path": "assets/icons/app-256.png",
+      "action_manifest_path": "app/input/actions.json",
+      "image_path": "app/icons/app-256.png",
       "strings": {
         "en_us": {
           "name": "DesktopVRMirror",

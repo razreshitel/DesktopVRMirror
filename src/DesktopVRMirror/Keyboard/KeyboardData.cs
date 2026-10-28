@@ -215,7 +215,7 @@ public static class KeyboardData
 {
     static readonly JsonDocumentOptions DocOpts = new() { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true };
 
-    public static string BuiltInDir => Path.Combine(AppContext.BaseDirectory, "assets", "keyboard");
+    public static string BuiltInDir => Path.Combine(Config.Paths.RootDir, "keyboard");
     public static string UserDir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "DesktopVRMirror", "keyboard");
 
     public static readonly KeyboardStore<KeyboardFormat> Formats = new(

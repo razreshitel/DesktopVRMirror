@@ -137,7 +137,7 @@ public sealed class KeyboardFormatEditor
         return id;
     }
 
-    // same schema as assets/keyboard/formats
+    // same schema as keyboard/formats
     void Save(UiContext c)
     {
         var name = Text(_nameBuf);

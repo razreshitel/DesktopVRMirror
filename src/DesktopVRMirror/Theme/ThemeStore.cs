@@ -23,7 +23,7 @@ public sealed class ThemeStore
     // bumps on reload
     public int Version { get; private set; }
 
-    public static string BuiltInDir => Path.Combine(AppContext.BaseDirectory, "assets", "themes");
+    public static string BuiltInDir => Path.Combine(Config.Paths.RootDir, "themes");
     public static string UserDir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "DesktopVRMirror", "themes");
 
     public IReadOnlyList<UiTheme> All

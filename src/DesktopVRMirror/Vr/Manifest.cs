@@ -21,6 +21,18 @@ static class Manifest
         Log.Info($"SteamVR image path: {sb} ({e})");
     }
 
+    // cached paths point nowhere
+    public static bool Stale()
+    {
+        var sb = new System.Text.StringBuilder(1024);
+        var e = EVRApplicationError.None;
+        OpenVR.Applications.GetApplicationPropertyString(AppKey, EVRApplicationProperty.ImagePath_String, sb, 1024, ref e);
+        if (e != EVRApplicationError.None) return false;
+        var p = sb.ToString();
+        if (p.StartsWith("file:///")) p = Uri.UnescapeDataString(p[8..]);
+        return !File.Exists(p);
+    }
+
     public static string Register()
     {
         var err = OpenVR.Applications.AddApplicationManifest(Paths.ManifestFile, false);

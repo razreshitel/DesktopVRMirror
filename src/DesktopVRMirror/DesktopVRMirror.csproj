@@ -15,15 +15,62 @@
     <RootNamespace>DesktopVRMirror</RootNamespace>
     <NoWarn>$(NoWarn);CS0649;CS8618</NoWarn>
     <ApplicationIcon Condition="Exists('..\..\assets\icons\app.ico')">..\..\assets\icons\app.ico</ApplicationIcon>
+    <!-- exe and user files in root, the rest in app -->
+    <OutDir>bin\$(Configuration)\$(TargetFramework)\$(RuntimeIdentifier)\app\</OutDir>
+    <RootOutDir>$(OutDir)..\</RootOutDir>
   </PropertyGroup>
 
   <ItemGroup>
     <Compile Include="..\..\third_party\openvr\openvr_api.cs" Link="Vr\openvr_api.cs" />
     <None Include="..\..\third_party\openvr\openvr_api.dll" Link="openvr_api.dll" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="..\..\manifest\*.vrmanifest" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\manifest\*.json" Link="input\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="..\..\assets\**\*" Link="assets\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\assets\icons\*" Link="icons\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <RootFile Include="..\..\manifest\*.vrmanifest" Dest="$(RootOutDir)%(Filename)%(Extension)" />
+    <RootFile Include="..\..\assets\themes\**\*" Dest="$(RootOutDir)themes\%(RecursiveDir)%(Filename)%(Extension)" />
+    <RootFile Include="..\..\assets\keyboard\**\*" Dest="$(RootOutDir)keyboard\%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
+
+  <!-- newer sources only, keeps user edits -->
+  <Target Name="CopyRootFiles" AfterTargets="Build" Inputs="@(RootFile)" Outputs="%(RootFile.Dest)">
+    <Copy SourceFiles="@(RootFile)" DestinationFiles="%(RootFile.Dest)" />
+  </Target>
+
+  <!-- root exe loads app\DesktopVRMirror.dll -->
+  <Target Name="RootAppHost" AfterTargets="Build" Condition="Exists('$(OutDir)$(AssemblyName).exe')">
+    <PatchAppHost Source="$(OutDir)$(AssemblyName).exe" Dest="$(RootOutDir)$(AssemblyName).exe" OldPath="$(AssemblyName).dll" NewPath="app\$(AssemblyName).dll" />
+    <Delete Files="$(OutDir)$(AssemblyName).exe" />
+  </Target>
+
+  <UsingTask TaskName="PatchAppHost" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <Source ParameterType="System.String" Required="true" />
+      <Dest ParameterType="System.String" Required="true" />
+      <OldPath ParameterType="System.String" Required="true" />
+      <NewPath ParameterType="System.String" Required="true" />
+    </ParameterGroup>
+    <Task>
+      <Using Namespace="System.IO" />
+      <Using Namespace="System.Linq" />
+      <Using Namespace="System.Text" />
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        var b = File.ReadAllBytes(Source);
+        var oldB = Encoding.UTF8.GetBytes(OldPath + "\0");
+        var newB = Encoding.UTF8.GetBytes(NewPath + "\0");
+        int at = -1, hits = 0;
+        for (int i = 0; i + oldB.Length <= b.Length; i++)
+        {
+            int j = 0;
+            while (j < oldB.Length && b[i + j] == oldB[j]) j++;
+            if (j == oldB.Length) { if (at < 0) at = i; hits++; }
+        }
+        if (hits != 1) { Log.LogError("apphost: " + hits + " matches for " + OldPath); return false; }
+        for (int k = oldB.Length; k < newB.Length; k++)
+            if (b[at + k] != 0) { Log.LogError("apphost: no room for " + NewPath); return false; }
+        Array.Copy(newB, 0, b, at, newB.Length);
+        if (!File.Exists(Dest) || !File.ReadAllBytes(Dest).SequenceEqual(b)) File.WriteAllBytes(Dest, b);
+      ]]></Code>
+    </Task>
+  </UsingTask>
 
   <ItemGroup>
     <PackageReference Include="FlaUI.UIA3" Version="5.0.0" />

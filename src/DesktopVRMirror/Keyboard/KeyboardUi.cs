@@ -80,7 +80,7 @@ public sealed class KeyboardUi : IUiFrontend
         if (format == null)
         {
             ImGui.PushStyleColor(ImGuiCol.Text, _theme.Warn);
-            ImGui.TextWrapped("Нет форматов клавиатуры: проверьте assets/keyboard/formats");
+            ImGui.TextWrapped("Нет форматов клавиатуры: проверьте папку keyboard/formats");
             ImGui.PopStyleColor();
         }
         else

@@ -367,6 +367,8 @@ sealed partial class App : IBackend, IDisposable
             }
             else if (want == true && !installed)
                 Log.Info($"SteamVR registration restored: {Manifest.Register()}");
+            else if (installed && Manifest.Stale())
+                Log.Info($"SteamVR manifest refreshed: {Manifest.Register()}");
             SteamVrRegistered = Manifest.IsRegistered;
             if (SteamVrRegistered == true) Manifest.Identify();
         }

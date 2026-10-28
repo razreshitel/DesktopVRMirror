@@ -140,7 +140,7 @@ static class Icons
     // fallback icon if asset missing
     public static string DashboardIconPath()
     {
-        var asset = Path.Combine(Paths.AppDir, "assets", "icons", "dashboard.png");
+        var asset = Path.Combine(Paths.AppDir, "icons", "dashboard.png");
         if (File.Exists(asset)) return asset;
         var gen = Path.Combine(Paths.LocalDir, "dashboard-icon.png");
         if (File.Exists(gen)) return gen;
