@@ -560,6 +560,17 @@ sealed partial class App
             DateTime.Now.AddSeconds(6)) { Icon = "info", Source = "input" });
     });
 
+    long _adminBounceAt;
+
+    void OnAdminBounced(string back)
+    {
+        if (Environment.TickCount64 - _adminBounceAt < 3000) return;
+        _adminBounceAt = Environment.TickCount64;
+        var text = back.Length > 0 ? $"Ты не в режиме администратора, вернул на «{back}»" : "Ты не в режиме администратора, окно свёрнуто";
+        AddToast(new Toast(0, "Окно администратора", text + ". Режим включается на странице Активные", ToastLevel.Warn,
+            DateTime.Now.AddSeconds(6)) { Icon = "info", Source = "input" });
+    }
+
     void AddToast(Toast t)
     {
         var toast = t with { Id = ++_toastId };

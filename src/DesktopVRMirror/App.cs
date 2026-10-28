@@ -27,6 +27,7 @@ sealed partial class App : IBackend, IDisposable
     readonly Dictionary<MirrorOverlay, DesktopTarget> _targets = new();
     WatchOverlay? _watch;
     MouseWatcher? _mouse;
+    readonly AdminFocus _adminFocus = new();
     readonly Monitor.VrStatsSampler _stats = new();
     readonly Monitor.BatterySampler _batteries = new();
     Monitor.PcMonitor? _pc;
@@ -145,6 +146,7 @@ sealed partial class App : IBackend, IDisposable
                     _overlays.Update(_devices, dt, _settings.Value.AllClickThrough, _settings.Value.AllHidden);
                     _perf.Mark("capture", _clock.Elapsed.TotalMilliseconds);
                     CheckCurrentApp();
+                    _adminFocus.Tick();
                     _perf.Mark("app", _clock.Elapsed.TotalMilliseconds);
                     _media.Tick();
                     _perf.Mark("media", _clock.Elapsed.TotalMilliseconds);
@@ -235,6 +237,8 @@ sealed partial class App : IBackend, IDisposable
             _interaction.ToggleClickThroughAll += () => { _settings.Value.AllClickThrough = !_settings.Value.AllClickThrough; _settings.MarkDirty(); };
             _interaction.FaceRequested += id => FaceMeNow(id);
             _mouse ??= new MouseWatcher();
+            _adminFocus.Bounced -= OnAdminBounced;
+            _adminFocus.Bounced += OnAdminBounced;
             _interaction.PhysicalMouseTicks = () => _mouse.LastPhysicalTicks;
             StartKeyboard();
             _pc ??= new Monitor.PcMonitor();
