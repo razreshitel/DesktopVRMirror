@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Valve.VR;
 
@@ -15,7 +16,20 @@ sealed class OpenVrRuntime : IDisposable
 
     public bool TryInit()
     {
+        // never launch SteamVR ourselves
+        if (!Ready())
+        {
+            LastError = "SteamVR not running";
+            return false;
+        }
         var err = EVRInitError.None;
+        OpenVR.Init(ref err, EVRApplicationType.VRApplication_Background);
+        if (err != EVRInitError.None)
+        {
+            LastError = err.ToString();
+            return false;
+        }
+        OpenVR.Shutdown();
         OpenVR.Init(ref err, EVRApplicationType.VRApplication_Overlay);
         if (err != EVRInitError.None)
         {
@@ -26,6 +40,29 @@ sealed class OpenVrRuntime : IDisposable
         LastError = null;
         Log.Info($"OpenVR ready, runtime {OpenVR.System.GetRuntimeVersion()}");
         return true;
+    }
+
+    // server and monitor settled
+    static bool Ready()
+    {
+        var server = Process.GetProcessesByName("vrserver");
+        var monitor = Process.GetProcessesByName("vrmonitor");
+        try
+        {
+            if (server.Length == 0 || monitor.Length == 0) return false;
+            foreach (var m in monitor)
+                try { if (!m.Responding) return false; }
+                catch { }
+            foreach (var p in server)
+                try { if (DateTime.Now - p.StartTime < TimeSpan.FromSeconds(5)) return false; }
+                catch { }
+            return true;
+        }
+        finally
+        {
+            foreach (var p in server) p.Dispose();
+            foreach (var p in monitor) p.Dispose();
+        }
     }
 
     public int AdapterIndex

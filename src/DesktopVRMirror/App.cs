@@ -17,6 +17,7 @@ sealed partial class App : IBackend, IDisposable
     readonly Devices _devices = new();
     readonly ConcurrentQueue<Action> _queue = new();
     readonly ManualResetEventSlim _stop = new();
+    readonly ManualResetEventSlim _exited = new();
     readonly Stopwatch _clock = Stopwatch.StartNew();
     D3DDevice? _dev;
     OverlayManager? _overlays;
@@ -36,6 +37,7 @@ sealed partial class App : IBackend, IDisposable
     long _toastId;
     Thread? _thread;
     long _nextConnect;
+    string? _lastInitError;
     double _lastFrame;
     long _uvProbeAt;
     readonly LoopPerf _perf = new();
@@ -79,7 +81,18 @@ sealed partial class App : IBackend, IDisposable
     // run on VR thread
     public void Post(Action a) => _queue.Enqueue(a);
 
-    public void Stop() => _stop.Set();
+    public void Stop()
+    {
+        if (_stop.IsSet) return;
+        _stop.Set();
+        // VR thread may hang
+        new Thread(() =>
+        {
+            if (_exited.Wait(5000)) return;
+            Log.Warn("Exit forced, VR thread stuck");
+            Environment.Exit(0);
+        }) { IsBackground = true }.Start();
+    }
 
     public void AttachWindow(SettingsWindow w) => Post(() => _window = w);
 
@@ -188,6 +201,7 @@ sealed partial class App : IBackend, IDisposable
             timeEndPeriod(1);
             _settings.Tick(true);
             Teardown();
+            _exited.Set();
             Exited?.Invoke();
         }
     }
@@ -196,9 +210,11 @@ sealed partial class App : IBackend, IDisposable
     {
         if (!_vr.TryInit())
         {
-            Log.Warn($"OpenVR init: {_vr.LastError}");
+            if (_vr.LastError != _lastInitError) Log.Warn($"OpenVR init: {_vr.LastError}");
+            _lastInitError = _vr.LastError;
             return;
         }
+        _lastInitError = null;
         var adapter = _vr.AdapterIndex;
         if (adapter >= 0) Log.Info($"VR adapter index {adapter}");
         EnsureDefaults();
