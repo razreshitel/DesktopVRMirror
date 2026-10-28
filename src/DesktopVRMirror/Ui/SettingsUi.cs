@@ -8,7 +8,7 @@ namespace DesktopVRMirror.Ui;
 // settings shell: nav + pages
 public sealed class SettingsUi : IUiFrontend
 {
-    enum Page { Active, Add, Layouts, Watch, Monitor, Keyboard, Input, Quality, Appearance, Status }
+    enum Page { Active, Add, Layouts, Watch, Monitor, Keyboard, Input, Quality, Appearance }
 
     static readonly (Page Page, string Title)[] Nav =
     {
@@ -21,7 +21,6 @@ public sealed class SettingsUi : IUiFrontend
         (Page.Input, "Ввод"),
         (Page.Quality, "Качество"),
         (Page.Appearance, "Оформление"),
-        (Page.Status, "Состояние"),
     };
 
     readonly ActivePage _active = new();
@@ -33,7 +32,6 @@ public sealed class SettingsUi : IUiFrontend
     readonly InputPage _input = new();
     readonly QualityPage _quality = new();
     readonly AppearancePage _appearance = new();
-    readonly StatusPage _status = new();
 
     UiMetrics _m = UiMetrics.Desktop;
     UiFonts _fonts = null!;
@@ -54,7 +52,7 @@ public sealed class SettingsUi : IUiFrontend
         ApplyMetrics();
         ApplyTheme(AppState.Empty.ThemeId);
 
-        // screenshots: DVRM_UI_PAGE=active|add|layouts|watch|monitor|keyboard|input|quality|appearance|status
+        // screenshots: DVRM_UI_PAGE=active|add|layouts|watch|monitor|keyboard|input|quality|appearance
         if (Enum.TryParse<Page>(Environment.GetEnvironmentVariable("DVRM_UI_PAGE"), true, out var page)) _page = page;
     }
 
@@ -211,7 +209,6 @@ public sealed class SettingsUi : IUiFrontend
             case Page.Quality: _quality.Draw(c); break;
             case Page.Layouts: _layouts.Draw(c); break;
             case Page.Appearance: _appearance.Draw(c); break;
-            case Page.Status: _status.Draw(c); break;
         }
 
         ImGui.EndChild();
