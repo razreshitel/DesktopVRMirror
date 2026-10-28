@@ -34,8 +34,10 @@ public sealed class LayoutsPage
             var btnW = c.IsDashboard ? 260f : 200f;
             var avail = ImGui.GetContentRegionAvail().X;
             ImGui.SetNextItemWidth(avail - btnW - c.M.Gap);
+            Widgets.PushFieldHeight(c);
             fixed (byte* p = _nameBuf)
                 ImGui.InputTextWithHint("##lname", "Название раскладки", p, (nuint)_nameBuf.Length, ImGuiInputTextFlags.None);
+            ImGui.PopStyleVar();
             ImGui.SameLine(0, c.M.Gap);
             var name = NameText();
             if (Widgets.BigButton(c, "Сохранить текущую", btnW, accent: true, enabled: name.Length > 0))

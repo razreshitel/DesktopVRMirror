@@ -406,6 +406,12 @@ public static class Widgets
         else ImGui.TextUnformatted(value);
     }
 
+    public static float ButtonHeight(UiContext c) => c.M.RowH * 0.85f;
+
+    // input as tall as BigButton
+    public static void PushFieldHeight(UiContext c) =>
+        ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, new Vector2(ImGui.GetStyle().FramePadding.X, MathF.Max(0f, (ButtonHeight(c) - ImGui.GetFontSize()) / 2f)));
+
     public static bool BigButton(UiContext c, string label, float width = 0, bool accent = false, bool danger = false, bool enabled = true)
     {
         var tinted = accent || danger;
@@ -418,7 +424,7 @@ public static class Widgets
             ImGui.PushStyleColor(ImGuiCol.Text, danger ? c.T.Text : c.T.AccentText);
         }
         if (!enabled) ImGui.BeginDisabled();
-        var r = ImGui.Button(label, new Vector2(width, c.M.RowH * 0.85f));
+        var r = ImGui.Button(label, new Vector2(width, ButtonHeight(c)));
         if (!enabled) ImGui.EndDisabled();
         if (tinted) ImGui.PopStyleColor(4);
         return r;

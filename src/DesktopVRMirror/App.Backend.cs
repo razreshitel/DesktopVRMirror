@@ -462,6 +462,7 @@ sealed partial class App
         }
         _settings.Value.Watch = watch with
         {
+            Clickable = true,
             WidthMeters = Math.Clamp(watch.WidthMeters, 0.06f, 0.4f),
             Alpha = Math.Clamp(watch.Alpha, Limits.AlphaMin, 1f),
             Cols = Math.Clamp(watch.Cols, 1, 8),

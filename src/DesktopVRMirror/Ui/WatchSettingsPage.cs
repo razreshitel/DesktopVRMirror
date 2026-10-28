@@ -12,7 +12,6 @@ public sealed class WatchSettingsPage
     static readonly string[] HandNames = { "Левая", "Правая" };
     static readonly string[] SideNames = { "Тыльная", "Внутренняя" };
     static readonly string[] VisNames = { "Всегда", "По повороту", "По кнопке" };
-    static readonly string[] Axes = { "X", "Y", "Z" };
     const int MaxCols = 6, MaxRows = 4;
 
     readonly WatchRenderer _preview = new();
@@ -105,67 +104,21 @@ public sealed class WatchSettingsPage
                 if (Widgets.SliderRow(c, "##wrist", "Угол показа", ref ang, Limits.WristAngleMin, Limits.WristAngleMax, "%.0f град."))
                     Set(c, w with { WristAngleDeg = ang });
             }
+            var cm = w.WidthMeters * 100f;
+            if (Widgets.StepSliderRow(c, "##width", "Ширина сетки", ref cm, 5f, 40f, 0.5f, "%.1f см"))
+                Set(c, w with { WidthMeters = cm / 100f });
+            var alpha = w.Alpha * 100f;
+            if (Widgets.SliderRow(c, "##alpha", "Непрозрачность", ref alpha, Limits.AlphaMin * 100f, 100f, "%.0f %%"))
+                Set(c, w with { Alpha = alpha / 100f });
 
             Widgets.Space(c, 0.5f);
-            var clickable = w.Clickable;
-            if (Widgets.ToggleRow(c, "##clickable", "Кликабельные", ref clickable, "Выключено: лазер проходит сквозь, кнопки скрыты"))
-                Set(c, w with { Clickable = clickable });
-
             var locked = w.Locked;
-            if (Widgets.ToggleRow(c, "##locked", "Заблокировать часы", ref locked, null, true, 0, c.M.RowH * 0.8f))
+            if (Widgets.ToggleRow(c, "##locked", "Заблокировать перемещение часов", ref locked))
                 Set(c, w with { Locked = locked });
-            ImGui.PushFont(c.Fonts.Regular, c.M.SmallSize);
-            Widgets.MutedWrapped(c, "Выключено: часы можно схватить grip'ом лазером другой руки и передвинуть по руке, курок + стик меняет размер");
-            ImGui.PopFont();
 
             var poke = w.TouchPress;
             if (Widgets.ToggleRow(c, "##poke", "Нажатие касанием другого контроллера", ref poke, "Выключено: только лазером", true, 0, c.M.RowH))
                 Set(c, w with { TouchPress = poke });
-        }
-        Widgets.EndPanel();
-
-        Widgets.Space(c);
-        if (Widgets.BeginPanel(c, "##wsize"))
-        {
-            Widgets.SectionLabel(c, "РАЗМЕР И ПОЛОЖЕНИЕ");
-            var labelW = c.IsDashboard ? 170f : 130f;
-            var cm = w.WidthMeters * 100f;
-            if (Widgets.StepSliderRow(c, "##width", "Ширина сетки", ref cm, 5f, 40f, 0.5f, "%.1f см", labelW))
-                Set(c, w with { WidthMeters = cm / 100f });
-            ImGui.PushFont(c.Fonts.Regular, c.M.SmallSize);
-            Widgets.MutedWrapped(c, "Вся сетка целиком. Больше колонок: сетка шире, ячейки те же.");
-            ImGui.PopFont();
-            var alpha = w.Alpha * 100f;
-            if (Widgets.SliderRow(c, "##alpha", "Непрозрачность", ref alpha, Limits.AlphaMin * 100f, 100f, "%.0f %%", labelW))
-                Set(c, w with { Alpha = alpha / 100f });
-
-            Widgets.Section(c, "СМЕЩЕНИЕ, СМ");
-            var off = w.Offset;
-            var offChanged = false;
-            for (var i = 0; i < 3; i++)
-            {
-                var v = off[i] * 100f;
-                if (Widgets.StepSliderRow(c, "##off" + i, Axes[i], ref v, -Limits.HandOffsetMax * 100f, Limits.HandOffsetMax * 100f, 0.5f, "%.1f см", labelW * 0.4f))
-                {
-                    off[i] = v / 100f;
-                    offChanged = true;
-                }
-            }
-            if (offChanged) Set(c, w with { Offset = off });
-
-            Widgets.Section(c, "ПОВОРОТ, ГРАДУСЫ");
-            var rot = w.RotationDeg;
-            var rotChanged = false;
-            for (var i = 0; i < 3; i++)
-            {
-                var v = rot[i];
-                if (Widgets.StepSliderRow(c, "##rot" + i, Axes[i], ref v, -180f, 180f, 1f, "%.0f", labelW * 0.4f))
-                {
-                    rot[i] = v;
-                    rotChanged = true;
-                }
-            }
-            if (rotChanged) Set(c, w with { RotationDeg = rot });
         }
         Widgets.EndPanel();
 
@@ -199,15 +152,17 @@ public sealed class WatchSettingsPage
         }
         Widgets.SectionLabel(c, "ПРЕСЕТЫ");
         ImGui.PushFont(c.Fonts.Regular, c.M.SmallSize);
-        Widgets.MutedWrapped(c, "Свой пресет сохраняет раскладку, сетку, кликабельность, размер, смещение и поворот на руке.");
+        Widgets.MutedWrapped(c, "Свой пресет сохраняет раскладку, сетку, размер и положение на руке.");
         ImGui.PopFont();
         Widgets.Space(c, 0.25f);
 
         var btnW = c.IsDashboard ? 250f : 190f;
         var avail = ImGui.GetContentRegionAvail().X;
         ImGui.SetNextItemWidth(avail - btnW - c.M.Gap);
+        Widgets.PushFieldHeight(c);
         fixed (byte* p = _nameBuf)
-            ImGui.InputTextWithHint("##pname", "Название нового пресета", p, (nuint)_nameBuf.Length, ImGuiInputTextFlags.None);
+            ImGui.InputTextWithHint("##pname", "Название пресета", p, (nuint)_nameBuf.Length, ImGuiInputTextFlags.None);
+        ImGui.PopStyleVar();
         ImGui.SameLine(0, c.M.Gap);
         var name = NameText();
         if (Widgets.BigButton(c, "Сохранить текущие", btnW, accent: true, enabled: name.Length > 0))
@@ -230,7 +185,7 @@ public sealed class WatchSettingsPage
             ImGui.SetCursorPos(new Vector2(x, y0));
             Widgets.Bold(c, Widgets.Ellipsis(bp.Name, cardW));
             ImGui.SetCursorPos(new Vector2(x, y0 + c.M.FontSize + 2));
-            Widgets.Small(c, bp.Id == w.PresetId ? "Текущий" : "Встроенный");
+            if (bp.Id == w.PresetId) Widgets.Small(c, "Текущий");
             ImGui.SetCursorPos(new Vector2(x, y0 + c.M.FontSize + c.M.SmallSize + c.M.Gap));
             if (Widgets.BigButton(c, "Применить", cardW, accent: bp.Id == w.PresetId)) ApplyWatch(c, WatchPresets.Apply(w, bp));
             ImGui.PopID();
@@ -311,18 +266,23 @@ public sealed class WatchSettingsPage
         }
         Widgets.SectionLabel(c, "РЕДАКТОР");
 
-        // page row
+        // page row, one baseline
         var btn = c.M.RowH * 0.7f;
+        var bh = Widgets.ButtonHeight(c);
         var y0 = ImGui.GetCursorPosY();
-        ImGui.SetCursorPosY(y0 + (btn - c.M.FontSize) / 2f);
-        Widgets.Muted(c, $"Страница {page + 1} из {Math.Max(1, pages.Count)}");
-        ImGui.SameLine(0, c.M.Gap);
-        ImGui.SetCursorPosY(y0);
-        if (Widgets.BigButton(c, "<", btn, enabled: page > 0)) c.Backend.SetWatchPage(page - 1);
-        ImGui.SameLine(0, c.M.Gap * 0.5f);
-        if (Widgets.BigButton(c, ">", btn, enabled: page < pages.Count - 1)) c.Backend.SetWatchPage(page + 1);
-        ImGui.SameLine(0, c.M.Gap);
-        if (Widgets.BigButton(c, "+ стр.", btn * 2.2f))
+        var px = ImGui.GetCursorPosX();
+        var label = $"Страница {page + 1} из {Math.Max(1, pages.Count)}";
+        ImGui.SetCursorPos(new Vector2(px, y0 + (bh - c.M.FontSize) / 2f));
+        Widgets.Muted(c, label);
+        px += ImGui.CalcTextSize(label).X + c.M.Gap;
+        ImGui.SetCursorPos(new Vector2(px, y0));
+        if (Widgets.BigButton(c, "<", bh, enabled: page > 0)) c.Backend.SetWatchPage(page - 1);
+        px += bh + c.M.Gap * 0.5f;
+        ImGui.SetCursorPos(new Vector2(px, y0));
+        if (Widgets.BigButton(c, ">", bh, enabled: page < pages.Count - 1)) c.Backend.SetWatchPage(page + 1);
+        px += bh + c.M.Gap;
+        ImGui.SetCursorPos(new Vector2(px, y0));
+        if (Widgets.BigButton(c, "+ стр.", bh * 2.2f))
         {
             var list = pages.ToList();
             list.Add(new WatchPage(Array.Empty<WatchWidget>()));
@@ -330,8 +290,8 @@ public sealed class WatchSettingsPage
             c.Backend.SetWatchPage(list.Count - 1);
             _selWidget = -1;
         }
-        ImGui.SameLine(0, c.M.Gap * 0.5f);
-        if (Widgets.BigButton(c, "- стр.", btn * 2.2f, danger: true, enabled: pages.Count > 1))
+        ImGui.SetCursorPos(new Vector2(px + bh * 2.2f + c.M.Gap * 0.5f, y0));
+        if (Widgets.BigButton(c, "- стр.", bh * 2.2f, danger: true, enabled: pages.Count > 1))
         {
             var list = pages.ToList();
             list.RemoveAt(page);

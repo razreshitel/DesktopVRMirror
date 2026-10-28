@@ -236,7 +236,6 @@ public sealed class MonitorPage
         if (n.Listening) Widgets.Colored(c.T.Good, $"Приём на UDP-порту {n.Port}");
         else if (n.Error != null) Widgets.Colored(c.T.Bad, busy ? $"Порт {n.Port} занят другой программой (запущен XSOverlay?)" : n.Error);
         else Widgets.Muted(c, "Приём выключен");
-        Hint(c, "Программы, которые шлют уведомления XSOverlay (плагин XSOverlay для Vencord и другие), показывают их в VR через этот порт.");
         Widgets.EndPanel();
     }
 }

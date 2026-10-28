@@ -322,8 +322,10 @@ public sealed class KeyboardFormatEditor
             _focusName = false;
             ImGui.SetKeyboardFocusHere();
         }
+        Widgets.PushFieldHeight(c);
         fixed (byte* p = _nameBuf)
             ImGui.InputTextWithHint("##fname", "Название формата", p, (nuint)_nameBuf.Length, ImGuiInputTextFlags.None);
+        ImGui.PopStyleVar();
         ImGui.SameLine(0, c.M.Gap);
         if (Widgets.BigButton(c, "Сохранить", btnW, accent: true)) Save(c);
         ImGui.SameLine(0, c.M.Gap);

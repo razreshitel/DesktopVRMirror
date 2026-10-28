@@ -48,7 +48,7 @@ public static class WatchPresets
     {
         Cols = p.Cols,
         Rows = p.Rows,
-        Clickable = p.Clickable,
+        Clickable = true,
         PresetId = p.Id,
         Pages = p.Pages,
     };

@@ -70,6 +70,8 @@ sealed partial class App : IBackend, IDisposable
     public void Start()
     {
         _settings.Load();
+        // always clickable now
+        _settings.Value.Watch = _settings.Value.Watch with { Clickable = true };
         // UI must never see the empty default state
         Publish();
         RegisterActions();
