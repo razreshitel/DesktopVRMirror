@@ -79,7 +79,9 @@ sealed class Interaction : IDisposable
     const float NearGrab = 0.10f, AttachDistance = 0.15f, DeadZone = 0.15f;
     const double DoubleTap = 0.4, LongPress = 0.8, StickHold = 1.0;
     // click lock radius, rad
-    const float ClickLock = 0.035f;
+    const float ClickLock = 0.0175f;
+    // second click snaps to first
+    const float DoubleClickLock = 0.05f;
 
     readonly VrInput _input;
     readonly FocusGuard _guard = new();
@@ -90,6 +92,12 @@ sealed class Interaction : IDisposable
     readonly Vector2[] _pokeUv = new Vector2[2];
     readonly ILaserTarget?[] _hover = new ILaserTarget?[2];
     readonly PressState?[] _press = new PressState?[2];
+    // last plain click per hand
+    readonly ILaserTarget?[] _clickTarget = new ILaserTarget?[2];
+    readonly Vector2[] _clickUv = new Vector2[2];
+    readonly Vector3[] _clickPoint = new Vector3[2];
+    readonly double[] _clickAt = new double[2];
+    readonly double _doubleClickSec = GetDoubleClickTime() / 1000.0;
     readonly double[] _lastGrip = new double[2], _lastStick = new double[2], _stickDownAt = new double[2];
     readonly string?[] _lastGripId = new string?[2];
     readonly bool[] _stickHoldFired = new bool[2];
@@ -425,10 +433,11 @@ sealed class Interaction : IDisposable
             _guard.Begin();
         }
         var uv = hit.Value.Uv;
+        if (hi.Click.Pressed && DoubleClickUv(h, t, hit.Value) is { } first) uv = first;
         // cursor held until drag
         if (_press[h] is not { Dragging: false } || hi.Click.Pressed) t.Move(uv);
 
-        Buttons(h, hi, t, hit.Value);
+        Buttons(h, hi, t, hit.Value, uv);
 
         if (hi.Alt.Pressed) Click(t, MouseButton.Right, uv, h);
         if (hi.Mid.Pressed) Click(t, MouseButton.Middle, uv, h);
@@ -446,9 +455,17 @@ sealed class Interaction : IDisposable
         }
     }
 
-    void Buttons(int h, HandInput hi, ILaserTarget t, Hit hit)
+    // press point of the first click
+    Vector2? DoubleClickUv(int h, ILaserTarget t, Hit hit)
     {
-        var uv = hit.Uv;
+        if (_clickTarget[h] != t || _time - _clickAt[h] > _doubleClickSec) return null;
+        if (Vector3.Distance(hit.Point, _clickPoint[h]) > DoubleClickLock * MathF.Max(hit.Distance, 0.05f)) return null;
+        return _clickUv[h];
+    }
+
+    void Buttons(int h, HandInput hi, ILaserTarget t, Hit hit, Vector2 pressUv)
+    {
+        var uv = hi.Click.Pressed ? pressUv : hit.Uv;
         var longPress = Options.LongPressRightClick && t is DesktopTarget;
         if (hi.Click.Pressed)
         {
@@ -478,6 +495,14 @@ sealed class Interaction : IDisposable
         {
             Finish(h, pr, uv);
             _press[h] = null;
+            if (!pr.Dragging)
+            {
+                _clickTarget[h] = t;
+                _clickUv[h] = pr.StartUv;
+                _clickPoint[h] = pr.StartPoint;
+                _clickAt[h] = pr.Time;
+            }
+            else _clickTarget[h] = null;
         }
     }
 
