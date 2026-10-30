@@ -45,11 +45,8 @@ sealed partial class App
         Actions.Register(new ActionInfo(ActionIds.HideAll, "Скрыть все окна", "eye-off",
             () => Post(ToggleHideAll),
             () => _settings.Value.AllHidden));
-        Actions.Register(new ActionInfo(ActionIds.ResetSelected, "Сбросить позицию окна", "reset", () => Post(() =>
-        {
-            if (_selected != null) ResetPositionNow(_selected);
-        })));
-        Actions.Register(new ActionInfo(ActionIds.ResetAll, "Сбросить позиции всех окон", "reset-all", () => Post(ResetAll)));
+        Actions.Register(new ActionInfo(ActionIds.ResetSelected, "Сбросить окна, кроме рук", "reset", () => Post(() => ResetAll(true))));
+        Actions.Register(new ActionInfo(ActionIds.ResetAll, "Сбросить позиции всех окон", "reset-all", () => Post(() => ResetAll(false))));
         Actions.Register(new ActionInfo(ActionIds.UndoReset, "Вернуть", "undo", () => Post(UndoReset)));
         Actions.Register(new ActionInfo(ActionIds.ArrangeAll, "Расставить окна перед собой", "grid", () => Post(ArrangeAll)));
         Actions.Register(new ActionInfo(ActionIds.SelectedLock, "Замок", "lock", () => Post(() => EditSelected(s => s.Locked = !s.Locked)),
@@ -84,13 +81,7 @@ sealed partial class App
             else _keyboard.Show(_devices, WindowInView());
             _autoShown = false;
         }), () => _keyboard?.Visible ?? false));
-        Actions.Register(new ActionInfo(ActionIds.ResetKeyboard, "Сброс позиции клавиатуры", "keyboard", () => Post(() =>
-        {
-            (Matrix4x4, float)? watch = null;
-            if (_watch is { Visible: true } && _watch.TryWorld(_devices, out var ww)) watch = (ww, _watch.ShownHeight);
-            _keyboard?.ResetPlace(_devices, watch, WindowInView());
-            _autoShown = false;
-        })));
+        Actions.Register(new ActionInfo(ActionIds.ResetKeyboard, "Сброс позиции клавиатуры", "keyboard", () => Post(() => ResetKeyboardNow(true))));
         Actions.Register(new ActionInfo(ActionIds.MediaPlayPause, "Пауза / играть", "play", () => _media.PlayPause(), () => _media.Current.Playing));
         Actions.Register(new ActionInfo(ActionIds.MediaNext, "Следующий трек", "next", () => _media.Next()));
         Actions.Register(new ActionInfo(ActionIds.MediaPrevious, "Предыдущий трек", "previous", () => _media.Previous()));
@@ -320,8 +311,17 @@ sealed partial class App
         Changed(_selected);
     }
 
+    void ResetKeyboardNow(bool show)
+    {
+        if (_keyboard == null) return;
+        (Matrix4x4, float)? watch = null;
+        if (_watch is { Visible: true } && _watch.TryWorld(_devices, out var ww)) watch = (ww, _watch.ShownHeight);
+        _keyboard.ResetPlace(_devices, watch, WindowInView(), show);
+        if (show) _autoShown = false;
+    }
+
     // default layout, undo for 10 s
-    void ResetAll()
+    void ResetAll(bool keepHand)
     {
         var snap = new Dictionary<string, (Matrix4x4, float, AnchorKind)>();
         var primary = _monitors.FirstOrDefault(m => m.Info.Primary)?.Info;
@@ -330,6 +330,7 @@ sealed partial class App
         int wi = 0;
         foreach (var (id, s) in AllOverlaySettings().ToList())
         {
+            if (keepHand && s.Anchor is AnchorKind.LeftHand or AnchorKind.RightHand) continue;
             snap[id] = (s.Transform, s.Width, s.Anchor);
             s.Anchor = AnchorKind.World;
             if (id.StartsWith("mon:") && primary != null && _monitors.FirstOrDefault(m => m.Info.Id == id[4..]) is { } mon)
@@ -345,10 +346,14 @@ sealed partial class App
             }
             _overlays?.MarkDirty(id);
         }
-        _resetSnapshot = snap;
-        _resetUndoUntil = Environment.TickCount64 + 10000;
+        ResetKeyboardNow(false);
+        if (!keepHand)
+        {
+            _resetSnapshot = snap;
+            _resetUndoUntil = Environment.TickCount64 + 10000;
+        }
         _settings.MarkDirty();
-        Log.Info($"Reset all: {snap.Count} overlays");
+        Log.Info($"Reset all: {snap.Count} overlays, keep hand {keepHand}");
     }
 
     // keyboard follows hide all

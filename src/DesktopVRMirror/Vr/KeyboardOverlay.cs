@@ -73,9 +73,9 @@ sealed class KeyboardOverlay : IMovable, IDisposable
     }
 
     // one-shot reset, watch plane
-    public void ResetPlace(Devices devices, (Matrix4x4 world, float height)? watch, (Matrix4x4 world, float height)? below)
+    public void ResetPlace(Devices devices, (Matrix4x4 world, float height)? watch, (Matrix4x4 world, float height)? below, bool show = true)
     {
-        Visible = true;
+        if (show) Visible = true;
         if (watch is { } w) PlaceOnWatch(w.world, w.height);
         else Place(devices, below);
         _dirty = true;

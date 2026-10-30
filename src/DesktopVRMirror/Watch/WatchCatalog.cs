@@ -46,7 +46,7 @@ public static class WatchCatalog
         (ActionIds.ToggleGridView, "Все окна"),
         (ActionIds.HideAll, "Скрыть все окна"),
         (ActionIds.Recenter, "Перецентровать"),
-        (ActionIds.ResetSelected, "Сбросить позицию окна"),
+        (ActionIds.ResetSelected, "Сбросить окна, кроме рук"),
         (ActionIds.ResetAll, "Сбросить позиции всех"),
         (ActionIds.ArrangeAll, "Окна перед собой"),
         (ActionIds.ToggleAllLocked, "Заблокировать все"),

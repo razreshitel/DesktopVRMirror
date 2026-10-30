@@ -34,7 +34,7 @@ public sealed class FakeBackend : IBackend
         Actions.Register(new ActionInfo(ActionIds.Recenter, "Перецентровать", "target", () => { }));
         foreach (var (id, title, icon) in new[]
         {
-            (ActionIds.HideAll, "Скрыть все окна", "eye-off"), (ActionIds.ResetSelected, "Сбросить позицию окна", "reset"),
+            (ActionIds.HideAll, "Скрыть все окна", "eye-off"), (ActionIds.ResetSelected, "Сбросить окна, кроме рук", "reset"),
             (ActionIds.ResetAll, "Сбросить позиции всех окон", "reset-all"), (ActionIds.UndoReset, "Вернуть", "undo"),
             (ActionIds.ArrangeAll, "Расставить окна перед собой", "grid"),
             (ActionIds.SelectedLock, "Замок", "lock"), (ActionIds.SelectedClickThrough, "Клик сквозь", "pointer-off"),
