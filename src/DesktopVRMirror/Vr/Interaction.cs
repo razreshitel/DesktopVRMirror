@@ -105,6 +105,8 @@ sealed class Interaction : IDisposable
     float _dt;
 
     public bool InteractMode { get; set; }
+    // only in double-click mode
+    bool Interacting => InteractMode && Options.LaserMode == LaserMode.DoubleClick;
     public InputOptions Options { get; set; } = InputOptions.Default;
     public string? HoveredId => _hover[1]?.Id ?? _hover[0]?.Id;
     public string? GrabbedId => _grab?.Overlay.Id;
@@ -126,7 +128,7 @@ sealed class Interaction : IDisposable
     {
         _time += dt;
         _dt = dt;
-        var active = InteractMode || Options.LaserMode == LaserMode.Always;
+        var active = Interacting || Options.LaserMode == LaserMode.Always;
         bool Live(Hit? x) => x is { } v && (active || v.Target.AlwaysActive);
         // block only the pointing hand
         for (int h = 0; h < 2; h++)
@@ -165,7 +167,7 @@ sealed class Interaction : IDisposable
             PokePointer(h, null);
             var hit = _hits[h];
             var showLaser = hi.PoseValid && !dashboard && (_grab == null || _grab.Hand == h)
-                && (InteractMode || _grab != null || (hit is { } hv && (Options.LaserMode == LaserMode.Always || hv.Target.AlwaysActive)));
+                && (Interacting || _grab != null || (hit is { } hv && (Options.LaserMode == LaserMode.Always || hv.Target.AlwaysActive)));
             if (showLaser)
             {
                 var origin = hi.Pose.Translation;
@@ -346,7 +348,7 @@ sealed class Interaction : IDisposable
         {
             _stickDownAt[h] = _time;
             _stickHoldFired[h] = false;
-            if (_time - _lastStick[h] < DoubleTap)
+            if (Options.LaserMode == LaserMode.DoubleClick && _time - _lastStick[h] < DoubleTap)
             {
                 InteractMode = !InteractMode;
                 Log.Info($"Interaction mode {(InteractMode ? "on" : "off")}");
@@ -506,7 +508,7 @@ sealed class Interaction : IDisposable
         {
             ref var hi = ref _input.Hands[h];
             if (!hi.Grip.Pressed || _hits[h] is not { Target: DesktopTarget dt } hit) continue;
-            if (!InteractMode && Options.LaserMode != LaserMode.Always && hit.Distance > NearGrab) continue;
+            if (!Interacting && Options.LaserMode != LaserMode.Always && hit.Distance > NearGrab) continue;
             var o = dt.Overlay;
             if (o.S.Locked || settings.AllLocked || o.Grid != null) continue;
 
