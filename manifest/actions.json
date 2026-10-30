@@ -244,6 +244,31 @@
       "name": "/actions/main/in/hk_settings",
       "type": "boolean",
       "requirement": "optional"
+    },
+    {
+      "name": "/actions/main/in/hk_slime_yaw",
+      "type": "boolean",
+      "requirement": "optional"
+    },
+    {
+      "name": "/actions/main/in/hk_slime_full",
+      "type": "boolean",
+      "requirement": "optional"
+    },
+    {
+      "name": "/actions/main/in/hk_slime_mounting",
+      "type": "boolean",
+      "requirement": "optional"
+    },
+    {
+      "name": "/actions/main/in/hk_slime_pause",
+      "type": "boolean",
+      "requirement": "optional"
+    },
+    {
+      "name": "/actions/main/in/hk_slime_tracking",
+      "type": "boolean",
+      "requirement": "optional"
     }
   ],
   "action_sets": [
@@ -308,7 +333,12 @@
       "/actions/main/in/hk_dismiss": "Hotkey: dismiss notifications",
       "/actions/main/in/hk_admin": "Hotkey: admin mode (UAC prompt)",
       "/actions/main/in/hk_media_stop": "Hotkey: pause all media",
-      "/actions/main/in/hk_settings": "Hotkey: open settings"
+      "/actions/main/in/hk_settings": "Hotkey: open settings",
+      "/actions/main/in/hk_slime_yaw": "Hotkey: SlimeVR yaw reset",
+      "/actions/main/in/hk_slime_full": "Hotkey: SlimeVR full reset (5 s)",
+      "/actions/main/in/hk_slime_mounting": "Hotkey: SlimeVR mounting reset",
+      "/actions/main/in/hk_slime_pause": "Hotkey: SlimeVR pause tracking",
+      "/actions/main/in/hk_slime_tracking": "Hotkey: SlimeVR trackers to VRChat on / off"
     },
     {
       "language_tag": "ru_RU",
@@ -361,7 +391,12 @@
       "/actions/main/in/hk_dismiss": "Хоткей: убрать уведомления",
       "/actions/main/in/hk_admin": "Хоткей: режим администратора (запрос UAC)",
       "/actions/main/in/hk_media_stop": "Хоткей: остановить всё медиа",
-      "/actions/main/in/hk_settings": "Хоткей: открыть настройки"
+      "/actions/main/in/hk_settings": "Хоткей: открыть настройки",
+      "/actions/main/in/hk_slime_yaw": "Хоткей: SlimeVR горизонтальный сброс",
+      "/actions/main/in/hk_slime_full": "Хоткей: SlimeVR полный сброс (5 с)",
+      "/actions/main/in/hk_slime_mounting": "Хоткей: SlimeVR сброс крепления",
+      "/actions/main/in/hk_slime_pause": "Хоткей: SlimeVR пауза трекинга",
+      "/actions/main/in/hk_slime_tracking": "Хоткей: SlimeVR трекеры в VRChat вкл / выкл"
     }
   ]
 }

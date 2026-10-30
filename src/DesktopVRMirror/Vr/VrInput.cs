@@ -72,6 +72,11 @@ sealed class VrInput
         ("hk_admin", "input.elevated"),
         ("hk_media_stop", "media.stopAll"),
         ("hk_settings", "app.settings"),
+        ("hk_slime_yaw", "slime.resetYaw"),
+        ("hk_slime_full", "slime.resetFull"),
+        ("hk_slime_mounting", "slime.resetMounting"),
+        ("hk_slime_pause", "slime.pause"),
+        ("hk_slime_tracking", "slime.tracking"),
     };
     readonly ulong[] _hotkeys = new ulong[HotkeyMap.Length];
     readonly bool[] _hotPrev = new bool[HotkeyMap.Length];

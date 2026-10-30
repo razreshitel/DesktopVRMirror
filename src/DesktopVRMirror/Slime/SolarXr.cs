@@ -31,6 +31,7 @@ static class SolarXr
 
     // RpcMessage union
     const byte ResetRequest = 3, ResetResponse = 4, SettingsRequest = 6, SettingsResponse = 7, ChangeSettingsRequest = 8;
+    const byte SetPauseTracking = 40, PauseStateRequest = 52, PauseStateResponse = 53;
 
     // tracker status
     const byte StatusOk = 2, StatusBusy = 3, StatusOccluded = 5;
@@ -72,12 +73,29 @@ static class SolarXr
         return Rpc(b, SettingsRequest, b.EndTable(), null);
     }
 
-    public static byte[] Reset(SlimeResetKind kind, uint tx)
+    // delay null: server setting
+    public static byte[] Reset(SlimeResetKind kind, uint tx, float? delay)
     {
         var b = new FlatBufferBuilder(64);
         b.StartTable(3);
         b.AddByte(0, (byte)kind, 255);
+        if (delay is { } d) b.AddFloat(2, d, -1);
         return Rpc(b, ResetRequest, b.EndTable(), tx);
+    }
+
+    public static byte[] SetPause(bool paused)
+    {
+        var b = new FlatBufferBuilder(64);
+        b.StartTable(1);
+        b.AddBool(0, paused, false);
+        return Rpc(b, SetPauseTracking, b.EndTable(), null);
+    }
+
+    public static byte[] RequestPause()
+    {
+        var b = new FlatBufferBuilder(64);
+        b.StartTable(0);
+        return Rpc(b, PauseStateRequest, b.EndTable(), null);
     }
 
     public static byte[] ChangeOutputs(SlimeSteamVr? steam, SlimeOsc? osc)
@@ -156,6 +174,9 @@ static class SolarXr
         public SlimeSteamVr? SteamVr;
         public SlimeOsc? Osc;
         public bool HasSettings;
+        // server version hint
+        public int SettingsFields;
+        public bool? Paused;
         public List<(SlimeResetKind Kind, bool Finished, int Progress, int Duration, uint? Tx)> Resets = new();
     }
 
@@ -185,9 +206,12 @@ static class SolarXr
             var h = root.VecTable(1, i);
             var type = h.U8(1);
             if (h.Table(2) is not { } m) continue;
-            if (type == SettingsResponse)
+            if (type == PauseStateResponse) r.Paused = m.Bool(0);
+            else if (type == SettingsResponse)
             {
                 r.HasSettings = true;
+                for (var f = 0; f < 32; f++)
+                    if (m.Has(f)) r.SettingsFields = f + 1;
                 if (m.Table(0) is { } s)
                     r.SteamVr = new SlimeSteamVr(s.Bool(0), s.Bool(1), s.Bool(7), s.Bool(8), s.Bool(9), s.Bool(10), s.Bool(11), s.Bool(12), s.Bool(13), s.Bool(14), s.Bool(6));
                 if (m.Table(4) is { } v && v.Table(0) is { } o)

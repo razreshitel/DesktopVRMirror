@@ -80,13 +80,14 @@ sealed class PcMonitor : IDisposable
     }
 
     // OpenVR first, Pico log for the rest
-    public IReadOnlyList<BatteryInfo> MergeBatteries(IReadOnlyList<BatteryInfo> openVr, MonitorSettings settings)
+    // slime: SteamVR trackers toasted from SlimeVR
+    public IReadOnlyList<BatteryInfo> MergeBatteries(IReadOnlyList<BatteryInfo> openVr, MonitorSettings settings, bool slime = false)
     {
         var list = openVr.ToList();
         foreach (var b in _picoBatteries)
             if (list.All(x => x.Device != b.Device)) list.Add(b);
         if (_adb.Current is { } hmd && list.All(x => x.Device != BatteryDevice.Hmd)) list.Add(hmd);
-        if (settings.BatteryToasts) CheckBatteries(list, settings);
+        if (settings.BatteryToasts) CheckBatteries(slime ? list.Where(b => b.Device != BatteryDevice.Tracker).ToList() : list, settings);
         return list;
     }
 

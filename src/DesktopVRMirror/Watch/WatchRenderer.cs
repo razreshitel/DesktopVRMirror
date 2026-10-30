@@ -825,9 +825,10 @@ public sealed class WatchRenderer
     static (bool Ok, string? Hint, float Progress) SlimeButton(Frame f, string actionId)
     {
         var kind = SlimeKindOf(actionId);
-        if (kind == null && actionId != ActionIds.SlimeTracking) return (true, null, 0f);
+        if (kind == null && actionId is not (ActionIds.SlimeTracking or ActionIds.SlimePause)) return (true, null, 0f);
         var s = f.State.Slime;
         if (!s.Connected) return (false, "нет SlimeVR", 0f);
+        if (actionId == ActionIds.SlimePause) return (true, s.Paused ? "на паузе" : null, 0f);
         if (kind == null) return (s.OutputsKnown, s.Sending ? "передаются" : "выключены", 0f);
         if (s.Reset is { } r && r.Kind == kind) return (true, $"через {MathF.Ceiling(r.Remaining):0} с", MathF.Max(0.01f, r.Progress));
         return (true, null, 0f);

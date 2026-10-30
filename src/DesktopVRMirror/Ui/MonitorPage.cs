@@ -210,6 +210,10 @@ public sealed class MonitorPage
         var ctl = m.ControllerBatteryToasts;
         if (Widgets.ToggleRow(c, "##ctltoast", "Контроллеры", ref ctl, null, bat, subW, subH))
             c.Backend.SetMonitor(m with { ControllerBatteryToasts = ctl });
+        ImGui.SetCursorPosX(ImGui.GetCursorPosX() + indent);
+        var trk = m.TrackerBatteryToasts;
+        if (Widgets.ToggleRow(c, "##trktoast", "Трекеры SlimeVR", ref trk, null, bat, subW, subH))
+            c.Backend.SetMonitor(m with { TrackerBatteryToasts = trk });
         var warn = (float)m.BatteryWarnPct;
         if (Widgets.StepSliderRow(c, "##warn", "Предупредить", ref warn, 5f, 60f, 1f, "%.0f %%", labelW))
             c.Backend.SetMonitor(m with { BatteryWarnPct = (int)warn, BatteryCriticalPct = Math.Min(m.BatteryCriticalPct, (int)warn - 1) });

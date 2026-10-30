@@ -18,6 +18,8 @@ sealed class SlimeClient : IDisposable
     SlimeSteamVr? _steam;
     SlimeOsc? _osc;
     bool _settingsKnown;
+    bool _paused;
+    int _loggedFields;
     SlimeOutputs? _saved;
     uint _tx = 1;
     readonly HashSet<uint> _ours = new();
@@ -60,6 +62,7 @@ sealed class SlimeClient : IDisposable
                     SteamVrShared = steam,
                     VrcOsc = osc,
                     Restorable = _saved != null,
+                    Paused = _paused,
                 };
             }
         }
@@ -88,6 +91,7 @@ sealed class SlimeClient : IDisposable
                 Log.Info("SlimeVR server connected");
                 await Send(SolarXr.StartFeed(1000));
                 await Send(SolarXr.RequestSettings());
+                await Send(SolarXr.RequestPause());
                 await Receive(ws, ct);
                 Log.Info("SlimeVR server disconnected");
             }
@@ -110,6 +114,7 @@ sealed class SlimeClient : IDisposable
                     _steam = null;
                     _osc = null;
                     _settingsKnown = false;
+                    _paused = false;
                     _resetEnd = 0;
                 }
                 ws.Dispose();
@@ -146,6 +151,16 @@ sealed class SlimeClient : IDisposable
         lock (_lock)
         {
             if (m.Trackers != null) _trackers = m.Trackers;
+            if (m.Paused is { } p && p != _paused)
+            {
+                _paused = p;
+                Log.Info($"SlimeVR tracking {(p ? "paused" : "resumed")}");
+            }
+            if (m.SettingsFields > _loggedFields)
+            {
+                _loggedFields = m.SettingsFields;
+                Log.Info($"SlimeVR settings fields: {m.SettingsFields}");
+            }
             if (m.HasSettings)
             {
                 var before = (_steam, _osc);
@@ -196,8 +211,20 @@ sealed class SlimeClient : IDisposable
             tx = _tx++;
             _ours.Add(tx);
         }
+        // full reset: 5 s to stand
+        float? delay = kind == SlimeResetKind.Full ? FullResetDelay : null;
         Log.Info($"SlimeVR reset {kind}");
-        _ = Send(SolarXr.Reset(kind, tx));
+        _ = Send(SolarXr.Reset(kind, tx, delay));
+    }
+
+    public const float FullResetDelay = 5f;
+
+    public void SetPaused(bool paused)
+    {
+        lock (_lock)
+            if (!_connected) return;
+        Log.Info($"SlimeVR pause {paused}");
+        _ = Send(SolarXr.SetPause(paused));
     }
 
     // off: SteamVR roles and VRChat OSC off, on: restore

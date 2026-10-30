@@ -36,6 +36,9 @@ public sealed record SlimeStatus(
     // outputs saved by tracking off
     public bool Restorable { get; init; }
 
+    // body frozen, follows head
+    public bool Paused { get; init; }
+
     // lowest online battery
     public SlimeTracker? Lowest => Trackers.Where(t => t.Online && !float.IsNaN(t.Battery)).MinBy(t => t.Battery);
 

@@ -119,4 +119,7 @@ public interface IBackend
 
     // false: SlimeVR stops sharing trackers to SteamVR and VRChat OSC
     void SetSlimeSending(bool on);
+
+    // SlimeVR pause: body frozen, follows head
+    void SetSlimePaused(bool paused);
 }

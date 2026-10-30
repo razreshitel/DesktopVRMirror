@@ -76,6 +76,11 @@ public sealed class SlimePage
         if (Widgets.ToggleRow(c, "##ssend", "Передавать трекеры", ref on, sub, s.Connected && s.OutputsKnown, 0, c.M.RowH))
             c.Backend.SetSlimeSending(on);
         Hint(c, "Выключено: SlimeVR перестаёт отдавать трекеры в SteamVR и выключает OSC для VRChat. Включение возвращает прежние настройки SlimeVR.");
+
+        Widgets.Section(c, "ПАУЗА");
+        var paused = s.Paused;
+        if (Widgets.ToggleRow(c, "##spause", "Пауза трекинга", ref paused, "тело замирает и следует за головой", s.Connected, 0, c.M.RowH))
+            c.Backend.SetSlimePaused(paused);
         Widgets.EndPanel();
     }
 
@@ -98,7 +103,7 @@ public sealed class SlimePage
             Hint(c, hint);
             Widgets.Space(c, 0.4f);
         }
-        Hint(c, "Задержка перед сбросом берётся из настроек SlimeVR. Те же кнопки есть для часов: страница Часы, каталог.");
+        Hint(c, "Полный сброс через 5 с, остальные с задержкой из настроек SlimeVR. Те же кнопки есть для часов (страница Часы, каталог) и для контроллера (привязки SteamVR).");
         Widgets.EndPanel();
     }
 
@@ -126,6 +131,11 @@ public sealed class SlimePage
         var warn = c.State.Monitor.BatteryWarnPct / 100f;
         var crit = c.State.Monitor.BatteryCriticalPct / 100f;
         Vector4 Col(float p) => p <= crit ? c.T.Bad : p <= warn ? c.T.Warn : c.T.Good;
+        var m = c.State.Monitor;
+        var toasts = m.TrackerBatteryToasts;
+        if (Widgets.ToggleRow(c, "##strk", "Уведомлять о низком заряде", ref toasts, $"при {m.BatteryWarnPct}% и {m.BatteryCriticalPct}%, пороги на странице Мониторинг", m.BatteryToasts, 0, c.M.RowH))
+            c.Backend.SetMonitor(m with { TrackerBatteryToasts = toasts });
+        Widgets.Space(c, 0.5f);
         if (s.Lowest is { } low)
         {
             Widgets.Muted(c, "Самый разряженный:");

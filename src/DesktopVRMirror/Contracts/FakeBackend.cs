@@ -44,7 +44,7 @@ public sealed class FakeBackend : IBackend
             (ActionIds.MediaPlayPause, "Пауза / играть", "play"), (ActionIds.MediaNext, "Следующий трек", "next"),
             (ActionIds.MediaPrevious, "Предыдущий трек", "previous"), (ActionIds.MediaStopAll, "Остановить всё", "stop"),
             (ActionIds.SlimeResetYaw, "Горизонтальный сброс", "reset"), (ActionIds.SlimeResetFull, "Полный сброс", "body"),
-            (ActionIds.SlimeResetMounting, "Сброс крепления", "mounting"),
+            (ActionIds.SlimeResetMounting, "Сброс крепления", "mounting"), (ActionIds.SlimePause, "Пауза трекинга", "pause"),
         })
             Actions.Register(new ActionInfo(id, title, icon, () => { }));
         Actions.Register(new ActionInfo(ActionIds.ToggleInteract, "Режим взаимодействия", "pointer", () => Toggle(3), () => _state.Input.InteractMode));
@@ -325,6 +325,8 @@ public sealed class FakeBackend : IBackend
     bool _slimeSending = true;
 
     public void SlimeReset(SlimeResetKind kind) { }
+
+    public void SetSlimePaused(bool paused) { }
 
     public void SetSlimeSending(bool on)
     {

@@ -120,6 +120,8 @@ sealed partial class App
         Actions.Register(new ActionInfo(ActionIds.SlimeResetMounting, "Сброс крепления", "mounting", () => SlimeReset(SlimeResetKind.Mounting)));
         Actions.Register(new ActionInfo(ActionIds.SlimeTracking, "Трекеры в VRChat", "tracker",
             () => SetSlimeSending(!_slime.Status.Sending), () => _slime.Status.Sending));
+        Actions.Register(new ActionInfo(ActionIds.SlimePause, "Пауза трекинга", "pause",
+            () => SetSlimePaused(!_slime.Status.Paused), () => _slime.Status.Paused));
     }
 
     void StartSlime()
@@ -163,6 +165,36 @@ sealed partial class App
     public void SlimeReset(SlimeResetKind kind) => _slime.Reset(kind);
 
     public void SetSlimeSending(bool on) => _slime.SetSending(on);
+
+    public void SetSlimePaused(bool paused) => _slime.SetPaused(paused);
+
+    readonly Dictionary<int, int> _slimeWarned = new();
+    long _slimeBatteryAt;
+
+    // low battery per tracker
+    void CheckSlimeBatteries(SlimeStatus slime, MonitorSettings m)
+    {
+        var now = Environment.TickCount64;
+        if (now < _slimeBatteryAt) return;
+        _slimeBatteryAt = now + 2000;
+        if (!m.BatteryToasts || !m.TrackerBatteryToasts || !slime.Connected) return;
+        foreach (var t in slime.Trackers)
+        {
+            if (!t.Online || float.IsNaN(t.Battery)) continue;
+            var pct = (int)MathF.Round(t.Battery * 100);
+            var level = pct <= m.BatteryCriticalPct ? 2 : pct <= m.BatteryWarnPct ? 1 : 0;
+            if (t.Charging || level == 0)
+            {
+                // re-arm after charging
+                if (pct > m.BatteryWarnPct + 5 || t.Charging) _slimeWarned.Remove(t.DeviceId);
+                continue;
+            }
+            if (level <= _slimeWarned.GetValueOrDefault(t.DeviceId)) continue;
+            _slimeWarned[t.DeviceId] = level;
+            AddToast(new Toast(0, $"{t.Name}: {pct}%", level == 2 ? "Трекер почти разряжен" : "Низкий заряд трекера",
+                level == 2 ? ToastLevel.Bad : ToastLevel.Warn, DateTime.Now.AddSeconds(6)) { Icon = "battery", Source = "monitor" });
+        }
+    }
 
     IEnumerable<(string id, OverlaySettings s)> AllOverlaySettings()
     {
@@ -740,6 +772,8 @@ sealed partial class App
             views.Add(View(OverlayManager.WindowOverlayId(key), bound?.Info.Title ?? ws.Title, SourceKind.Window,
                 bound?.Info.Id ?? "", ws, bound?.Info.Width ?? 0, bound?.Info.Height ?? 0, bound != null, now));
         }
+        var slime = _slime.Status;
+        if (_vr.Running) CheckSlimeBatteries(slime, s.Monitor);
         var vr = _vr.Running
             ? new VrStatus(VrConnection.Connected, null, _vr.HmdPresent, _vr.DisplayHz)
             : new VrStatus(VrConnection.Connecting, _vr.LastError, false, 0);
@@ -762,8 +796,8 @@ sealed partial class App
             WatchStatus = new WatchStatus(_watch?.Visible ?? false, _watch?.Hovered ?? false, _watchPage),
             Stats = _vr.Running ? _stats.Current : VrStats.Empty,
             Adb = _pc?.Adb ?? AdbState.Off,
-            Slime = _slime.Status,
-            Batteries = _vr.Running ? (_pc?.MergeBatteries(_batteries.Current, s.Monitor) ?? _batteries.Current) : Array.Empty<BatteryInfo>(),
+            Slime = slime,
+            Batteries = _vr.Running ? (_pc?.MergeBatteries(_batteries.Current, s.Monitor, slime.Connected) ?? _batteries.Current) : Array.Empty<BatteryInfo>(),
             Pc = _pc?.Stats ?? PcStats.Empty,
             History = _pc?.History ?? StatsHistory.Empty,
             Monitor = s.Monitor,

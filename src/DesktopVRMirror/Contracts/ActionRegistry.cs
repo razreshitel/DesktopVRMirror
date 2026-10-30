@@ -70,5 +70,6 @@ public static class ActionIds
     public const string SlimeResetFull = "slime.resetFull";
     public const string SlimeResetMounting = "slime.resetMounting";
     public const string SlimeTracking = "slime.tracking";
+    public const string SlimePause = "slime.pause";
     public const string Quit = "app.quit";
 }

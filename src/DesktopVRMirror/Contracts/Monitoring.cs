@@ -35,6 +35,7 @@ public sealed record MonitorSettings(
     // per device kind, under BatteryToasts
     public bool HmdBatteryToasts { get; init; } = true;
     public bool ControllerBatteryToasts { get; init; } = true;
+    public bool TrackerBatteryToasts { get; init; } = true;
 
     // headset battery over adb when the Pico log is silent
     public bool AdbBattery { get; init; } = true;

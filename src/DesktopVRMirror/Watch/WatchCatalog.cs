@@ -60,6 +60,7 @@ public static class WatchCatalog
         (ActionIds.SlimeResetFull, "Полный сброс"),
         (ActionIds.SlimeResetMounting, "Сброс крепления"),
         (ActionIds.SlimeTracking, "Трекеры в VRChat"),
+        (ActionIds.SlimePause, "Пауза трекинга"),
     };
 
     public static readonly IReadOnlyList<WidgetKind> All = Build();
