@@ -43,9 +43,12 @@ public sealed class FakeBackend : IBackend
             (ActionIds.OpenSettings, "Настройки", "settings"),
             (ActionIds.MediaPlayPause, "Пауза / играть", "play"), (ActionIds.MediaNext, "Следующий трек", "next"),
             (ActionIds.MediaPrevious, "Предыдущий трек", "previous"), (ActionIds.MediaStopAll, "Остановить всё", "stop"),
+            (ActionIds.SlimeResetYaw, "Горизонтальный сброс", "reset"), (ActionIds.SlimeResetFull, "Полный сброс", "body"),
+            (ActionIds.SlimeResetMounting, "Сброс крепления", "mounting"),
         })
             Actions.Register(new ActionInfo(id, title, icon, () => { }));
         Actions.Register(new ActionInfo(ActionIds.ToggleInteract, "Режим взаимодействия", "pointer", () => Toggle(3), () => _state.Input.InteractMode));
+        Actions.Register(new ActionInfo(ActionIds.SlimeTracking, "Трекеры в VRChat", "tracker", () => SetSlimeSending(!_slimeSending), () => _slimeSending));
         SetMonitorEnabled(_monitors[0].Id, true);
         AddWindow(_windows[0].Id);
         UpdateOverlay(new OverlayPatch("win:w0", Anchor: AnchorKind.LeftHand, Preset: HandPreset.Watch));
@@ -319,6 +322,30 @@ public sealed class FakeBackend : IBackend
         lock (_lock) _state = _state with { Quality = quality };
     }
 
+    bool _slimeSending = true;
+
+    public void SlimeReset(SlimeResetKind kind) { }
+
+    public void SetSlimeSending(bool on)
+    {
+        lock (_lock)
+        {
+            _slimeSending = on;
+            Rebuild();
+        }
+    }
+
+    // screenshots: DVRM_UI_SLIME=off
+    SlimeStatus FakeSlime() => Environment.GetEnvironmentVariable("DVRM_UI_SLIME") == "off" ? SlimeStatus.Off : new SlimeStatus(true, new[]
+    {
+        new SlimeTracker(1, "Грудь", "SlimeVR 1", 0.82f, 4.02f, false, true) { Runtime = TimeSpan.FromMinutes(410) },
+        new SlimeTracker(2, "Таз", "SlimeVR 2", 0.76f, 3.98f, false, true) { Runtime = TimeSpan.FromMinutes(380) },
+        new SlimeTracker(3, "Левое бедро", "SlimeVR 3", 0.64f, 3.9f, false, true),
+        new SlimeTracker(4, "Правое бедро", "SlimeVR 4", 0.17f, 3.62f, false, true) { Runtime = TimeSpan.FromMinutes(52) },
+        new SlimeTracker(5, "Левая голень", "SlimeVR 5", 0.91f, 4.35f, true, true),
+        new SlimeTracker(6, "Правая голень", "SlimeVR 6", float.NaN, float.NaN, false, false),
+    }, _slimeSending, true) { SteamVrShared = _slimeSending ? 5 : 0, Restorable = !_slimeSending };
+
     public void SetTheme(string themeId)
     {
         lock (_lock) _state = _state with { ThemeId = themeId };
@@ -348,6 +375,7 @@ public sealed class FakeBackend : IBackend
         CurrentApp = new VrAppInfo("steam.app.438100", "VRChat"),
         Media = new MediaInfo(true, "Midnight City", "M83", "Spotify.exe", true) { Art = FakeArt },
         Adb = AdbState.NoDevice,
+        Slime = FakeSlime(),
         Notify = new NotifyStatus(true, 42069, null),
         Layouts = _state.Layouts.Count > 0 ? _state.Layouts : new[]
         {

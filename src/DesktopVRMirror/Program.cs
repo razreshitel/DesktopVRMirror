@@ -37,6 +37,12 @@ static class Program
             return 0;
         }
 
+        if (args.Contains("--slime-probe"))
+        {
+            Log.Init("slimeprobe");
+            return Slime.SlimeProbe.Run(Path.Combine(Config.Paths.LogDir, "slime-probe.txt"));
+        }
+
         var helper = Array.IndexOf(args, "--elevated-helper");
         if (helper >= 0 && helper + 2 < args.Length)
         {

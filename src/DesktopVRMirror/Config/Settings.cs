@@ -88,6 +88,8 @@ sealed class Settings
     public bool AllHidden { get; set; }
     // null: never chosen
     public bool? SteamVrAutostart { get; set; }
+    // SlimeVR outputs before tracking off
+    public Slime.SlimeOutputs? SlimeOff { get; set; }
 }
 
 sealed class SettingsStore

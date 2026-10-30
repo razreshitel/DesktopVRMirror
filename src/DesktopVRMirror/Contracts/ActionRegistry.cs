@@ -66,5 +66,9 @@ public static class ActionIds
     public const string WatchLock = "watch.lock";
     public const string DismissNotifications = "notify.dismissAll";
     public const string AdminMode = "input.elevated";
+    public const string SlimeResetYaw = "slime.resetYaw";
+    public const string SlimeResetFull = "slime.resetFull";
+    public const string SlimeResetMounting = "slime.resetMounting";
+    public const string SlimeTracking = "slime.tracking";
     public const string Quit = "app.quit";
 }

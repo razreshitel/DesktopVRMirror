@@ -113,4 +113,10 @@ public interface IBackend
     void ShowToast(Toast toast);
 
     void SetTheme(string themeId);
+
+    // SlimeVR server reset, delay from its settings
+    void SlimeReset(SlimeResetKind kind);
+
+    // false: SlimeVR stops sharing trackers to SteamVR and VRChat OSC
+    void SetSlimeSending(bool on);
 }

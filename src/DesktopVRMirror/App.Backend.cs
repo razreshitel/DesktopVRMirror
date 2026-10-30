@@ -115,7 +115,54 @@ sealed partial class App
         Actions.Register(new ActionInfo(ActionIds.AdminMode, "Режим администратора", "shield", StartElevatedHelper,
             () => Input.ElevatedBridge.Connected));
         Actions.Register(new ActionInfo(ActionIds.ToggleWatch, "Показать часы", "watch", () => Post(() => _watch?.ToggleButtonVisibility())));
+        Actions.Register(new ActionInfo(ActionIds.SlimeResetYaw, "Горизонтальный сброс", "reset", () => SlimeReset(SlimeResetKind.Yaw)));
+        Actions.Register(new ActionInfo(ActionIds.SlimeResetFull, "Полный сброс", "body", () => SlimeReset(SlimeResetKind.Full)));
+        Actions.Register(new ActionInfo(ActionIds.SlimeResetMounting, "Сброс крепления", "mounting", () => SlimeReset(SlimeResetKind.Mounting)));
+        Actions.Register(new ActionInfo(ActionIds.SlimeTracking, "Трекеры в VRChat", "tracker",
+            () => SetSlimeSending(!_slime.Status.Sending), () => _slime.Status.Sending));
     }
+
+    void StartSlime()
+    {
+        _slime.Saved = _settings.Value.SlimeOff;
+        _slime.SavedChanged += saved => Post(() =>
+        {
+            _settings.Value.SlimeOff = saved;
+            _settings.MarkDirty();
+        });
+        _slime.ResetUpdate += (kind, seconds, finished) => Post(() => SlimeResetToast(kind, seconds, finished));
+        _slime.Start();
+    }
+
+    public static string SlimeResetName(SlimeResetKind kind) => kind switch
+    {
+        SlimeResetKind.Full => "Полный сброс",
+        SlimeResetKind.Mounting => "Сброс крепления",
+        _ => "Горизонтальный сброс",
+    };
+
+    // countdown, then done
+    void SlimeResetToast(SlimeResetKind kind, float seconds, bool finished)
+    {
+        _toasts.RemoveAll(t => t.Source == "slime");
+        var name = SlimeResetName(kind);
+        if (finished)
+        {
+            AddToast(new Toast(0, name, "Выполнен", ToastLevel.Info, DateTime.Now.AddSeconds(2.5)) { Icon = "info", Source = "slime" });
+            return;
+        }
+        if (seconds < 0.5f) return;
+        var pose = kind switch
+        {
+            SlimeResetKind.Mounting => "Поза лыжника: ноги согнуты, корпус вперёд, руки согнуты",
+            _ => "Встань прямо, смотри вперёд",
+        };
+        AddToast(new Toast(0, $"{name} через {MathF.Ceiling(seconds):0} с", pose, ToastLevel.Info, DateTime.Now.AddSeconds(seconds + 0.5)) { Icon = "info", Source = "slime" });
+    }
+
+    public void SlimeReset(SlimeResetKind kind) => _slime.Reset(kind);
+
+    public void SetSlimeSending(bool on) => _slime.SetSending(on);
 
     IEnumerable<(string id, OverlaySettings s)> AllOverlaySettings()
     {
@@ -715,6 +762,7 @@ sealed partial class App
             WatchStatus = new WatchStatus(_watch?.Visible ?? false, _watch?.Hovered ?? false, _watchPage),
             Stats = _vr.Running ? _stats.Current : VrStats.Empty,
             Adb = _pc?.Adb ?? AdbState.Off,
+            Slime = _slime.Status,
             Batteries = _vr.Running ? (_pc?.MergeBatteries(_batteries.Current, s.Monitor) ?? _batteries.Current) : Array.Empty<BatteryInfo>(),
             Pc = _pc?.Stats ?? PcStats.Empty,
             History = _pc?.History ?? StatsHistory.Empty,

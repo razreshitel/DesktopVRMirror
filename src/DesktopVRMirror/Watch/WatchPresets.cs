@@ -66,8 +66,9 @@ public static class WatchPresets
         var adhoc = Environment.GetEnvironmentVariable("DVRM_UI_WATCH_WIDGETS");
         if (!string.IsNullOrEmpty(adhoc))
         {
-            var widgets = adhoc.Split(',').Select(s => s.Split(':')).Where(p => p.Length == 5)
-                .Select(p => new WatchWidget(p[0], int.Parse(p[1]), int.Parse(p[2]), int.Parse(p[3]), int.Parse(p[4]))).ToList();
+            // type may contain ':'
+            var widgets = adhoc.Split(',').Select(s => s.Split(':')).Where(p => p.Length >= 5)
+                .Select(p => new WatchWidget(string.Join(':', p[..^4]), int.Parse(p[^4]), int.Parse(p[^3]), int.Parse(p[^2]), int.Parse(p[^1]))).ToList();
             backend.SetWatch(w with { Pages = new[] { new WatchPage(widgets) }, Cols = widgets.Max(x => x.X + x.W), Rows = widgets.Max(x => x.Y + x.H) });
             return;
         }

@@ -79,6 +79,8 @@ public sealed class WatchRenderer
             case WatchCatalog.BatteryHmd: DrawBattery(f, min, max, BatteryDevice.Hmd, "Шлем"); break;
             case WatchCatalog.BatteryLeft: DrawBattery(f, min, max, BatteryDevice.LeftController, "Левый"); break;
             case WatchCatalog.BatteryRight: DrawBattery(f, min, max, BatteryDevice.RightController, "Правый"); break;
+            case WatchCatalog.SlimeBatteries: DrawSlimeBatteries(f, min, max); break;
+            case WatchCatalog.SlimeLowest: DrawSlimeLowest(f, min, max); break;
             case WatchCatalog.AddWindow: DrawAddWindow(f, min, max); break;
             case WatchCatalog.WatchLock: DrawWatchLock(f, min, max); break;
             case WatchCatalog.Media: DrawMedia(f, w, min, max); break;
@@ -211,6 +213,9 @@ public sealed class WatchRenderer
         "power" => "",
         "watch" => "",
         "add" => "",
+        "body" => "\uE77B",
+        "mounting" => "\uE7AD",
+        "tracker" => "\uE805",
         _ => null,
     };
 
@@ -772,9 +777,11 @@ public sealed class WatchRenderer
         // release after hold is not undo
         var afterHold = undo != null && _holdFired;
         if (afterHold && !held) _holdFired = false;
-        var face = ButtonFace(f, min, max, active, hovered, held && !isReset, action != null);
+        var (slimeOk, slimeHint, slimeProgress) = SlimeButton(f, actionId);
+        var enabled = action != null && slimeOk;
+        var face = ButtonFace(f, min, max, active, hovered, held && !isReset, enabled);
         var glyph = Glyph(action?.Icon);
-        var strike = action?.Icon == "pointer-off";
+        var strike = action?.Icon == "pointer-off" || (actionId == ActionIds.SlimeTracking && !active);
 
         if (isReset && undo == null)
         {
@@ -802,8 +809,86 @@ public sealed class WatchRenderer
 
         if (isKeyboard && KeyboardReset(f, min, max)) clicked = false;
         if (afterHold) clicked = false;
-        if (clicked && action != null) action.Invoke();
-        ButtonContent(f, min, max, face, glyph, title, null, 0f, isKeyboard, strike);
+        if (clicked && enabled) action!.Invoke();
+        ButtonContent(f, min, max, face, glyph, title, slimeHint, slimeProgress, isKeyboard, strike);
+    }
+
+    static SlimeResetKind? SlimeKindOf(string actionId) => actionId switch
+    {
+        ActionIds.SlimeResetYaw => SlimeResetKind.Yaw,
+        ActionIds.SlimeResetFull => SlimeResetKind.Full,
+        ActionIds.SlimeResetMounting => SlimeResetKind.Mounting,
+        _ => null,
+    };
+
+    // enabled, hint, countdown ring
+    static (bool Ok, string? Hint, float Progress) SlimeButton(Frame f, string actionId)
+    {
+        var kind = SlimeKindOf(actionId);
+        if (kind == null && actionId != ActionIds.SlimeTracking) return (true, null, 0f);
+        var s = f.State.Slime;
+        if (!s.Connected) return (false, "нет SlimeVR", 0f);
+        if (kind == null) return (s.OutputsKnown, s.Sending ? "передаются" : "выключены", 0f);
+        if (s.Reset is { } r && r.Kind == kind) return (true, $"через {MathF.Ceiling(r.Remaining):0} с", MathF.Max(0.01f, r.Progress));
+        return (true, null, 0f);
+    }
+
+    // shorter side names
+    static string ShortPart(string name) => name
+        .Replace("Левое ", "Л. ").Replace("Левая ", "Л. ").Replace("Левый ", "Л. ")
+        .Replace("Правое ", "П. ").Replace("Правая ", "П. ").Replace("Правый ", "П. ");
+
+    static string SlimePct(SlimeTracker t) => !t.Online ? "нет" : float.IsNaN(t.Battery) ? "--" : $"{t.Battery * 100f:0}%" + (t.Charging ? " +" : "");
+
+    static void DrawSlimeBatteries(Frame f, Vector2 min, Vector2 max)
+    {
+        Tile(f, min, max);
+        var s = f.State.Slime;
+        var pad = f.Cell * 0.08f;
+        var innerW = max.X - min.X - pad * 2;
+        var label = f.Cell * 0.14f;
+        Text(f.Fonts.Regular, label, min + new Vector2(pad, pad * 0.8f), f.T.TextMuted, "Трекеры");
+        var top = min.Y + pad * 0.8f + label * 1.35f;
+        var center = new Vector2((min.X + max.X) / 2f, (top + max.Y) / 2f);
+        if (!s.Connected || s.Trackers.Count == 0)
+        {
+            WrappedCentered(f.Fonts.Regular, f.Cell * 0.15f, center, innerW, f.T.TextMuted, s.Connected ? "нет трекеров" : "SlimeVR не подключён");
+            return;
+        }
+        var list = s.Trackers;
+        var rowH = (max.Y - pad - top) / list.Count;
+        var size = MathF.Min(f.Cell * 0.15f, rowH * 0.62f);
+        var pctW = Measure(f.Fonts.Bold, size, "100% +").X;
+        var nameW = innerW - pctW - pad;
+        var y = top;
+        foreach (var t in list)
+        {
+            var col = !t.Online || float.IsNaN(t.Battery) ? f.T.TextMuted : BatteryColor(f, t.Battery);
+            var textY = y + (rowH - size) / 2f;
+            var name = Measure(f.Fonts.Regular, size, t.Name).X <= nameW ? t.Name : ShortPart(t.Name);
+            Text(f.Fonts.Regular, size, new Vector2(min.X + pad, textY), t.Online ? f.T.Text : f.T.TextMuted, Ellipsis(f.Fonts.Regular, size, name, nameW));
+            var pct = SlimePct(t);
+            var w = Measure(f.Fonts.Bold, size, pct).X;
+            Text(f.Fonts.Bold, size, new Vector2(max.X - pad - w, textY), col, pct);
+            y += rowH;
+        }
+    }
+
+    static void DrawSlimeLowest(Frame f, Vector2 min, Vector2 max)
+    {
+        var s = f.State.Slime;
+        if (!s.Connected)
+        {
+            StatTile(f, min, max, "Трекеры", "нет", f.T.TextMuted, "SlimeVR");
+            return;
+        }
+        if (s.Lowest is not { } low)
+        {
+            StatTile(f, min, max, "Трекеры", "--", f.T.TextMuted, "нет данных");
+            return;
+        }
+        var name = Ellipsis(f.Fonts.Regular, f.Cell * 0.14f, ShortPart(low.Name), max.X - min.X - f.Cell * 0.18f);
+        BarTile(f, min, max, name, $"{low.Battery * 100f:0}%", BatteryColor(f, low.Battery), low.Battery);
     }
 
     // corner reset circle

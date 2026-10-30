@@ -34,6 +34,7 @@ sealed partial class App : IBackend, IDisposable
     ToastOverlay? _toastOverlay;
     Notify.XsoCompatUdpServer? _udp;
     readonly Media.SmtcController _media = new();
+    readonly Slime.SlimeClient _slime = new();
     readonly List<Toast> _toasts = new();
     long _toastId;
     Thread? _thread;
@@ -76,6 +77,7 @@ sealed partial class App : IBackend, IDisposable
         Publish();
         RegisterActions();
         if (_settings.Value.Input.ElevatedOnStart) StartElevatedHelper();
+        StartSlime();
         _vr.QuitRequested += Stop;
         _thread = new Thread(Loop) { Name = "VR", IsBackground = true, Priority = ThreadPriority.AboveNormal };
         _thread.Start();
@@ -428,6 +430,7 @@ sealed partial class App : IBackend, IDisposable
     public void Dispose()
     {
         _mouse?.Dispose();
+        _slime.Dispose();
         Stop();
         _thread?.Join(3000);
     }

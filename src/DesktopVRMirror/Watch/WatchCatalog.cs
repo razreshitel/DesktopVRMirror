@@ -29,6 +29,8 @@ public static class WatchCatalog
     public const string GpuTemp = "gputemp";
     public const string GpuPower = "gpupower";
     public const string Media = "media";
+    public const string SlimeBatteries = "slime.batteries";
+    public const string SlimeLowest = "slime.lowest";
 
     // time widget options
     public const string OptFormat12 = "format12";
@@ -54,6 +56,10 @@ public static class WatchCatalog
         (ActionIds.NextLayout, "Раскладка окон"),
         (ActionIds.MediaStopAll, "Остановить всё"),
         (ActionIds.OpenSettings, "Настройки"),
+        (ActionIds.SlimeResetYaw, "Горизонтальный сброс"),
+        (ActionIds.SlimeResetFull, "Полный сброс"),
+        (ActionIds.SlimeResetMounting, "Сброс крепления"),
+        (ActionIds.SlimeTracking, "Трекеры в VRChat"),
     };
 
     public static readonly IReadOnlyList<WidgetKind> All = Build();
@@ -78,6 +84,8 @@ public static class WatchCatalog
             new(BatteryHmd, "Батарея шлема", WidgetGroup.Info, 1, 1),
             new(BatteryLeft, "Батарея левого", WidgetGroup.Info, 1, 1),
             new(BatteryRight, "Батарея правого", WidgetGroup.Info, 1, 1),
+            new(SlimeBatteries, "Трекеры SlimeVR", WidgetGroup.Info, 2, 2),
+            new(SlimeLowest, "Самый разряженный трекер", WidgetGroup.Info, 1, 1),
             new(AddWindow, "Добавить окно", WidgetGroup.Button, 1, 1),
             new(WatchLock, "Замок часов", WidgetGroup.Button, 1, 1),
             new(Selected, "Выбранное окно", WidgetGroup.Button, 2, 2),
