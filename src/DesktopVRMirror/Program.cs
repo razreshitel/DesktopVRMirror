@@ -50,6 +50,12 @@ static class Program
             return Input.ElevatedBridge.RunHelper(args[helper + 1], int.Parse(args[helper + 2]));
         }
 
+        if (args.Contains("--adb-probe"))
+        {
+            Log.Init("adbprobe");
+            return Monitor.AdbBattery.Probe(Path.Combine(Config.Paths.LogDir, "adb-probe.txt"));
+        }
+
         if (args.Contains("--selftest"))
             return SelfTest.Run(Path.Combine(Config.Paths.LogDir, "selftest.txt"));
 
