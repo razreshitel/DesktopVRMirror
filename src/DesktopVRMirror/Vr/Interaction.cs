@@ -618,16 +618,23 @@ sealed class Interaction : IDisposable
         g.Offset = world * VrMath.Invert(ctrl);
         SetAnchorRelative(o, world, devices);
         changed(o);
-        Follow(g.Hand, g.Hit, g.PointLocal, g.NormalLocal, o.S.Width / MathF.Max(g.Width, 0.01f), world, origin);
+        Follow(g.Hand, g.Hit, g.PointLocal, g.NormalLocal, o.S.Width / MathF.Max(g.Width, 0.01f), world, origin, dir);
     }
 
     // cursor follows grabbed target
-    void Follow(int h, Hit start, Vector3 pointLocal, Vector3 normalLocal, float scale, Matrix4x4 world, Vector3 origin)
+    void Follow(int h, Hit start, Vector3 pointLocal, Vector3 normalLocal, float scale, Matrix4x4 world, Vector3 origin, Vector3 dir)
     {
         if (_hits[h] is { } cur && cur.Target != start.Target) return;
         var hit = start;
         hit.Point = Vector3.Transform(pointLocal * scale, world);
         hit.Normal = Vector3.Normalize(Vector3.TransformNormal(normalLocal, world));
+        // back onto the ray
+        var den = Vector3.Dot(dir, hit.Normal);
+        if (MathF.Abs(den) > 0.05f)
+        {
+            var t = Vector3.Dot(hit.Point - origin, hit.Normal) / den;
+            if (t > 0) hit.Point = origin + dir * t;
+        }
         hit.Distance = Vector3.Distance(origin, hit.Point);
         _hits[h] = hit;
     }
@@ -677,7 +684,8 @@ sealed class Interaction : IDisposable
         }
         g.Target.Preview(world, g.Width, devices);
         if (g.Hit is { } gh && g.Target.TryWorld(devices, out var shown))
-            Follow(g.Hand, gh, g.PointLocal, g.NormalLocal, g.Width / MathF.Max(g.StartWidth, 0.01f), shown, hi.Pose.Translation);
+            Follow(g.Hand, gh, g.PointLocal, g.NormalLocal, g.Width / MathF.Max(g.StartWidth, 0.01f), shown, hi.Pose.Translation,
+                -Vector3.Normalize(new Vector3(hi.Pose.M31, hi.Pose.M32, hi.Pose.M33)));
         if (!hi.Grip.Down)
         {
             _move = null;
