@@ -599,19 +599,32 @@ sealed partial class App
     // only game, excludes only windows
     void SetAllClickThrough(bool on)
     {
-        _settings.Value.AllClickThrough = on;
-        var o = _settings.Value.Input;
+        var s = _settings.Value;
+        s.AllClickThrough = on;
+        var o = s.Input;
         if (on && o.BlockGameWhenPointing)
         {
-            _settings.Value.Input = o with { BlockGameWhenPointing = false };
-            if (_interaction != null) _interaction.Options = _settings.Value.Input;
+            s.Input = o with { BlockGameWhenPointing = false };
+            s.BlockRestore = true;
         }
+        else if (!on && s.BlockRestore)
+        {
+            s.Input = o with { BlockGameWhenPointing = true };
+            s.BlockRestore = false;
+        }
+        if (_interaction != null) _interaction.Options = s.Input;
+        Log.Info($"Input only to game {on}, only to windows {s.Input.BlockGameWhenPointing}");
         _settings.MarkDirty();
     }
 
     public void SetInputOptions(InputOptions options) => Post(() =>
     {
-        if (options.BlockGameWhenPointing && !_settings.Value.Input.BlockGameWhenPointing) _settings.Value.AllClickThrough = false;
+        if (options.BlockGameWhenPointing != _settings.Value.Input.BlockGameWhenPointing)
+        {
+            if (options.BlockGameWhenPointing) _settings.Value.AllClickThrough = false;
+            _settings.Value.BlockRestore = false;
+            Log.Info($"Input only to windows {options.BlockGameWhenPointing}");
+        }
         _settings.Value.Input = options;
         if (_interaction != null) _interaction.Options = options;
         _settings.MarkDirty();

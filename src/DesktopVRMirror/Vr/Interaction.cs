@@ -71,6 +71,8 @@ sealed class PressState
     public Vector3 StartPoint;
     public double Time;
     public bool Sent, Dragging;
+    // drag radius, rad
+    public float Lock;
 }
 
 // laser, clicks, grab
@@ -96,7 +98,7 @@ sealed class Interaction : IDisposable
     readonly ILaserTarget?[] _clickTarget = new ILaserTarget?[2];
     readonly Vector2[] _clickUv = new Vector2[2];
     readonly Vector3[] _clickPoint = new Vector3[2];
-    readonly double[] _clickAt = new double[2];
+    readonly double[] _clickAt = new double[2], _clickUpAt = new double[2];
     readonly double _doubleClickSec = GetDoubleClickTime() / 1000.0;
     readonly double[] _lastGrip = new double[2], _lastStick = new double[2], _stickDownAt = new double[2];
     readonly string?[] _lastGripId = new string?[2];
@@ -435,7 +437,7 @@ sealed class Interaction : IDisposable
         var uv = hit.Value.Uv;
         if (hi.Click.Pressed && DoubleClickUv(h, t, hit.Value) is { } first) uv = first;
         // cursor held until drag
-        if (_press[h] is not { Dragging: false } || hi.Click.Pressed) t.Move(uv);
+        if ((_press[h] is not { Dragging: false } && !HoldForDouble(h, t, hit.Value)) || hi.Click.Pressed) t.Move(uv);
 
         Buttons(h, hi, t, hit.Value, uv);
 
@@ -455,6 +457,11 @@ sealed class Interaction : IDisposable
         }
     }
 
+    // still cursor between clicks
+    bool HoldForDouble(int h, ILaserTarget t, Hit hit) =>
+        _press[h] == null && _clickTarget[h] == t && _time - _clickUpAt[h] <= _doubleClickSec
+        && Vector3.Distance(hit.Point, _clickPoint[h]) <= DoubleClickLock * MathF.Max(hit.Distance, 0.05f);
+
     // press point of the first click
     Vector2? DoubleClickUv(int h, ILaserTarget t, Hit hit)
     {
@@ -469,7 +476,14 @@ sealed class Interaction : IDisposable
         var longPress = Options.LongPressRightClick && t is DesktopTarget;
         if (hi.Click.Pressed)
         {
-            _press[h] = new PressState { Target = t, StartUv = uv, LastUv = uv, StartPoint = hit.Point, Time = _time };
+            // second click: wider lock
+            var second = DoubleClickUv(h, t, hit) != null;
+            _press[h] = new PressState
+            {
+                Target = t, StartUv = uv, LastUv = uv, Time = _time,
+                StartPoint = second ? _clickPoint[h] : hit.Point,
+                Lock = second ? DoubleClickLock : ClickLock,
+            };
             if (!longPress)
             {
                 t.Button(MouseButton.Left, true, uv);
@@ -479,7 +493,7 @@ sealed class Interaction : IDisposable
         }
         if (_press[h] is not { } pr) return;
         pr.LastUv = uv;
-        if (!pr.Dragging && Vector3.Distance(hit.Point, pr.StartPoint) > ClickLock * MathF.Max(hit.Distance, 0.05f))
+        if (!pr.Dragging && Vector3.Distance(hit.Point, pr.StartPoint) > pr.Lock * MathF.Max(hit.Distance, 0.05f))
         {
             if (!pr.Sent) t.Button(MouseButton.Left, true, pr.StartUv);
             t.Move(uv);
@@ -496,10 +510,11 @@ sealed class Interaction : IDisposable
             Finish(h, pr, uv);
             _press[h] = null;
             // shaky first click counts
-            _clickTarget[h] = t;
+            _clickTarget[h] = pr.Lock == DoubleClickLock ? null : t;
             _clickUv[h] = pr.StartUv;
             _clickPoint[h] = pr.StartPoint;
             _clickAt[h] = pr.Time;
+            _clickUpAt[h] = _time;
         }
     }
 

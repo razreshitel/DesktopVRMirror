@@ -71,6 +71,8 @@ sealed class Settings
     public string Theme { get; set; } = "midnight";
     public bool AllLocked { get; set; }
     public bool AllClickThrough { get; set; }
+    // only windows, back after only game
+    public bool BlockRestore { get; set; }
     public Dictionary<string, OverlaySettings> Monitors { get; set; } = new();
     public Dictionary<string, WindowOverlaySettings> Windows { get; set; } = new();
 
