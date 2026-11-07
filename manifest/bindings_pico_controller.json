@@ -155,6 +155,9 @@
           "inputs": {
             "click": {
               "output": "/actions/window_grab/in/g_click"
+            },
+            "pull": {
+              "output": "/actions/window_grab/in/g_trigger_pull"
             }
           }
         },
@@ -164,6 +167,9 @@
           "inputs": {
             "click": {
               "output": "/actions/window_grab/in/g_grip"
+            },
+            "pull": {
+              "output": "/actions/window_grab/in/g_grip_pull"
             }
           }
         },
@@ -203,6 +209,9 @@
           "inputs": {
             "click": {
               "output": "/actions/window_grab/in/g_click"
+            },
+            "pull": {
+              "output": "/actions/window_grab/in/g_trigger_pull"
             }
           }
         },
@@ -212,6 +221,9 @@
           "inputs": {
             "click": {
               "output": "/actions/window_grab/in/g_grip"
+            },
+            "pull": {
+              "output": "/actions/window_grab/in/g_grip_pull"
             }
           }
         },

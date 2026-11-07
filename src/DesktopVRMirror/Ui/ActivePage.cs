@@ -133,14 +133,14 @@ public sealed class ActivePage
             var avail = ImGui.GetContentRegionAvail().X;
             var half = (avail - c.M.Gap) / 2f;
             var rowH = c.M.RowH;
-            ActionToggle(c, "##clickAll", ActionIds.ToggleAllClickThrough, "Клик сквозь все окна", "Лазер проходит сквозь окна в игру", s.AllClickThrough, half, rowH);
+            ActionToggle(c, "##clickAll", ActionIds.ToggleAllClickThrough, "Ввод только в игру", "Лазер проходит сквозь окна", s.AllClickThrough, half, rowH);
             ImGui.SameLine(0, c.M.Gap);
             ActionToggle(c, "##grid", ActionIds.ToggleGridView, "Все окна (сетка)", "Все окна перед собой", s.GridView, half, rowH);
 
             var o = s.Input.Options;
             var block = o.BlockGameWhenPointing;
-            if (Widgets.ToggleRow(c, "##blockGame", "Лазер останавливается на окнах", ref block,
-                    "Выключено: курок и стик работают одновременно в окне и в игре", true, 0, rowH))
+            if (Widgets.ToggleRow(c, "##blockGame", "Ввод только в окна", ref block,
+                    "Игра не получает ввод, пока лазер на окне", true, half, rowH))
                 c.Backend.SetInputOptions(o with { BlockGameWhenPointing = block });
         }
         Widgets.EndPanel();

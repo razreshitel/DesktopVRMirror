@@ -29,7 +29,7 @@ public sealed class FakeBackend : IBackend
     public FakeBackend()
     {
         Actions.Register(new ActionInfo(ActionIds.ToggleAllLocked, "Заблокировать все окна", "lock", () => Toggle(0), () => _state.AllLocked));
-        Actions.Register(new ActionInfo(ActionIds.ToggleAllClickThrough, "Клик сквозь все окна", "pointer-off", () => Toggle(1), () => _state.AllClickThrough));
+        Actions.Register(new ActionInfo(ActionIds.ToggleAllClickThrough, "Ввод только в игру", "pointer-off", () => Toggle(1), () => _state.AllClickThrough));
         Actions.Register(new ActionInfo(ActionIds.ToggleGridView, "Все окна", "grid", () => Toggle(2), () => _grid));
         Actions.Register(new ActionInfo(ActionIds.Recenter, "Перецентровать", "target", () => { }));
         foreach (var (id, title, icon) in new[]

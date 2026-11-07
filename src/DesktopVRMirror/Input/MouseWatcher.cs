@@ -2,29 +2,48 @@ using System.Runtime.InteropServices;
 
 namespace DesktopVRMirror.Input;
 
-// physical mouse activity, injected input ignored
+// physical mouse, raw input
 sealed class MouseWatcher : IDisposable
 {
-    const int WH_MOUSE_LL = 14;
-    const uint LLMHF_INJECTED = 0x01, WM_QUIT = 0x0012;
-
-    [StructLayout(LayoutKind.Sequential)]
-    struct MSLLHOOKSTRUCT { public Native.POINT pt; public uint mouseData, flags, time; public IntPtr dwExtraInfo; }
+    const uint WM_INPUT = 0x00FF, WM_QUIT = 0x0012, RIDEV_INPUTSINK = 0x00000100, RID_HEADER = 0x10000005;
+    static readonly IntPtr HWND_MESSAGE = new(-3);
 
     [StructLayout(LayoutKind.Sequential)]
     struct MSG { public IntPtr hwnd; public uint message; public IntPtr wParam, lParam; public uint time; public Native.POINT pt; }
 
-    delegate IntPtr HookProc(int code, IntPtr w, IntPtr l);
+    [StructLayout(LayoutKind.Sequential)]
+    struct RAWINPUTDEVICE { public ushort usUsagePage, usUsage; public uint dwFlags; public IntPtr hwndTarget; }
 
-    [DllImport("user32.dll")] static extern IntPtr SetWindowsHookEx(int id, HookProc proc, IntPtr mod, uint thread);
-    [DllImport("user32.dll")] static extern bool UnhookWindowsHookEx(IntPtr hook);
-    [DllImport("user32.dll")] static extern IntPtr CallNextHookEx(IntPtr hook, int code, IntPtr w, IntPtr l);
+    [StructLayout(LayoutKind.Sequential)]
+    struct RAWINPUTHEADER { public uint dwType, dwSize; public IntPtr hDevice, wParam; }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    struct WNDCLASSEX
+    {
+        public uint cbSize, style;
+        public WndProc lpfnWndProc;
+        public int cbClsExtra, cbWndExtra;
+        public IntPtr hInstance, hIcon, hCursor, hbrBackground;
+        public string? lpszMenuName;
+        public string lpszClassName;
+        public IntPtr hIconSm;
+    }
+
+    delegate IntPtr WndProc(IntPtr hwnd, uint msg, IntPtr w, IntPtr l);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern ushort RegisterClassEx(ref WNDCLASSEX c);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr CreateWindowEx(uint exStyle, string cls, string name, uint style, int x, int y, int w, int h, IntPtr parent, IntPtr menu, IntPtr inst, IntPtr param);
+    [DllImport("user32.dll")] static extern bool DestroyWindow(IntPtr hwnd);
+    [DllImport("user32.dll")] static extern IntPtr DefWindowProc(IntPtr hwnd, uint msg, IntPtr w, IntPtr l);
+    [DllImport("user32.dll", SetLastError = true)] static extern bool RegisterRawInputDevices(RAWINPUTDEVICE[] devices, uint count, uint size);
+    [DllImport("user32.dll")] static extern uint GetRawInputData(IntPtr raw, uint command, out RAWINPUTHEADER data, ref uint size, uint headerSize);
     [DllImport("user32.dll")] static extern int GetMessage(out MSG msg, IntPtr hwnd, uint min, uint max);
+    [DllImport("user32.dll")] static extern IntPtr DispatchMessage(ref MSG msg);
     [DllImport("user32.dll")] static extern bool PostThreadMessage(uint thread, uint msg, IntPtr w, IntPtr l);
     [DllImport("kernel32.dll")] static extern IntPtr GetModuleHandle(string? name);
     [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
 
-    readonly HookProc _proc;
+    readonly WndProc _proc;
     readonly Thread _thread;
     uint _threadId;
     long _last;
@@ -33,32 +52,41 @@ sealed class MouseWatcher : IDisposable
 
     public MouseWatcher()
     {
-        _proc = Hook;
-        _thread = new Thread(Run) { IsBackground = true, Name = "MouseHook" };
+        _proc = Proc;
+        _thread = new Thread(Run) { IsBackground = true, Name = "MouseRawInput" };
         _thread.Start();
     }
 
     void Run()
     {
         _threadId = GetCurrentThreadId();
-        var hook = SetWindowsHookEx(WH_MOUSE_LL, _proc, GetModuleHandle(null), 0);
-        if (hook == IntPtr.Zero)
+        var inst = GetModuleHandle(null);
+        var cls = new WNDCLASSEX { cbSize = (uint)Marshal.SizeOf<WNDCLASSEX>(), lpfnWndProc = _proc, hInstance = inst, lpszClassName = "DesktopVRMirror.MouseRaw" };
+        RegisterClassEx(ref cls);
+        var hwnd = CreateWindowEx(0, cls.lpszClassName, "", 0, 0, 0, 0, 0, HWND_MESSAGE, IntPtr.Zero, inst, IntPtr.Zero);
+        var dev = new[] { new RAWINPUTDEVICE { usUsagePage = 1, usUsage = 2, dwFlags = RIDEV_INPUTSINK, hwndTarget = hwnd } };
+        if (hwnd == IntPtr.Zero || !RegisterRawInputDevices(dev, 1, (uint)Marshal.SizeOf<RAWINPUTDEVICE>()))
         {
-            Log.Warn("Mouse hook failed");
+            Log.Warn($"Mouse raw input failed: {Marshal.GetLastWin32Error()}");
             return;
         }
-        while (GetMessage(out _, IntPtr.Zero, 0, 0) > 0) { }
-        UnhookWindowsHookEx(hook);
+        while (GetMessage(out var msg, IntPtr.Zero, 0, 0) > 0) DispatchMessage(ref msg);
+        DestroyWindow(hwnd);
     }
 
-    IntPtr Hook(int code, IntPtr w, IntPtr l)
+    IntPtr Proc(IntPtr hwnd, uint msg, IntPtr w, IntPtr l)
     {
-        if (code >= 0)
+        if (msg == WM_INPUT)
         {
-            var info = Marshal.PtrToStructure<MSLLHOOKSTRUCT>(l);
-            if ((info.flags & LLMHF_INJECTED) == 0) Interlocked.Exchange(ref _last, Environment.TickCount64);
+            uint size = (uint)Marshal.SizeOf<RAWINPUTHEADER>();
+            // injected input has no device
+            if (GetRawInputData(l, RID_HEADER, out var h, ref size, size) != uint.MaxValue && h.hDevice != IntPtr.Zero)
+            {
+                var now = Environment.TickCount64;
+                if (now - Interlocked.Exchange(ref _last, now) > 5000) Log.Info("Physical mouse active");
+            }
         }
-        return CallNextHookEx(IntPtr.Zero, code, w, l);
+        return DefWindowProc(hwnd, msg, w, l);
     }
 
     public void Dispose()

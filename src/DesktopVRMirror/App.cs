@@ -238,7 +238,7 @@ sealed partial class App : IBackend, IDisposable
         {
             _vrInput = new VrInput();
             _interaction = new Interaction(_vrInput) { Options = _settings.Value.Input, InteractMode = _settings.Value.InteractMode };
-            _interaction.ToggleClickThroughAll += () => { _settings.Value.AllClickThrough = !_settings.Value.AllClickThrough; _settings.MarkDirty(); };
+            _interaction.ToggleClickThroughAll += () => SetAllClickThrough(!_settings.Value.AllClickThrough);
             _interaction.FaceRequested += id => FaceMeNow(id);
             _mouse ??= new MouseWatcher();
             _adminFocus.PhysicalTicks = () => _mouse.LastPhysicalTicks;

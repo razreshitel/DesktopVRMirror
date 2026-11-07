@@ -495,14 +495,11 @@ sealed class Interaction : IDisposable
         {
             Finish(h, pr, uv);
             _press[h] = null;
-            if (!pr.Dragging)
-            {
-                _clickTarget[h] = t;
-                _clickUv[h] = pr.StartUv;
-                _clickPoint[h] = pr.StartPoint;
-                _clickAt[h] = pr.Time;
-            }
-            else _clickTarget[h] = null;
+            // shaky first click counts
+            _clickTarget[h] = t;
+            _clickUv[h] = pr.StartUv;
+            _clickPoint[h] = pr.StartPoint;
+            _clickAt[h] = pr.Time;
         }
     }
 

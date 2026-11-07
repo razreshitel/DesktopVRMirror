@@ -50,7 +50,7 @@ public static class WatchCatalog
         (ActionIds.ResetAll, "Сбросить позиции всех"),
         (ActionIds.ArrangeAll, "Окна перед собой"),
         (ActionIds.ToggleAllLocked, "Заблокировать все"),
-        (ActionIds.ToggleAllClickThrough, "Клик сквозь все"),
+        (ActionIds.ToggleAllClickThrough, "Ввод только в игру"),
         (ActionIds.ToggleInteract, "Режим взаимодействия"),
         (ActionIds.ToggleKeyboard, "Клавиатура"),
         (ActionIds.NextLayout, "Раскладка окон"),

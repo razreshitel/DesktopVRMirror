@@ -29,8 +29,8 @@ sealed partial class App
         Actions.Register(new ActionInfo(ActionIds.ToggleAllLocked, "Заблокировать все окна", "lock",
             () => Post(() => { _settings.Value.AllLocked = !_settings.Value.AllLocked; _settings.MarkDirty(); }),
             () => _settings.Value.AllLocked));
-        Actions.Register(new ActionInfo(ActionIds.ToggleAllClickThrough, "Клик сквозь все окна", "pointer-off",
-            () => Post(() => { _settings.Value.AllClickThrough = !_settings.Value.AllClickThrough; _settings.MarkDirty(); }),
+        Actions.Register(new ActionInfo(ActionIds.ToggleAllClickThrough, "Ввод только в игру", "pointer-off",
+            () => Post(() => SetAllClickThrough(!_settings.Value.AllClickThrough)),
             () => _settings.Value.AllClickThrough));
         Actions.Register(new ActionInfo(ActionIds.ToggleGridView, "Все окна", "grid", () => Post(ToggleGrid), () => _grid));
         Actions.Register(new ActionInfo(ActionIds.Recenter, "Перецентровать", "target", () => Post(Recenter)));
@@ -596,8 +596,22 @@ sealed partial class App
         Changed(overlayId);
     }
 
+    // only game, excludes only windows
+    void SetAllClickThrough(bool on)
+    {
+        _settings.Value.AllClickThrough = on;
+        var o = _settings.Value.Input;
+        if (on && o.BlockGameWhenPointing)
+        {
+            _settings.Value.Input = o with { BlockGameWhenPointing = false };
+            if (_interaction != null) _interaction.Options = _settings.Value.Input;
+        }
+        _settings.MarkDirty();
+    }
+
     public void SetInputOptions(InputOptions options) => Post(() =>
     {
+        if (options.BlockGameWhenPointing && !_settings.Value.Input.BlockGameWhenPointing) _settings.Value.AllClickThrough = false;
         _settings.Value.Input = options;
         if (_interaction != null) _interaction.Options = options;
         _settings.MarkDirty();

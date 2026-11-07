@@ -87,6 +87,16 @@
       "type": "vector2"
     },
     {
+      "name": "/actions/window_grab/in/g_trigger_pull",
+      "type": "vector1",
+      "requirement": "optional"
+    },
+    {
+      "name": "/actions/window_grab/in/g_grip_pull",
+      "type": "vector1",
+      "requirement": "optional"
+    },
+    {
       "name": "/actions/main/in/space_drag",
       "type": "boolean"
     },
@@ -307,7 +317,7 @@
       "/actions/main/in/hk_face_pointed": "Hotkey: turn pointed window to me",
       "/actions/main/in/hk_hide_all": "Hotkey: hide / show all windows",
       "/actions/main/in/hk_interact": "Hotkey: lasers on / off",
-      "/actions/main/in/hk_click_through_all": "Hotkey: click through all windows",
+      "/actions/main/in/hk_click_through_all": "Hotkey: input only to game",
       "/actions/main/in/hk_lock_all": "Hotkey: lock all windows",
       "/actions/main/in/hk_recenter": "Hotkey: recenter windows",
       "/actions/main/in/hk_grid": "Hotkey: all windows grid",
@@ -338,7 +348,9 @@
       "/actions/main/in/hk_slime_full": "Hotkey: SlimeVR full reset (5 s)",
       "/actions/main/in/hk_slime_mounting": "Hotkey: SlimeVR mounting reset",
       "/actions/main/in/hk_slime_pause": "Hotkey: SlimeVR pause tracking",
-      "/actions/main/in/hk_slime_tracking": "Hotkey: SlimeVR trackers to VRChat on / off"
+      "/actions/main/in/hk_slime_tracking": "Hotkey: SlimeVR trackers to VRChat on / off",
+      "/actions/window_grab/in/g_trigger_pull": "Trigger (blocks game)",
+      "/actions/window_grab/in/g_grip_pull": "Grip (blocks game)"
     },
     {
       "language_tag": "ru_RU",
@@ -365,7 +377,7 @@
       "/actions/main/in/hk_face_pointed": "Хоткей: окно под лазером к себе",
       "/actions/main/in/hk_hide_all": "Хоткей: скрыть / показать все окна",
       "/actions/main/in/hk_interact": "Хоткей: лазеры вкл / выкл",
-      "/actions/main/in/hk_click_through_all": "Хоткей: клик сквозь все окна",
+      "/actions/main/in/hk_click_through_all": "Хоткей: ввод только в игру",
       "/actions/main/in/hk_lock_all": "Хоткей: заблокировать все окна",
       "/actions/main/in/hk_recenter": "Хоткей: перецентровать окна",
       "/actions/main/in/hk_grid": "Хоткей: все окна сеткой",
@@ -396,7 +408,9 @@
       "/actions/main/in/hk_slime_full": "Хоткей: SlimeVR полный сброс (5 с)",
       "/actions/main/in/hk_slime_mounting": "Хоткей: SlimeVR сброс крепления",
       "/actions/main/in/hk_slime_pause": "Хоткей: SlimeVR пауза трекинга",
-      "/actions/main/in/hk_slime_tracking": "Хоткей: SlimeVR трекеры в VRChat вкл / выкл"
+      "/actions/main/in/hk_slime_tracking": "Хоткей: SlimeVR трекеры в VRChat вкл / выкл",
+      "/actions/window_grab/in/g_trigger_pull": "Курок (блок для игры)",
+      "/actions/window_grab/in/g_grip_pull": "Захват (блок для игры)"
     }
   ]
 }
