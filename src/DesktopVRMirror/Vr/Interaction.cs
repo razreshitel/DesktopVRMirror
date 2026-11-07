@@ -143,7 +143,10 @@ sealed class Interaction : IDisposable
         // block only the pointing hand
         for (int h = 0; h < 2; h++)
         {
-            _block[h] = _grab?.Hand == h || _move?.Hand == h || (Options.BlockGameWhenPointing && Live(_hits[h]));
+            ref var bi = ref _input.Hands[h];
+            // game hold released first
+            var free = _input.BlockingHand[h] || !(bi.Click.Down || bi.Grip.Down);
+            _block[h] = _grab?.Hand == h || _move?.Hand == h || (Options.BlockGameWhenPointing && Live(_hits[h]) && free);
             // stick centered first
             if (_block[h] && !_input.BlockingHand[h] && _input.Hands[h].Stick.Length() > 0.2f) _block[h] = false;
         }
