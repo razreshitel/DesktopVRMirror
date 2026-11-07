@@ -186,6 +186,12 @@ sealed class OverlayManager : IDisposable
         if (_overlays.TryGetValue(id, out var o)) o.Dirty = true;
     }
 
+    // grabbed: apply this frame
+    public void ApplyNow(string id, Devices devices)
+    {
+        if (_overlays.TryGetValue(id, out var o) && o.Dirty) Apply(o, devices);
+    }
+
     public void MarkAllDirty()
     {
         foreach (var o in _overlays.Values) o.Dirty = true;

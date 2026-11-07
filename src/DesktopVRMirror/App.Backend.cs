@@ -661,7 +661,11 @@ sealed partial class App
             if (!_targets.TryGetValue(o, out var t)) _targets[o] = t = new DesktopTarget(o, () => _settings.Value.Input);
             targets.Add(t);
         }
-        _interaction.Update(dt, _devices, targets, _settings.Value, o => Changed(o.Id));
+        _interaction.Update(dt, _devices, targets, _settings.Value, o =>
+        {
+            Changed(o.Id);
+            _overlays.ApplyNow(o.Id, _devices);
+        });
         if (_vrInput != null)
             foreach (var id in _vrInput.HotkeysPressed)
             {

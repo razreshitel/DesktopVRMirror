@@ -63,7 +63,9 @@ sealed class MoveGrab
     public int Hand;
     public IMovable Target = null!;
     public Matrix4x4 Offset;
-    public float Width;
+    public float Width, StartWidth;
+    public Vector3 PointLocal, NormalLocal;
+    public Hit? Hit;
 }
 
 sealed class PressState
@@ -616,15 +618,18 @@ sealed class Interaction : IDisposable
         g.Offset = world * VrMath.Invert(ctrl);
         SetAnchorRelative(o, world, devices);
         changed(o);
-        // cursor follows window
-        if (_hits[g.Hand] is not { } cur || cur.Target == g.Hit.Target)
-        {
-            var hit = g.Hit;
-            hit.Point = Vector3.Transform(g.PointLocal * (o.S.Width / MathF.Max(g.Width, 0.01f)), world);
-            hit.Normal = Vector3.Normalize(Vector3.TransformNormal(g.NormalLocal, world));
-            hit.Distance = Vector3.Distance(origin, hit.Point);
-            _hits[g.Hand] = hit;
-        }
+        Follow(g.Hand, g.Hit, g.PointLocal, g.NormalLocal, o.S.Width / MathF.Max(g.Width, 0.01f), world, origin);
+    }
+
+    // cursor follows grabbed target
+    void Follow(int h, Hit start, Vector3 pointLocal, Vector3 normalLocal, float scale, Matrix4x4 world, Vector3 origin)
+    {
+        if (_hits[h] is { } cur && cur.Target != start.Target) return;
+        var hit = start;
+        hit.Point = Vector3.Transform(pointLocal * scale, world);
+        hit.Normal = Vector3.Normalize(Vector3.TransformNormal(normalLocal, world));
+        hit.Distance = Vector3.Distance(origin, hit.Point);
+        _hits[h] = hit;
     }
 
     bool TryStartMove(Devices devices)
@@ -632,10 +637,15 @@ sealed class Interaction : IDisposable
         for (int h = 0; h < 2; h++)
         {
             ref var hi = ref _input.Hands[h];
-            if (!hi.Grip.Pressed || _hits[h] is not { Target: IMovable m } || !m.Grabbable) continue;
+            if (!hi.Grip.Pressed || _hits[h] is not { Target: IMovable m } hit || !m.Grabbable) continue;
             if (!m.TryWorld(devices, out var world)) continue;
             SetHover(h, null);
-            _move = new MoveGrab { Hand = h, Target = m, Offset = world * VrMath.Invert(hi.Pose), Width = m.Width };
+            var inv = VrMath.Invert(world);
+            _move = new MoveGrab
+            {
+                Hand = h, Target = m, Offset = world * VrMath.Invert(hi.Pose), Width = m.Width, StartWidth = m.Width,
+                PointLocal = Vector3.Transform(hit.Point, inv), NormalLocal = Vector3.TransformNormal(hit.Normal, inv), Hit = hit,
+            };
             if (Options.Haptics) _input.Haptic((Hand)h, 0.03f, 0.5f);
             return true;
         }
@@ -666,6 +676,8 @@ sealed class Interaction : IDisposable
             }
         }
         g.Target.Preview(world, g.Width, devices);
+        if (g.Hit is { } gh && g.Target.TryWorld(devices, out var shown))
+            Follow(g.Hand, gh, g.PointLocal, g.NormalLocal, g.Width / MathF.Max(g.StartWidth, 0.01f), shown, hi.Pose.Translation);
         if (!hi.Grip.Down)
         {
             _move = null;
