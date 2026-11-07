@@ -42,7 +42,9 @@ sealed class GrabState
     public int Hand;
     public MirrorOverlay Overlay = null!;
     public Matrix4x4 Offset;
-    public Vector3 PointLocal;
+    public Vector3 PointLocal, NormalLocal;
+    public Hit Hit;
+    public float Width;
 }
 
 // UI overlay the grip can move
@@ -569,6 +571,9 @@ sealed class Interaction : IDisposable
                 Overlay = o,
                 Offset = world * VrMath.Invert(hi.Pose),
                 PointLocal = Vector3.Transform(hit.Point, VrMath.Invert(world)),
+                NormalLocal = Vector3.TransformNormal(hit.Normal, VrMath.Invert(world)),
+                Hit = hit,
+                Width = o.S.Width,
             };
             if (Options.Haptics) _input.Haptic((Hand)h, 0.03f, 0.5f);
             Log.Info($"Grab {o.Id} hand {h}");
@@ -611,6 +616,15 @@ sealed class Interaction : IDisposable
         g.Offset = world * VrMath.Invert(ctrl);
         SetAnchorRelative(o, world, devices);
         changed(o);
+        // cursor follows window
+        if (_hits[g.Hand] is not { } cur || cur.Target == g.Hit.Target)
+        {
+            var hit = g.Hit;
+            hit.Point = Vector3.Transform(g.PointLocal * (o.S.Width / MathF.Max(g.Width, 0.01f)), world);
+            hit.Normal = Vector3.Normalize(Vector3.TransformNormal(g.NormalLocal, world));
+            hit.Distance = Vector3.Distance(origin, hit.Point);
+            _hits[g.Hand] = hit;
+        }
     }
 
     bool TryStartMove(Devices devices)
