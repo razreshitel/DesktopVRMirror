@@ -240,7 +240,7 @@ public sealed class WatchRenderer
     }
 
     // label top-left, value centered, sub bottom-left
-    static void StatTile(Frame f, Vector2 min, Vector2 max, string label, string value, Vector4 valueCol, string? sub)
+    static void StatTile(Frame f, Vector2 min, Vector2 max, string label, string value, Vector4 valueCol, string? sub, bool bolt = false)
     {
         Tile(f, min, max);
         var pad = f.Cell * 0.09f;
@@ -251,6 +251,7 @@ public sealed class WatchRenderer
         var big = Fit(f.Fonts.Bold, MathF.Min(h * 0.42f, f.Cell * 0.5f), w, value, f.Cell * 0.12f);
         var center = new Vector2((min.X + max.X) / 2f, min.Y + h * 0.52f);
         Centered(f.Fonts.Bold, big, center, valueCol, value);
+        if (bolt) Bolt(f, new Vector2(center.X - Measure(f.Fonts.Bold, big, value).X / 2f - big * 0.4f, center.Y), big * 0.6f, valueCol);
         if (sub != null)
         {
             var s = Fit(f.Fonts.Regular, small, w, sub, f.Cell * 0.09f);
@@ -553,6 +554,13 @@ public sealed class WatchRenderer
 
     static BatteryInfo? Battery(Frame f, BatteryDevice d) => f.State.Batteries.FirstOrDefault(b => b.Device == d);
 
+    // charging mark
+    static void Bolt(Frame f, Vector2 center, float size, Vector4 col)
+    {
+        if (f.Fonts.HasIcons) Centered(f.Fonts.Icons, size, center, col, "\uE945");
+        else Centered(f.Fonts.Bold, size, center, col, "+");
+    }
+
     static void DrawBattery(Frame f, Vector2 min, Vector2 max, BatteryDevice device, string fallbackName)
     {
         var b = Battery(f, device);
@@ -563,7 +571,7 @@ public sealed class WatchRenderer
             return;
         }
         var col = BatteryColor(f, b.Percent);
-        StatTile(f, min, max, name, $"{b.Percent * 100f:0}%", col, b.Charging ? "заряжается" : null);
+        StatTile(f, min, max, name, $"{b.Percent * 100f:0}%", col, b.Charging ? "заряжается" : null, b.Charging);
         var pad = f.Cell * 0.09f;
         var barH = f.Cell * 0.05f;
         var yTop = max.Y - pad * 0.8f - barH;
@@ -589,16 +597,18 @@ public sealed class WatchRenderer
         {
             var b = Battery(f, device);
             var col = b == null ? f.T.TextMuted : BatteryColor(f, b.Percent);
-            var pctText = b == null ? "нет" : $"{b.Percent * 100f:0}%" + (b.Charging ? " +" : "");
+            var pctText = b == null ? "нет" : $"{b.Percent * 100f:0}%";
             var pctW = Measure(f.Fonts.Bold, size, pctText).X;
+            var boltW = b is { Charging: true } ? size * 1.1f : 0f;
             if (w.W >= 2)
             {
                 var textY = y + (rowH - size) / 2f;
                 Text(f.Fonts.Regular, size, new Vector2(min.X + pad, textY), f.T.TextMuted, name);
                 Text(f.Fonts.Bold, size, new Vector2(max.X - pad - pctW, textY), col, pctText);
+                if (boltW > 0) Bolt(f, new Vector2(max.X - pad - pctW - size * 0.55f, textY + size / 2f), size * 0.9f, col);
                 var nameW = Measure(f.Fonts.Regular, size, "Правый").X + pad;
                 var barH = MathF.Max(3f, rowH * 0.22f);
-                Bar(f, new Vector2(min.X + pad + nameW, y + (rowH - barH) / 2f), new Vector2(max.X - pad - pctW - pad * 0.6f, y + (rowH + barH) / 2f),
+                Bar(f, new Vector2(min.X + pad + nameW, y + (rowH - barH) / 2f), new Vector2(max.X - pad - pctW - boltW - pad * 0.6f, y + (rowH + barH) / 2f),
                     b?.Percent ?? 0, col == f.T.Text ? f.T.Good : col);
             }
             else
@@ -606,6 +616,7 @@ public sealed class WatchRenderer
                 var textY = y + rowH * 0.08f;
                 Text(f.Fonts.Regular, size, new Vector2(min.X + pad, textY), f.T.TextMuted, name);
                 Text(f.Fonts.Bold, size, new Vector2(max.X - pad - pctW, textY), col, pctText);
+                if (boltW > 0) Bolt(f, new Vector2(max.X - pad - pctW - size * 0.55f, textY + size / 2f), size * 0.9f, col);
                 var barH = MathF.Max(2f, rowH * 0.14f);
                 var barY = y + rowH - barH - rowH * 0.12f;
                 Bar(f, new Vector2(min.X + pad, barY), new Vector2(min.X + pad + innerW, barY + barH), b?.Percent ?? 0, col == f.T.Text ? f.T.Good : col);

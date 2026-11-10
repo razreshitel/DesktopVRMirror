@@ -14,6 +14,10 @@ sealed class PicoLogBattery
 
     long _pos = -1;
     DateTime _at;
+    // HMD trend: rising = charging
+    float _hmdPrev = -1;
+    bool _hmdCharging;
+    DateTime _hmdAt;
     IReadOnlyList<BatteryInfo> _last = Array.Empty<BatteryInfo>();
 
     public bool Available => File.Exists(LogPath);
@@ -39,16 +43,19 @@ sealed class PicoLogBattery
         var n = fs.Read(buf, 0, buf.Length);
         _pos += n;
         var text = Encoding.UTF8.GetString(buf, 0, n);
-        var i = text.LastIndexOf(Marker, StringComparison.Ordinal);
-        if (i < 0) return;
-        var line = text[i..];
-        var nl = line.IndexOf('\n');
-        if (nl > 0) line = line[..nl];
-        Parse(line);
+        // every event, for the trend
+        for (var i = text.IndexOf(Marker, StringComparison.Ordinal); i >= 0; i = text.IndexOf(Marker, i + Marker.Length, StringComparison.Ordinal))
+        {
+            var ls = text.LastIndexOf('\n', i) + 1;
+            var nl = text.IndexOf('\n', i);
+            Parse(text[ls..(nl < 0 ? text.Length : nl)]);
+        }
     }
 
     void Parse(string line)
     {
+        var stamp = line.Length > 25 && line[0] == '[' && DateTime.TryParse(line[1..24], System.Globalization.CultureInfo.InvariantCulture,
+            System.Globalization.DateTimeStyles.None, out var ts) ? ts : DateTime.Now;
         var j = line.IndexOf("json_str=", StringComparison.Ordinal);
         if (j < 0) return;
         var start = line.IndexOf('{', j);
@@ -75,7 +82,18 @@ sealed class PicoLogBattery
                 "kDeviceTypeHandController" when side == "kSideRight" => (BatteryDevice.RightController, "Правый"),
                 _ => (BatteryDevice.Tracker, "Трекер"),
             };
-            list.Add(new BatteryInfo(dev, name, pct, false, BatterySource.PicoLog, DateTime.Now));
+            var charging = false;
+            if (dev == BatteryDevice.Hmd)
+            {
+                // gap resets the trend
+                if (_hmdPrev < 0 || stamp - _hmdAt > TimeSpan.FromSeconds(120)) _hmdCharging = false;
+                else if (pct > _hmdPrev) _hmdCharging = true;
+                else if (pct < _hmdPrev) _hmdCharging = false;
+                _hmdPrev = pct;
+                _hmdAt = stamp;
+                charging = _hmdCharging;
+            }
+            list.Add(new BatteryInfo(dev, name, pct, charging, BatterySource.PicoLog, DateTime.Now));
         }
         _last = list;
         _at = DateTime.Now;
