@@ -517,7 +517,8 @@ sealed class Interaction : IDisposable
             Finish(h, pr, uv);
             _press[h] = null;
             // shaky first click counts
-            _clickTarget[h] = pr.Lock == DoubleClickLock ? null : t;
+            // keyboard: no double snap
+            _clickTarget[h] = pr.Lock == DoubleClickLock || t is KeyboardOverlay ? null : t;
             _clickUv[h] = pr.StartUv;
             _clickPoint[h] = pr.StartPoint;
             _clickAt[h] = pr.Time;
