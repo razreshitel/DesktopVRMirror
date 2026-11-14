@@ -173,7 +173,6 @@ sealed partial class App : IBackend, IDisposable
                     _dashboard?.Update(this);
                     _perf.Mark("dashboard", _clock.Elapsed.TotalMilliseconds);
                 }
-                UpdateHiddenAudio();
 
                 RenderWindow();
                 _perf.Mark("window", _clock.Elapsed.TotalMilliseconds);
@@ -434,7 +433,6 @@ sealed partial class App : IBackend, IDisposable
         _slime.Dispose();
         Stop();
         _thread?.Join(3000);
-        _muter.Dispose();
     }
 }
 
