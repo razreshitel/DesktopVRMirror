@@ -84,7 +84,7 @@ sealed class Interaction : IDisposable
 {
     const float NearGrab = 0.10f, AttachDistance = 0.15f, DeadZone = 0.15f;
     // extra turn ramp, m
-    const float TurnNear = 0.5f, TurnFar = 2.5f;
+    const float TurnNear = 0.5f, TurnFar = 2.5f, TurnExtra = 0.5f;
     const double DoubleTap = 0.4, LongPress = 0.8, StickHold = 1.0;
     // click lock radius, rad
     const float ClickLock = 0.0175f;
@@ -626,10 +626,10 @@ sealed class Interaction : IDisposable
         Follow(g.Hand, g.Hit, g.PointLocal, g.NormalLocal, o.S.Width / MathF.Max(g.Width, 0.01f), world, origin, dir);
     }
 
-    // far screens turn up to 2x
+    // far screens turn up to 1.5x
     internal static Matrix4x4 ExtraTurn(Matrix4x4 world, Matrix4x4 prev, Matrix4x4 ctrl)
     {
-        var k = Math.Clamp((Vector3.Distance(world.Translation, ctrl.Translation) - TurnNear) / (TurnFar - TurnNear), 0f, 1f);
+        var k = TurnExtra * Math.Clamp((Vector3.Distance(world.Translation, ctrl.Translation) - TurnNear) / (TurnFar - TurnNear), 0f, 1f);
         if (k <= 0) return world;
         var d = Quaternion.Concatenate(Quaternion.Inverse(Rot(prev)), Rot(ctrl));
         var t = world.Translation;

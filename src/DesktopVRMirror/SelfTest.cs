@@ -100,7 +100,7 @@ static class SelfTest
             && !Interaction.InGaze(head, Ahead(40), 60) && !Interaction.InGaze(head, Ahead(180), 60));
 
         // grab turn by distance
-        foreach (var (z, want) in new[] { (0.3f, 10f), (1.5f, 15f), (3f, 20f) })
+        foreach (var (z, want) in new[] { (0.3f, 10f), (1.5f, 12.5f), (3f, 15f) })
         {
             var s0 = Matrix4x4.CreateTranslation(0, 0, -z);
             var c0 = Matrix4x4.CreateTranslation(0.1f, 0, 0);
