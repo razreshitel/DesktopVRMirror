@@ -66,7 +66,33 @@ static class UiPreview
         using var rtv = dev.Device.CreateRenderTargetView(tex);
         surface.Post(new UiMouseMove(width / 2f, height / 2f));
         for (int i = 0; i < frames; i++) surface.Render(backend, rtv, width, height);
+        // tests: DVRM_UI_INPUT="m x y;d;u;f n;s file.png"
+        foreach (var step in (Environment.GetEnvironmentVariable("DVRM_UI_INPUT") ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var a = step.Split(' ', 2);
+            var n = 1;
+            if (a[0] == "m")
+            {
+                var xy = a[1].Split(' ');
+                surface.Post(new UiMouseMove(float.Parse(xy[0]), float.Parse(xy[1])));
+            }
+            else if (a[0] is "d" or "u") surface.Post(new UiMouseButton(0, a[0] == "d"));
+            else if (a[0] == "f") n = int.Parse(a[1]);
+            else if (a[0] == "s")
+            {
+                Save(dev, tex, desc, a[1]);
+                continue;
+            }
+            for (int i = 0; i < n; i++) surface.Render(backend, rtv, width, height);
+        }
+        for (int i = 0; i < 2; i++) surface.Render(backend, rtv, width, height);
+        Save(dev, tex, desc, path);
+        return 0;
+    }
 
+    static void Save(D3DDevice dev, ID3D11Texture2D tex, Texture2DDescription desc, string path)
+    {
+        var (width, height) = ((int)desc.Width, (int)desc.Height);
         desc.BindFlags = BindFlags.None;
         desc.Usage = ResourceUsage.Staging;
         desc.CPUAccessFlags = CpuAccessFlags.Read;
@@ -87,6 +113,5 @@ static class UiPreview
             bmp.Save(path, ImageFormat.Png);
         }
         finally { dev.Context.Unmap(staging, 0); }
-        return 0;
     }
 }

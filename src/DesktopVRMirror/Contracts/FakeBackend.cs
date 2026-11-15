@@ -101,6 +101,18 @@ public sealed class FakeBackend : IBackend
         }
     }
 
+    public void SetOverlayListOrder(IReadOnlyList<string> overlayIds)
+    {
+        lock (_lock)
+        {
+            var pos = overlayIds.ToList();
+            var old = _overlays.OrderBy(kv => pos.IndexOf(kv.Key) is var i && i >= 0 ? i : int.MaxValue).ToList();
+            _overlays.Clear();
+            foreach (var (k, v) in old) _overlays[k] = v;
+            Rebuild();
+        }
+    }
+
     public void UpdateOverlay(OverlayPatch p)
     {
         lock (_lock)

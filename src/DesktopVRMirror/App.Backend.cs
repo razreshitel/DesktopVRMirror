@@ -285,6 +285,13 @@ sealed partial class App
 
     public void RemoveOverlay(string overlayId) => Post(() => RemoveOverlayNow(overlayId));
 
+    public void SetOverlayListOrder(IReadOnlyList<string> overlayIds) => Post(() =>
+    {
+        for (var i = 0; i < overlayIds.Count; i++)
+            if (Find(overlayIds[i]) is { } os) os.MenuOrder = i + 1;
+        _settings.MarkDirty();
+    });
+
     void RemoveOverlayNow(string overlayId)
     {
         if (overlayId.StartsWith("win:"))
@@ -808,6 +815,10 @@ sealed partial class App
             views.Add(View(OverlayManager.WindowOverlayId(key), bound?.Info.Title ?? ws.Title, SourceKind.Window,
                 bound?.Info.Id ?? "", ws, bound?.Info.Width ?? 0, bound?.Info.Height ?? 0, bound != null, now));
         }
+        // menu order, unset last
+        views = views.Select((v, i) => (v, i))
+            .OrderBy(x => MenuOrderOf(s, x.v.Id) is var m && m > 0 ? m : long.MaxValue).ThenBy(x => x.i)
+            .Select(x => x.v).ToList();
         var slime = _slime.Status;
         if (_vr.Running) CheckSlimeBatteries(slime, s.Monitor);
         var vr = _vr.Running
@@ -845,7 +856,11 @@ sealed partial class App
         };
     }
 
-    OverlayView View(string id, string title, SourceKind kind, string sourceId, OverlaySettings os, int srcW, int srcH, bool available, long now)
+    static long MenuOrderOf(Settings s, string id) =>
+        id.StartsWith("win:") ? s.Windows.GetValueOrDefault(id[4..])?.MenuOrder ?? 0
+        : id.StartsWith("mon:") ? s.Monitors.GetValueOrDefault(id[4..])?.MenuOrder ?? 0 : 0;
+
+    OverlayView View(string id,string title, SourceKind kind, string sourceId, OverlaySettings os, int srcW, int srcH, bool available, long now)
     {
         var live = _overlays?.Get(id);
         float fps = 0;

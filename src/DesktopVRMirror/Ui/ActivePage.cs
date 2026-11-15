@@ -174,11 +174,14 @@ public sealed class ActivePage
         DrawWatchRow(c, rowH, goWatch);
         if (s.Overlays.Count == 0) Widgets.Small(c, "Пока ничего нет");
 
-        foreach (var o in s.Overlays)
+        var items = OrderedForDrag(s.Overlays);
+        var step = rowH * 0.5f + ImGui.GetStyle().ItemSpacing.Y;
+        foreach (var o in items)
         {
             ImGui.PushID(o.Id);
             var avail = ImGui.GetContentRegionAvail().X;
-            if (Widgets.RowBegin(c, _selOverlay == o.Id, true, rowH, out var start, out var after)) _selOverlay = o.Id;
+            if (Widgets.RowBegin(c, _selOverlay == o.Id || _dragId == o.Id, true, rowH, out var start, out var after)) _selOverlay = o.Id;
+            DragRow(o.Id, items, step);
             string? badge = null;
             Vector4? badgeCol = null;
             if (!o.SourceAvailable)
@@ -200,10 +203,50 @@ public sealed class ActivePage
             Widgets.EndOverlap(after);
             ImGui.PopID();
         }
+        if (_dragId != null && !ImGui.IsMouseDown(ImGuiMouseButton.Left))
+        {
+            c.Backend.SetOverlayListOrder(_dragOrder!);
+            _dragId = null;
+            _settleUntil = Environment.TickCount64 + 1000;
+        }
 
         Widgets.Space(c, 0.5f);
         if (Widgets.BigButton(c, "Добавить", c.IsDashboard ? 220 : 170, accent: true)) goAdd();
         Widgets.EndPanel();
+    }
+
+    string? _dragId;
+    List<string>? _dragOrder;
+    long _settleUntil;
+
+    // local order until backend catches up
+    List<OverlayView> OrderedForDrag(IReadOnlyList<OverlayView> list)
+    {
+        if (_dragOrder == null) return list.ToList();
+        if (_dragId == null && (Environment.TickCount64 > _settleUntil || list.Select(o => o.Id).SequenceEqual(_dragOrder)))
+        {
+            _dragOrder = null;
+            return list.ToList();
+        }
+        var order = _dragOrder;
+        return list.OrderBy(o => order.IndexOf(o.Id) is var i && i >= 0 ? i : int.MaxValue).ToList();
+    }
+
+    // held row follows the cursor
+    void DragRow(string id, List<OverlayView> items, float step)
+    {
+        if (!ImGui.IsItemActive()) return;
+        if (_dragId == null && ImGui.IsMouseDragging(ImGuiMouseButton.Left))
+        {
+            _dragId = id;
+            _dragOrder = items.Select(o => o.Id).ToList();
+        }
+        if (_dragId != id || _dragOrder == null) return;
+        var y = ImGui.GetIO().MousePos.Y;
+        var at = _dragOrder.IndexOf(id);
+        var to = y < ImGui.GetItemRectMin().Y - step ? at - 1 : y > ImGui.GetItemRectMax().Y + step ? at + 1 : at;
+        if (at < 0 || to == at || to < 0 || to >= _dragOrder.Count) return;
+        (_dragOrder[at], _dragOrder[to]) = (_dragOrder[to], _dragOrder[at]);
     }
 
     // link to watch tab

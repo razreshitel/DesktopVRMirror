@@ -50,6 +50,9 @@ public interface IBackend
 
     void UpdateOverlay(OverlayPatch patch);
 
+    // menu order only, not VR
+    void SetOverlayListOrder(IReadOnlyList<string> overlayIds);
+
     // mirror to the other hand
     void SwapHand(string overlayId);
 

@@ -23,6 +23,9 @@ class OverlaySettings
     // stacking, higher is on top
     public long Order { get; set; }
 
+    // menu position, 0 unset
+    public long MenuOrder { get; set; }
+
     // in the active list but not shown
     public bool Hidden { get; set; }
 
