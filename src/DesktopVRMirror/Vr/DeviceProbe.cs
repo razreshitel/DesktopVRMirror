@@ -8,6 +8,7 @@ static class DeviceProbe
     // read-only device dump
     public static string Run()
     {
+        if (!OpenVrRuntime.CanConnect(out var why)) return why;
         var err = EVRInitError.None;
         OpenVR.Init(ref err, EVRApplicationType.VRApplication_Background);
         if (err != EVRInitError.None) return $"OpenVR init: {err}";
