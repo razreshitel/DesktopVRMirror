@@ -41,7 +41,7 @@ sealed class GrabState
 {
     public int Hand;
     public MirrorOverlay Overlay = null!;
-    public Matrix4x4 Offset;
+    public Matrix4x4 Offset, LastCtrl;
     public Vector3 PointLocal, NormalLocal;
     public Hit Hit;
     public float Width;
@@ -83,6 +83,8 @@ sealed class PressState
 sealed class Interaction : IDisposable
 {
     const float NearGrab = 0.10f, AttachDistance = 0.15f, DeadZone = 0.15f;
+    // extra turn ramp, m
+    const float TurnNear = 0.5f, TurnFar = 2.5f;
     const double DoubleTap = 0.4, LongPress = 0.8, StickHold = 1.0;
     // click lock radius, rad
     const float ClickLock = 0.0175f;
@@ -573,6 +575,7 @@ sealed class Interaction : IDisposable
                 Hand = h,
                 Overlay = o,
                 Offset = world * VrMath.Invert(hi.Pose),
+                LastCtrl = hi.Pose,
                 PointLocal = Vector3.Transform(hit.Point, VrMath.Invert(world)),
                 NormalLocal = Vector3.TransformNormal(hit.Normal, VrMath.Invert(world)),
                 Hit = hit,
@@ -597,7 +600,8 @@ sealed class Interaction : IDisposable
         }
 
         var ctrl = hi.Pose;
-        var world = g.Offset * ctrl;
+        var world = ExtraTurn(g.Offset * ctrl, g.LastCtrl, ctrl);
+        g.LastCtrl = ctrl;
         var origin = ctrl.Translation;
         var dir = -Vector3.Normalize(new Vector3(ctrl.M31, ctrl.M32, ctrl.M33));
         var v = Curve(hi.Stick.Y);
@@ -620,6 +624,25 @@ sealed class Interaction : IDisposable
         SetAnchorRelative(o, world, devices);
         changed(o);
         Follow(g.Hand, g.Hit, g.PointLocal, g.NormalLocal, o.S.Width / MathF.Max(g.Width, 0.01f), world, origin, dir);
+    }
+
+    // far screens turn up to 2x
+    internal static Matrix4x4 ExtraTurn(Matrix4x4 world, Matrix4x4 prev, Matrix4x4 ctrl)
+    {
+        var k = Math.Clamp((Vector3.Distance(world.Translation, ctrl.Translation) - TurnNear) / (TurnFar - TurnNear), 0f, 1f);
+        if (k <= 0) return world;
+        var d = Quaternion.Concatenate(Quaternion.Inverse(Rot(prev)), Rot(ctrl));
+        var t = world.Translation;
+        world.Translation = Vector3.Zero;
+        world *= Matrix4x4.CreateFromQuaternion(Quaternion.Slerp(Quaternion.Identity, d, k));
+        world.Translation = t;
+        return world;
+    }
+
+    static Quaternion Rot(Matrix4x4 m)
+    {
+        m.Translation = Vector3.Zero;
+        return Quaternion.Normalize(Quaternion.CreateFromRotationMatrix(m));
     }
 
     // cursor follows grabbed target

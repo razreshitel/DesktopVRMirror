@@ -99,6 +99,18 @@ static class SelfTest
         Check("gaze cone", Interaction.InGaze(head, Ahead(0), 60) && Interaction.InGaze(head, Ahead(25), 60)
             && !Interaction.InGaze(head, Ahead(40), 60) && !Interaction.InGaze(head, Ahead(180), 60));
 
+        // grab turn by distance
+        foreach (var (z, want) in new[] { (0.3f, 10f), (1.5f, 15f), (3f, 20f) })
+        {
+            var s0 = Matrix4x4.CreateTranslation(0, 0, -z);
+            var c0 = Matrix4x4.CreateTranslation(0.1f, 0, 0);
+            var c1 = Matrix4x4.CreateRotationY(10f * MathF.PI / 180f) * c0;
+            var rigid = s0 * VrMath.Invert(c0) * c1;
+            var s1 = Interaction.ExtraTurn(rigid, c0, c1);
+            var deg = MathF.Acos(Math.Clamp(Vector3.Dot(new Vector3(s1.M31, s1.M32, s1.M33), Vector3.UnitZ), -1f, 1f)) * 180f / MathF.PI;
+            Check($"grab turn {z}m {deg:F1} deg", MathF.Abs(deg - want) < 0.2f && Near(s1.Translation, rigid.Translation, 1e-4f));
+        }
+
         // watch grid grows from top-left
         foreach (var hand in new[] { AnchorKind.LeftHand, AnchorKind.RightHand })
         {
