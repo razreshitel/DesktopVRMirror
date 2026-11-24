@@ -121,6 +121,8 @@ sealed partial class App
     {
         var game = IsGame(f.Window);
         _focusIsEdit = f.IsEdit && !game;
+        if (_autoShown && _keyboard is { Visible: true })
+            Log.Info($"Keyboard focus: {f.Kind} edit={_focusIsEdit} in {Capture.WindowSource.Describe(f.Window)}");
         var mode = _settings.Value.Keyboard.AutoShow;
         if (_focusIsEdit && (mode == KeyboardAutoShow.Always || (mode == KeyboardAutoShow.AfterVrClick && f.FromVrClick)))
         {
@@ -132,7 +134,12 @@ sealed partial class App
             _shownFor = f.Window;
             _leftFieldAt = 0;
         }
-        else if (f.IsEdit || f.ListLike) _leftFieldAt = 0;
+        else if (f.IsEdit || f.ListLike)
+        {
+            // field in another window
+            if (_focusIsEdit) _shownFor = f.Window;
+            _leftFieldAt = 0;
+        }
         else if (_leftFieldAt == 0) _leftFieldAt = Environment.TickCount64;
     }
 
@@ -151,13 +158,15 @@ sealed partial class App
         }
         // last active non-game window
         var fg = Native.GetForegroundWindow();
-        // auto-shown: hide on window switch or after leaving the field for 1 s
+        // auto-shown: hide 1 s after leaving the field or window
         if (_autoShown && _keyboard.Visible && _settings.Value.Keyboard.AutoHide)
         {
             var switched = fg != IntPtr.Zero && fg != _shownFor && !IsGame(fg);
-            var left = _leftFieldAt != 0 && Environment.TickCount64 - _leftFieldAt > 1000;
-            if (switched || left)
+            // focus event lags the switch
+            if (switched && _leftFieldAt == 0) _leftFieldAt = Environment.TickCount64;
+            if (_leftFieldAt != 0 && Environment.TickCount64 - _leftFieldAt > 1000)
             {
+                Log.Info("Keyboard auto-hidden: " + (switched ? "switched to " + Capture.WindowSource.Describe(fg) : "left the field"));
                 _keyboard.Hide();
                 _autoShown = false;
                 _leftFieldAt = 0;

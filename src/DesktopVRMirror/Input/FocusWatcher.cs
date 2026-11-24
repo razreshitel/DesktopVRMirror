@@ -9,7 +9,7 @@ namespace DesktopVRMirror.Input;
 sealed class FocusWatcher : IDisposable
 {
     // ListLike: autocomplete lists and menus near a field
-    public sealed record FocusInfo(bool IsEdit, IntPtr Window, string Title, bool FromVrClick, bool ListLike);
+    public sealed record FocusInfo(bool IsEdit, IntPtr Window, string Title, bool FromVrClick, bool ListLike, string Kind);
 
     UIA3Automation? _automation;
     FlaUI.Core.EventHandlers.FocusChangedEventHandlerBase? _handler;
@@ -51,7 +51,7 @@ sealed class FocusWatcher : IDisposable
             var listLike = ct is ControlType.ListItem or ControlType.List or ControlType.MenuItem or ControlType.Menu or ControlType.DataItem;
             // consoles expose a read-only Document
             var edit = IsEdit(e) || (InputInjector.IsConsole(fg) && e.Properties.IsKeyboardFocusable.ValueOrDefault);
-            Changed?.Invoke(new FocusInfo(edit, fg, title, fromVr, listLike));
+            Changed?.Invoke(new FocusInfo(edit, fg, title, fromVr, listLike, ct.ToString()));
         }
         catch
         {

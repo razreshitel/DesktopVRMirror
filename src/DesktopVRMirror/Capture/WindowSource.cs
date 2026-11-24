@@ -54,6 +54,18 @@ static class WindowSource
 
     public static void ProcessIdOf(IntPtr hwnd, out uint pid) => GetWindowThreadProcessId(hwnd, out pid);
 
+    // log label
+    public static string Describe(IntPtr hwnd)
+    {
+        GetWindowThreadProcessId(hwnd, out var pid);
+        var cls = new StringBuilder(256);
+        GetClassName(hwnd, cls, cls.Capacity);
+        string name;
+        try { using var p = Process.GetProcessById((int)pid); name = p.ProcessName; }
+        catch { name = pid.ToString(); }
+        return $"{name} {cls} '{TitleOf(hwnd)}'";
+    }
+
     public static List<Window> Enumerate()
     {
         var list = new List<Window>();
