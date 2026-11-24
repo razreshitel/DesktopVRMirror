@@ -19,8 +19,6 @@ sealed partial class App
     IntPtr _kbTarget;
     string? _kbTargetTitle;
     bool _focusIsEdit, _autoShown, _targetIsGame, _kbHiddenByAll;
-    IntPtr _shownFor;
-    long _leftFieldAt;
     readonly Dictionary<string, long> _held = new();
     readonly VrcOsc _osc = new();
     string _draft = "";
@@ -131,16 +129,14 @@ sealed partial class App
                 _keyboard.Show(_devices, WindowInView());
                 _autoShown = true;
             }
-            _shownFor = f.Window;
-            _leftFieldAt = 0;
         }
-        else if (f.IsEdit || f.ListLike)
+        // focus left the field
+        else if (!f.IsEdit && !f.ListLike && _autoShown && _keyboard is { Visible: true } && _settings.Value.Keyboard.AutoHide)
         {
-            // field in another window
-            if (_focusIsEdit) _shownFor = f.Window;
-            _leftFieldAt = 0;
+            Log.Info("Keyboard auto-hidden");
+            _keyboard.Hide();
+            _autoShown = false;
         }
-        else if (_leftFieldAt == 0) _leftFieldAt = Environment.TickCount64;
     }
 
     float _kbDt;
@@ -158,20 +154,6 @@ sealed partial class App
         }
         // last active non-game window
         var fg = Native.GetForegroundWindow();
-        // auto-shown: hide 1 s after leaving the field or window
-        if (_autoShown && _keyboard.Visible && _settings.Value.Keyboard.AutoHide)
-        {
-            var switched = fg != IntPtr.Zero && fg != _shownFor && !IsGame(fg);
-            // focus event lags the switch
-            if (switched && _leftFieldAt == 0) _leftFieldAt = Environment.TickCount64;
-            if (_leftFieldAt != 0 && Environment.TickCount64 - _leftFieldAt > 1000)
-            {
-                Log.Info("Keyboard auto-hidden: " + (switched ? "switched to " + Capture.WindowSource.Describe(fg) : "left the field"));
-                _keyboard.Hide();
-                _autoShown = false;
-                _leftFieldAt = 0;
-            }
-        }
         if (fg != IntPtr.Zero && fg != _kbTarget && !IsGame(fg))
         {
             _kbTarget = fg;
