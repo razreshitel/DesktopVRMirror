@@ -9,14 +9,18 @@ namespace DesktopVRMirror.Input;
 sealed class FocusWatcher : IDisposable
 {
     // ListLike: autocomplete lists and menus near a field
-    public sealed record FocusInfo(bool IsEdit, IntPtr Window, string Title, bool FromVrClick, bool ListLike, string Kind);
+    public sealed record FocusInfo(bool IsEdit, IntPtr Window, string Title, bool FromVrClick, bool ListLike, string Kind, bool Recheck = false);
 
     UIA3Automation? _automation;
     FlaUI.Core.EventHandlers.FocusChangedEventHandlerBase? _handler;
     readonly Thread _thread;
     readonly ManualResetEventSlim _stop = new();
+    readonly AutoResetEvent _recheck = new(false);
 
     public event Action<FocusInfo>? Changed;
+
+    // report current focus again
+    public void Recheck() => _recheck.Set();
 
     public FocusWatcher()
     {
@@ -32,7 +36,12 @@ sealed class FocusWatcher : IDisposable
             _automation = new UIA3Automation();
             _handler = _automation.RegisterFocusChangedEvent(OnFocus);
             Log.Info("UIA focus watcher ready");
-            _stop.Wait();
+            var waits = new WaitHandle[] { _stop.WaitHandle, _recheck };
+            while (WaitHandle.WaitAny(waits) == 1)
+            {
+                try { if (_automation.FocusedElement() is { } e) OnFocus(e, true); }
+                catch { }
+            }
         }
         catch (Exception ex)
         {
@@ -40,7 +49,9 @@ sealed class FocusWatcher : IDisposable
         }
     }
 
-    void OnFocus(AutomationElement e)
+    void OnFocus(AutomationElement e) => OnFocus(e, false);
+
+    void OnFocus(AutomationElement e, bool recheck)
     {
         try
         {
@@ -51,7 +62,7 @@ sealed class FocusWatcher : IDisposable
             var listLike = ct is ControlType.ListItem or ControlType.List or ControlType.MenuItem or ControlType.Menu or ControlType.DataItem;
             // consoles expose a read-only Document
             var edit = IsEdit(e) || (InputInjector.IsConsole(fg) && e.Properties.IsKeyboardFocusable.ValueOrDefault);
-            Changed?.Invoke(new FocusInfo(edit, fg, title, fromVr, listLike, ct.ToString()));
+            Changed?.Invoke(new FocusInfo(edit, fg, title, fromVr, listLike, ct.ToString(), recheck));
         }
         catch
         {

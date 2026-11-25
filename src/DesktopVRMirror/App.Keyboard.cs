@@ -19,6 +19,8 @@ sealed partial class App
     IntPtr _kbTarget;
     string? _kbTargetTitle;
     bool _focusIsEdit, _autoShown, _targetIsGame, _kbHiddenByAll;
+    IntPtr _shownFor;
+    long _leftFieldAt;
     readonly Dictionary<string, long> _held = new();
     readonly VrcOsc _osc = new();
     string _draft = "";
@@ -119,8 +121,6 @@ sealed partial class App
     {
         var game = IsGame(f.Window);
         _focusIsEdit = f.IsEdit && !game;
-        if (_autoShown && _keyboard is { Visible: true })
-            Log.Info($"Keyboard focus: {f.Kind} edit={_focusIsEdit} in {Capture.WindowSource.Describe(f.Window)}");
         var mode = _settings.Value.Keyboard.AutoShow;
         if (_focusIsEdit && (mode == KeyboardAutoShow.Always || (mode == KeyboardAutoShow.AfterVrClick && f.FromVrClick)))
         {
@@ -129,14 +129,29 @@ sealed partial class App
                 _keyboard.Show(_devices, WindowInView());
                 _autoShown = true;
             }
+            _shownFor = f.Window;
+            _leftFieldAt = 0;
         }
-        // focus left the field
-        else if (!f.IsEdit && !f.ListLike && _autoShown && _keyboard is { Visible: true } && _settings.Value.Keyboard.AutoHide)
+        else if (f.IsEdit || f.ListLike)
         {
-            Log.Info("Keyboard auto-hidden");
-            _keyboard.Hide();
-            _autoShown = false;
+            // field in the new window
+            if (_focusIsEdit) _shownFor = f.Window;
+            _leftFieldAt = 0;
         }
+        // switched window has no field
+        else if (f.Recheck && f.Window != _shownFor) AutoHide("switched to " + Capture.WindowSource.Describe(f.Window) + ", focus " + f.Kind);
+        else if (_leftFieldAt == 0) _leftFieldAt = Environment.TickCount64;
+    }
+
+    IntPtr _recheckFor;
+
+    void AutoHide(string why)
+    {
+        if (!_autoShown || _keyboard is not { Visible: true } || !_settings.Value.Keyboard.AutoHide) return;
+        Log.Info("Keyboard auto-hidden: " + why);
+        _keyboard.Hide();
+        _autoShown = false;
+        _leftFieldAt = 0;
     }
 
     float _kbDt;
@@ -154,6 +169,18 @@ sealed partial class App
         }
         // last active non-game window
         var fg = Native.GetForegroundWindow();
+        // auto-shown: on window switch ask focus, hide after leaving the field for 1 s
+        if (_autoShown && _keyboard.Visible && _settings.Value.Keyboard.AutoHide)
+        {
+            var switched = fg != IntPtr.Zero && fg != _shownFor && !IsGame(fg);
+            if (!switched) _recheckFor = IntPtr.Zero;
+            else if (fg != _recheckFor)
+            {
+                _recheckFor = fg;
+                _focus?.Recheck();
+            }
+            if (_leftFieldAt != 0 && Environment.TickCount64 - _leftFieldAt > 1000) AutoHide("left the field");
+        }
         if (fg != IntPtr.Zero && fg != _kbTarget && !IsGame(fg))
         {
             _kbTarget = fg;
