@@ -129,7 +129,20 @@ sealed class Interaction : IDisposable
     public ILaserTarget? LastHoveredDesktop { get; private set; }
     public bool Blocking => _input.Blocking;
     readonly bool[] _block = new bool[2];
+    readonly bool[] _gameHeld = new bool[2];
+    readonly uint[] _releaseAt = new uint[2];
+    // game frames queued before release
+    const uint FramesInFlight = 3;
+    static readonly uint TimingSize = (uint)System.Runtime.InteropServices.Marshal.SizeOf<Compositor_FrameTiming>();
     public string? MovingId => _move?.Target.Id;
+
+    // scene app frame, 0 = none
+    static uint GameFrame()
+    {
+        if (OpenVR.Applications.GetCurrentSceneProcessId() == 0) return 0;
+        var t = new Compositor_FrameTiming { m_nSize = TimingSize };
+        return OpenVR.Compositor.GetFrameTiming(ref t, 0) ? t.m_nFrameIndex : 0;
+    }
 
     public event Action? ToggleClickThroughAll;
     public event Action<string>? FaceRequested;
@@ -150,8 +163,17 @@ sealed class Interaction : IDisposable
         for (int h = 0; h < 2; h++)
         {
             ref var bi = ref _input.Hands[h];
-            // game hold released first
-            var free = _input.BlockingHand[h] || !(bi.Click.Down || bi.Grip.Down);
+            // game hold released and seen by the game
+            var held = !_input.BlockingHand[h] && (bi.Click.Down || bi.Grip.Down);
+            if (held) _gameHeld[h] = true;
+            else if (_gameHeld[h])
+            {
+                _gameHeld[h] = false;
+                var f = GameFrame();
+                _releaseAt[h] = f == 0 ? 0 : f + FramesInFlight;
+            }
+            if (_releaseAt[h] != 0 && GameFrame() is var now && (now == 0 || now >= _releaseAt[h])) _releaseAt[h] = 0;
+            var free = _input.BlockingHand[h] || (!held && _releaseAt[h] == 0);
             _block[h] = _grab?.Hand == h || _move?.Hand == h || (Options.BlockGameWhenPointing && Live(_hits[h]) && free);
             // stick centered first
             if (_block[h] && !_input.BlockingHand[h] && _input.Hands[h].Stick.Length() > 0.2f) _block[h] = false;
