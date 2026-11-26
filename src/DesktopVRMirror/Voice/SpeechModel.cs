@@ -6,7 +6,7 @@ namespace DesktopVRMirror.Voice;
 // whisper.cpp, local, ru + en
 sealed class SpeechModel : IDisposable
 {
-    public const string FileName = "ggml-tiny-q5_1.bin";
+    public const string FileName = "ggml-small-q5_1.bin";
     const string Url = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/" + FileName;
     // keeps English words in Latin
     const string Prompt = "Привет! Сегодня в VRChat, открой Discord и Steam, проверь settings. Okay, let's go.";
@@ -26,7 +26,7 @@ sealed class SpeechModel : IDisposable
         using var http = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
         using var resp = await http.GetAsync(Url, HttpCompletionOption.ResponseHeadersRead, ct);
         resp.EnsureSuccessStatusCode();
-        var total = resp.Content.Headers.ContentLength ?? 32_152_673;
+        var total = resp.Content.Headers.ContentLength ?? 190_085_487;
         await using (var src = await resp.Content.ReadAsStreamAsync(ct))
         await using (var dst = File.Create(part))
         {
@@ -52,7 +52,7 @@ sealed class SpeechModel : IDisposable
             _factory = WhisperFactory.FromPath(PathOnDisk);
             _proc = _factory.CreateBuilder()
                 .WithLanguage("ru")
-                .WithThreads(2)
+                .WithThreads(8)
                 .WithPrompt(Prompt)
                 .WithNoContext()
                 .Build();
