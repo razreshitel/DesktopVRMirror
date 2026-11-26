@@ -7,6 +7,9 @@ public enum KeyboardAutoShow { Always, AfterVrClick, Never }
 // Window: active window; VrcChatbox: VRChat OSC chatbox
 public enum KeyboardOutput { Window, VrcChatbox }
 
+// dictation language, Auto detects per phrase
+public enum VoiceLanguage { Auto, Ru, En }
+
 // formats and languages are frontend data (ids are file ids)
 public sealed record KeyboardSettings(
     string FormatId,
@@ -40,6 +43,8 @@ public sealed record KeyboardSettings(
 
     // chatbox notification sound
     public bool ChatboxSound { get; init; } = true;
+
+    public VoiceLanguage VoiceLanguage { get; init; } = VoiceLanguage.Auto;
 
     // user formats included, file id
     public string? CustomFormatId { get; init; }

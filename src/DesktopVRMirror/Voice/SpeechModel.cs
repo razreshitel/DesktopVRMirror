@@ -60,16 +60,16 @@ sealed class SpeechModel : IDisposable
         }
     }
 
-    // 16 kHz mono
-    public string Transcribe(float[] pcm)
+    // 16 kHz mono, null lang: detect
+    public string Transcribe(float[] pcm, string? fixedLang = null)
     {
         lock (_lock)
         {
             Load();
             var sw = System.Diagnostics.Stopwatch.StartNew();
-            var (lang, p) = _proc!.DetectLanguageWithProbability(pcm, Languages);
+            var (lang, p) = fixedLang != null ? (fixedLang, 1f) : _proc!.DetectLanguageWithProbability(pcm, Languages);
             var detectMs = sw.ElapsedMilliseconds;
-            _proc.ChangeLanguage(lang ?? "ru");
+            _proc!.ChangeLanguage(lang ?? "ru");
             var parts = new List<string>();
             foreach (var seg in _proc.ProcessAsync(pcm).ToBlockingEnumerable())
             {

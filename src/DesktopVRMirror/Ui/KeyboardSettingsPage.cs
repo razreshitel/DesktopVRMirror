@@ -12,6 +12,7 @@ public sealed class KeyboardSettingsPage
     static readonly string[] ModeNames = { "Unicode", "Сканкоды" };
 
     static readonly string[] OutputNames = { "В активное окно", "В чат VRChat" };
+    static readonly string[] VoiceLangNames = { "Авто", "Русский", "English" };
 
     readonly KeyboardRenderer _preview = new();
     readonly KeyboardFormatEditor _editor = new();
@@ -130,6 +131,19 @@ public sealed class KeyboardSettingsPage
             var snd = k.ChatboxSound;
             if (Widgets.ToggleRow(c, "##csound", "Звук уведомления в чате", ref snd, "Звук VRChat при отправке сообщения", k.Output == KeyboardOutput.VrcChatbox, 0, c.M.RowH * 0.85f))
                 Set(c, k with { ChatboxSound = snd });
+        }
+        Widgets.EndPanel();
+
+        Widgets.Space(c);
+        if (Widgets.BeginPanel(c, "##kvoice"))
+        {
+            Widgets.SectionLabel(c, "ГОЛОСОВОЙ ВВОД");
+            Widgets.Small(c, "Язык речи");
+            var vl = Widgets.Segmented(c, "voicelang", VoiceLangNames, (int)k.VoiceLanguage);
+            if (vl >= 0) Set(c, k with { VoiceLanguage = (VoiceLanguage)vl });
+            SmallWrapped(c, k.VoiceLanguage == VoiceLanguage.Auto
+                ? "Язык определяется по каждой фразе, распознавание примерно вдвое дольше."
+                : "Фразы на другом языке распознаются плохо.");
         }
         Widgets.EndPanel();
 

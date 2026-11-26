@@ -247,6 +247,7 @@ sealed partial class App
             _dictation = new Voice.Dictation();
             _dictation.Recognized += t => Post(() => Dictated(t));
         }
+        _dictation.Language = _settings.Value.Keyboard.VoiceLanguage switch { VoiceLanguage.Ru => "ru", VoiceLanguage.En => "en", _ => null };
         _dictation.Toggle();
     });
 

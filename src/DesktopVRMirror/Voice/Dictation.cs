@@ -27,6 +27,9 @@ sealed class Dictation : IDisposable
     public string? Message => Environment.TickCount64 < _messageUntil ? _message : null;
     string? _message;
 
+    // whisper code, null: detect
+    public string? Language { get; set; }
+
     // final text, worker thread
     public event Action<string>? Recognized;
 
@@ -196,10 +199,11 @@ sealed class Dictation : IDisposable
         var pcm = Resample(_buf.GetRange(from, to - from).ToArray(), _rate);
         _buf.Clear();
         State = VoiceState.Transcribing;
+        var lang = Language;
         Task.Run(() =>
         {
             string text = "";
-            try { text = _model.Transcribe(pcm); }
+            try { text = _model.Transcribe(pcm, lang); }
             catch (Exception ex) { Log.Error("Transcribe", ex); }
             lock (_lock)
             {

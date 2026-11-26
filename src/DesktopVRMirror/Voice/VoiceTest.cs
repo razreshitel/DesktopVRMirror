@@ -5,7 +5,7 @@ namespace DesktopVRMirror.Voice;
 // offline wav check
 static class VoiceTest
 {
-    public static int Run(string wav, string outFile)
+    public static int Run(string wav, string outFile, string? lang = null)
     {
         using var file = new WaveFileReader(wav);
         var r = file.ToSampleProvider();
@@ -28,7 +28,7 @@ static class VoiceTest
         for (int k = 0; k < 2; k++)
         {
             sw.Restart();
-            var text = model.Transcribe(Dictation.Resample(all.ToArray(), r.WaveFormat.SampleRate));
+            var text = model.Transcribe(Dictation.Resample(all.ToArray(), r.WaveFormat.SampleRate), lang);
             lines.Add($"run {k}: {sw.ElapsedMilliseconds} ms: {text}");
         }
         File.WriteAllLines(outFile, lines);

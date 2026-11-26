@@ -62,9 +62,9 @@ static class Program
         var voice = Array.IndexOf(args, "--voice-test");
         if (voice >= 0 && voice + 1 < args.Length)
         {
-            // --voice-test in.wav
+            // --voice-test in.wav [ru|en]
             Log.Init("voicetest");
-            return Voice.VoiceTest.Run(args[voice + 1], Path.Combine(Config.Paths.LogDir, "voicetest.txt"));
+            return Voice.VoiceTest.Run(args[voice + 1], Path.Combine(Config.Paths.LogDir, "voicetest.txt"), voice + 2 < args.Length ? args[voice + 2] : null);
         }
 
         if (args.Contains("--ui-preview"))
