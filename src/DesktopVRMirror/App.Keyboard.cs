@@ -131,19 +131,27 @@ sealed partial class App
             }
             _shownFor = f.Window;
             _leftFieldAt = 0;
+            _confirmLeave = false;
         }
         else if (f.IsEdit || f.ListLike)
         {
             // field in the new window
             if (_focusIsEdit) _shownFor = f.Window;
             _leftFieldAt = 0;
+            _confirmLeave = false;
         }
-        // switched window has no field
-        else if (f.Recheck && f.Window != _shownFor) AutoHide("switched to " + Capture.WindowSource.Describe(f.Window) + ", focus " + f.Kind);
-        else if (_leftFieldAt == 0) _leftFieldAt = Environment.TickCount64;
+        // real focus is outside a field
+        else if (f.Recheck && (f.Window != _shownFor || _confirmLeave))
+            AutoHide((_confirmLeave ? "left the field" : "switched") + ", focus " + f.Kind + " in " + Capture.WindowSource.Describe(f.Window));
+        else if (_leftFieldAt == 0)
+        {
+            _leftFieldAt = Environment.TickCount64;
+            if (_autoShown && _keyboard is { Visible: true }) Log.Info($"Keyboard focus out: {f.Kind} in {Capture.WindowSource.Describe(f.Window)}");
+        }
     }
 
     IntPtr _recheckFor;
+    bool _confirmLeave;
 
     void AutoHide(string why)
     {
@@ -152,6 +160,7 @@ sealed partial class App
         _keyboard.Hide();
         _autoShown = false;
         _leftFieldAt = 0;
+        _confirmLeave = false;
     }
 
     float _kbDt;
@@ -169,7 +178,7 @@ sealed partial class App
         }
         // last active non-game window
         var fg = Native.GetForegroundWindow();
-        // auto-shown: on window switch ask focus, hide after leaving the field for 1 s
+        // auto-shown: ask real focus on window switch or 1 s out of the field
         if (_autoShown && _keyboard.Visible && _settings.Value.Keyboard.AutoHide)
         {
             var switched = fg != IntPtr.Zero && fg != _shownFor && !IsGame(fg);
@@ -179,7 +188,12 @@ sealed partial class App
                 _recheckFor = fg;
                 _focus?.Recheck();
             }
-            if (_leftFieldAt != 0 && Environment.TickCount64 - _leftFieldAt > 1000) AutoHide("left the field");
+            if (_leftFieldAt != 0 && Environment.TickCount64 - _leftFieldAt > 1000)
+            {
+                _leftFieldAt = 0;
+                _confirmLeave = true;
+                _focus?.Recheck();
+            }
         }
         if (fg != IntPtr.Zero && fg != _kbTarget && !IsGame(fg))
         {

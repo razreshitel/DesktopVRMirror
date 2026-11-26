@@ -62,7 +62,7 @@ sealed class FocusWatcher : IDisposable
             var listLike = ct is ControlType.ListItem or ControlType.List or ControlType.MenuItem or ControlType.Menu or ControlType.DataItem;
             // consoles expose a read-only Document
             var edit = IsEdit(e) || (InputInjector.IsConsole(fg) && e.Properties.IsKeyboardFocusable.ValueOrDefault);
-            Changed?.Invoke(new FocusInfo(edit, fg, title, fromVr, listLike, ct.ToString(), recheck));
+            Changed?.Invoke(new FocusInfo(edit, fg, title, fromVr, listLike, $"{ct} pid {e.Properties.ProcessId.ValueOrDefault}", recheck));
         }
         catch
         {
