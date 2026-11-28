@@ -67,6 +67,9 @@ static class Program
             return Voice.VoiceTest.Run(args[voice + 1], Path.Combine(Config.Paths.LogDir, "voicetest.txt"), voice + 2 < args.Length ? args[voice + 2] : null);
         }
 
+        var room = Array.IndexOf(args, "--room-test");
+        if (room >= 0 && room + 1 < args.Length) return Vr.RoomTest.Run(args[room + 1]);
+
         if (args.Contains("--ui-preview"))
         {
             Log.Init("preview");

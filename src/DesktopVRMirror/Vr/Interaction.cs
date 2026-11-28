@@ -159,6 +159,8 @@ sealed class Interaction : IDisposable
         _dt = dt;
         var active = Interacting || Options.LaserMode == LaserMode.Always;
         bool Live(Hit? x) => x is { } v && (active || v.Target.AlwaysActive);
+        var dashboard = OpenVR.Overlay.IsDashboardVisible();
+        var drawing = Room is { Tool: RoomTool.Draw } && !dashboard && _grab == null && _move == null;
         // block only the pointing hand
         for (int h = 0; h < 2; h++)
         {
@@ -174,14 +176,18 @@ sealed class Interaction : IDisposable
             }
             if (_releaseAt[h] != 0 && GameFrame() is var now && (now == 0 || now >= _releaseAt[h])) _releaseAt[h] = 0;
             var free = _input.BlockingHand[h] || (!held && _releaseAt[h] == 0);
-            _block[h] = _grab?.Hand == h || _move?.Hand == h || (Options.BlockGameWhenPointing && Live(_hits[h]) && free);
+            _block[h] = drawing || _grab?.Hand == h || _move?.Hand == h || (Options.BlockGameWhenPointing && Live(_hits[h]) && free);
             // stick centered first
             if (_block[h] && !_input.BlockingHand[h] && _input.Hands[h].Stick.Length() > 0.2f) _block[h] = false;
         }
         _input.Update(_block, Options.PointerPose, Options.PointerPitchDeg, Options.PointerYawDeg, Options.ControllersOnly);
         var hmdOk = devices.TryHmd(out var hmd);
         var hmdPos = hmd.Translation;
-        var dashboard = OpenVR.Overlay.IsDashboardVisible();
+        if (drawing)
+        {
+            DrawFloor(hmdPos);
+            return;
+        }
 
         for (int h = 0; h < 2; h++)
         {
@@ -227,6 +233,31 @@ sealed class Interaction : IDisposable
         var desktopBusy = (_hover[0] is DesktopTarget) || (_hover[1] is DesktopTarget) || _press[0] != null || _press[1] != null;
         if (desktopBusy) _desktopIdleSince = _time;
         else if (_time - _desktopIdleSince > 0.3) _guard.End(Options.ReturnCursor, !Options.GiveFocus);
+    }
+
+    // room drawing, rays to the floor
+    public RoomBounds? Room { get; set; }
+
+    void DrawFloor(Vector3 hmdPos)
+    {
+        for (int h = 0; h < 2; h++)
+        {
+            PokePointer(h, null);
+            SetHover(h, null);
+            ref var hi = ref _input.Hands[h];
+            if (!hi.PoseValid)
+            {
+                _lasers[h].Hide();
+                Room!.DrawInput(h, null, false);
+                continue;
+            }
+            var origin = hi.Pose.Translation;
+            var dir = -Vector3.Normalize(new Vector3(hi.Pose.M31, hi.Pose.M32, hi.Pose.M33));
+            var hit = Room!.FloorHit(origin, dir);
+            if (hi.Click.Pressed && hit != null && Options.Haptics) _input.Haptic((Hand)h, 0.02f, 0.4f);
+            _lasers[h].Show(origin, dir, hit is { } p ? Vector3.Distance(origin, p) : 0.6f, hmdPos, hit, Vector3.UnitY, hi.Click.Down);
+            Room.DrawInput(h, hit, hi.Click.Down);
+        }
     }
 
     public bool SpaceOffset => _space.Offset;

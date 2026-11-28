@@ -360,6 +360,25 @@ public sealed class FakeBackend : IBackend
         new SlimeTracker(6, "Правая голень", "SlimeVR 6", float.NaN, float.NaN, false, false),
     }, _slimeSending, true) { SteamVrShared = _slimeSending ? 5 : 0, Restorable = !_slimeSending };
 
+    public void SetRoom(RoomSettings room)
+    {
+        lock (_lock) _state = _state with { Room = room };
+    }
+
+    public void RoomFloor(bool cancel = false)
+    {
+        lock (_lock) _state = _state with { RoomStatus = _state.RoomStatus with { Tool = _state.RoomStatus.Tool == RoomTool.Floor ? RoomTool.None : RoomTool.Floor } };
+    }
+
+    public void RoomDraw()
+    {
+        lock (_lock) _state = _state with { RoomStatus = _state.RoomStatus with { Tool = _state.RoomStatus.Tool == RoomTool.Draw ? RoomTool.None : RoomTool.Draw } };
+    }
+
+    public void RoomUndo() { }
+
+    public void RoomClear() { }
+
     public void SetTheme(string themeId)
     {
         lock (_lock) _state = _state with { ThemeId = themeId };
@@ -418,5 +437,8 @@ public sealed class FakeBackend : IBackend
             Voice = Enum.TryParse<VoiceState>(Environment.GetEnvironmentVariable("DVRM_UI_VOICE"), true, out var vs) ? vs : VoiceState.Idle,
         },
         WatchStatus = _state.WatchStatus with { Visible = true },
+        // screenshots: DVRM_UI_ROOM=floor|draw
+        RoomStatus = new RoomStatus(Enum.TryParse<RoomTool>(Environment.GetEnvironmentVariable("DVRM_UI_ROOM"), true, out var rt) ? rt : _state.RoomStatus.Tool,
+            0.012f, rt == RoomTool.Floor ? -0.004f : null, 3, 14.6f, 22) { CanUndo = true },
     };
 }

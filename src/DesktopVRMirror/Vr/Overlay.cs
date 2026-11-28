@@ -45,6 +45,8 @@ sealed class Overlay : IDisposable
     public float Alpha { set => Try(OpenVR.Overlay.SetOverlayAlpha(_handle, value), "SetOverlayAlpha"); }
     // gray tint, 1 = normal
     public float Brightness { set => Try(OpenVR.Overlay.SetOverlayColor(_handle, value, value, value), "SetOverlayColor"); }
+    // tint, multiplies texture
+    public void SetColor(float r, float g, float b) => Try(OpenVR.Overlay.SetOverlayColor(_handle, r, g, b), "SetOverlayColor");
     public float Curvature { set => Try(OpenVR.Overlay.SetOverlayCurvature(_handle, value), "SetOverlayCurvature"); }
     public uint SortOrder { set => Try(OpenVR.Overlay.SetOverlaySortOrder(_handle, value), "SetOverlaySortOrder"); }
 

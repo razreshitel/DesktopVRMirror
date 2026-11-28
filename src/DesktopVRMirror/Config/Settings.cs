@@ -95,6 +95,11 @@ sealed class Settings
     public bool? SteamVrAutostart { get; set; }
     // SlimeVR outputs before tracking off
     public Slime.SlimeOutputs? SlimeOff { get; set; }
+    public RoomSettings Room { get; set; } = RoomSettings.Default;
+    // raw tracking space, null: SteamVR floor
+    public float? RoomFloor { get; set; }
+    // x, z pairs per stroke
+    public List<float[]> RoomStrokes { get; set; } = new();
 }
 
 sealed class SettingsStore

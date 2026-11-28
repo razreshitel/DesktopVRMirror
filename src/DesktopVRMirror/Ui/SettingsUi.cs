@@ -8,7 +8,7 @@ namespace DesktopVRMirror.Ui;
 // settings shell: nav + pages
 public sealed class SettingsUi : IUiFrontend
 {
-    enum Page { Active, Add, Layouts, Watch, Monitor, Slime, Keyboard, Input, Quality, Appearance }
+    enum Page { Active, Add, Layouts, Watch, Monitor, Slime, Room, Keyboard, Input, Quality, Appearance }
 
     static readonly (Page Page, string Title)[] Nav =
     {
@@ -18,6 +18,7 @@ public sealed class SettingsUi : IUiFrontend
         (Page.Watch, "Часы"),
         (Page.Monitor, "Мониторинг"),
         (Page.Slime, "SlimeVR"),
+        (Page.Room, "Разметка"),
         (Page.Keyboard, "Клавиатура"),
         (Page.Input, "Ввод"),
         (Page.Quality, "Качество"),
@@ -30,6 +31,7 @@ public sealed class SettingsUi : IUiFrontend
     readonly WatchSettingsPage _watch = new();
     readonly MonitorPage _monitor = new();
     readonly SlimePage _slime = new();
+    readonly RoomPage _room = new();
     readonly KeyboardSettingsPage _keyboard = new();
     readonly InputPage _input = new();
     readonly QualityPage _quality = new();
@@ -54,7 +56,7 @@ public sealed class SettingsUi : IUiFrontend
         ApplyMetrics();
         ApplyTheme(AppState.Empty.ThemeId);
 
-        // screenshots: DVRM_UI_PAGE=active|add|layouts|watch|monitor|slime|keyboard|input|quality|appearance
+        // screenshots: DVRM_UI_PAGE=active|add|layouts|watch|monitor|slime|room|keyboard|input|quality|appearance
         if (Enum.TryParse<Page>(Environment.GetEnvironmentVariable("DVRM_UI_PAGE"), true, out var page)) _page = page;
     }
 
@@ -207,6 +209,7 @@ public sealed class SettingsUi : IUiFrontend
             case Page.Watch: _watch.Draw(c); break;
             case Page.Monitor: _monitor.Draw(c); break;
             case Page.Slime: _slime.Draw(c); break;
+            case Page.Room: _room.Draw(c); break;
             case Page.Keyboard: _keyboard.Draw(c); break;
             case Page.Input: _input.Draw(c); break;
             case Page.Quality: _quality.Draw(c); break;

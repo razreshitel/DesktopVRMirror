@@ -164,6 +164,8 @@ sealed partial class App : IBackend, IDisposable
                     _perf.Mark("toast", _clock.Elapsed.TotalMilliseconds);
                     UpdateInteraction(dt);
                     _perf.Mark("keyboard", _clock.Elapsed.TotalMilliseconds);
+                    UpdateRoom();
+                    _perf.Mark("room", _clock.Elapsed.TotalMilliseconds);
                     if (_uvProbeAt > 0 && Environment.TickCount64 > _uvProbeAt)
                     {
                         _uvProbeAt = 0;
@@ -258,6 +260,7 @@ sealed partial class App : IBackend, IDisposable
                 Committed = s => SetWatch(s),
                 Haptic = hand => _vrInput.Haptic(hand == Contracts.AnchorKind.RightHand ? Hand.Right : Hand.Left, 0.02f, 0.35f),
             };
+            StartRoom();
         }
         catch (Exception ex)
         {
@@ -415,6 +418,7 @@ sealed partial class App : IBackend, IDisposable
         _pc = null;
         _watch?.Dispose();
         _watch = null;
+        StopRoom();
         _interaction?.Dispose();
         _interaction = null;
         _vrInput = null;

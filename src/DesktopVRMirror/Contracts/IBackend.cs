@@ -125,4 +125,17 @@ public interface IBackend
 
     // SlimeVR pause: body frozen, follows head
     void SetSlimePaused(bool paused);
+
+    void SetRoom(RoomSettings room);
+
+    // start or finish floor measuring
+    void RoomFloor(bool cancel = false);
+
+    // start or finish wall drawing
+    void RoomDraw();
+
+    // last stroke, or restore after clear
+    void RoomUndo();
+
+    void RoomClear();
 }

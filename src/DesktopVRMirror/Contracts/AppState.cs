@@ -100,6 +100,9 @@ public sealed record AppState(
     // reset-all undo still possible
     public bool ResetUndoAvailable { get; init; }
 
+    public RoomSettings Room { get; init; } = RoomSettings.Default;
+    public RoomStatus RoomStatus { get; init; } = RoomStatus.Empty;
+
     public static readonly AppState Empty = new(
         Array.Empty<OverlayView>(), Array.Empty<MonitorInfo>(),
         new VrStatus(VrConnection.Disconnected, null, false, 0),

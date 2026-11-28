@@ -851,6 +851,8 @@ sealed partial class App
             Toasts = _toasts.ToList(),
             SelectedOverlayId = _selected,
             AllHidden = s.AllHidden,
+            Room = s.Room,
+            RoomStatus = _room?.Status ?? RoomStatus.Empty,
             ResetUndoAvailable = _resetSnapshot != null && Environment.TickCount64 < _resetUndoUntil,
             Input = new InputStatus(s.InteractMode, _interaction?.HoveredId, _interaction?.GrabbedId, _interaction?.Blocking ?? false, s.Input),
         };
