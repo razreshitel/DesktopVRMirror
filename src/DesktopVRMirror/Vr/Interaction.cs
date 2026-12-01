@@ -183,11 +183,7 @@ sealed class Interaction : IDisposable
         _input.Update(_block, Options.PointerPose, Options.PointerPitchDeg, Options.PointerYawDeg, Options.ControllersOnly);
         var hmdOk = devices.TryHmd(out var hmd);
         var hmdPos = hmd.Translation;
-        if (drawing)
-        {
-            DrawFloor(hmdPos);
-            return;
-        }
+        if (!drawing && Room != null) EndDrawHands();
 
         for (int h = 0; h < 2; h++)
         {
@@ -205,6 +201,7 @@ sealed class Interaction : IDisposable
         for (int h = 0; h < 2; h++)
         {
             ref var hi = ref _input.Hands[h];
+            if (drawing && DrawHand(h, Live(_hits[h]) || _poke[h] != null || _press[h] != null, hmdPos)) continue;
             if (_poke[h] is { } ph)
             {
                 PokePointer(h, ph);
@@ -238,25 +235,45 @@ sealed class Interaction : IDisposable
     // room drawing, rays to the floor
     public RoomBounds? Room { get; set; }
 
-    void DrawFloor(Vector3 hmdPos)
+    // press started off overlays
+    readonly bool[] _drawHeld = new bool[2];
+
+    // false: hand works on an overlay
+    bool DrawHand(int h, bool onTarget, Vector3 hmdPos)
+    {
+        var room = Room!;
+        if (room.StrokeHand != h && onTarget)
+        {
+            _drawHeld[h] = false;
+            return false;
+        }
+        PokePointer(h, null);
+        SetHover(h, null);
+        ref var hi = ref _input.Hands[h];
+        if (!hi.PoseValid)
+        {
+            _lasers[h].Hide();
+            _drawHeld[h] = false;
+            room.DrawInput(h, null, false);
+            return true;
+        }
+        if (hi.Click.Pressed) _drawHeld[h] = true;
+        if (!hi.Click.Down) _drawHeld[h] = false;
+        var origin = hi.Pose.Translation;
+        var dir = -Vector3.Normalize(new Vector3(hi.Pose.M31, hi.Pose.M32, hi.Pose.M33));
+        var hit = room.FloorHit(origin, dir);
+        if (hi.Click.Pressed && hit != null && Options.Haptics) _input.Haptic((Hand)h, 0.02f, 0.4f);
+        _lasers[h].Show(origin, dir, hit is { } p ? Vector3.Distance(origin, p) : 0.6f, hmdPos, hit, Vector3.UnitY, hi.Click.Down);
+        room.DrawInput(h, hit, _drawHeld[h]);
+        return true;
+    }
+
+    void EndDrawHands()
     {
         for (int h = 0; h < 2; h++)
         {
-            PokePointer(h, null);
-            SetHover(h, null);
-            ref var hi = ref _input.Hands[h];
-            if (!hi.PoseValid)
-            {
-                _lasers[h].Hide();
-                Room!.DrawInput(h, null, false);
-                continue;
-            }
-            var origin = hi.Pose.Translation;
-            var dir = -Vector3.Normalize(new Vector3(hi.Pose.M31, hi.Pose.M32, hi.Pose.M33));
-            var hit = Room!.FloorHit(origin, dir);
-            if (hi.Click.Pressed && hit != null && Options.Haptics) _input.Haptic((Hand)h, 0.02f, 0.4f);
-            _lasers[h].Show(origin, dir, hit is { } p ? Vector3.Distance(origin, p) : 0.6f, hmdPos, hit, Vector3.UnitY, hi.Click.Down);
-            Room.DrawInput(h, hit, hi.Click.Down);
+            if (Room!.StrokeHand == h) Room.DrawInput(h, null, false);
+            _drawHeld[h] = false;
         }
     }
 

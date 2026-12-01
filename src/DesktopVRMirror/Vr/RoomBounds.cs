@@ -53,6 +53,7 @@ sealed class RoomBounds : IDisposable
     // floor or strokes changed
     public event Action? Changed;
     public float? Floor => _floor;
+    public int StrokeHand => _strokeHand;
     public IReadOnlyList<IReadOnlyList<Vector2>> Strokes => _strokes;
 
     public RoomBounds(D3DDevice dev, float? floor, IEnumerable<float[]> strokes)

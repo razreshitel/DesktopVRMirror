@@ -105,13 +105,23 @@ static class DeviceProbe
             sb.AppendLine($"{mon.Info.Id}: frames {got}");
             if (frame == null) { sb.AppendLine($"{mon.Info.Id}: no frame"); continue; }
             using (frame)
+            {
                 sb.AppendLine($"{mon.Info.Id}: {frame.Width}x{frame.Height} {Stats(dev, frame.Texture)}");
+                // overlay path: copy, mips
+                using var ot = new Gfx.OverlayTexture(dev);
+                ot.Ensure(frame.Width, frame.Height, true);
+                dev.Context.CopySubresourceRegion(ot.Texture!, 0, 0, 0, 0, frame.Texture, 0, new Vortice.Mathematics.Box(0, 0, 0, frame.Width, frame.Height, 1));
+                ot.GenerateMips();
+                var levels = ot.Texture!.Description.MipLevels;
+                for (uint m = 0; m < levels; m += 2)
+                    sb.AppendLine($"  mip {m}: {Stats(dev, ot.Texture!, m)}");
+            }
         }
         return sb.ToString();
     }
 
     // alpha and brightness of a texture
-    static string Stats(Gfx.D3DDevice dev, Vortice.Direct3D11.ID3D11Texture2D tex)
+    static string Stats(Gfx.D3DDevice dev, Vortice.Direct3D11.ID3D11Texture2D tex, uint mip = 0)
     {
         var d = tex.Description;
         d.Usage = Vortice.Direct3D11.ResourceUsage.Staging;
@@ -120,7 +130,9 @@ static class DeviceProbe
         d.MiscFlags = Vortice.Direct3D11.ResourceOptionFlags.None;
         using var st = dev.Device.CreateTexture2D(d);
         dev.Context.CopyResource(st, tex);
-        var map = dev.Context.Map(st, 0, Vortice.Direct3D11.MapMode.Read);
+        var map = dev.Context.Map(st, mip, Vortice.Direct3D11.MapMode.Read);
+        d.Width = Math.Max(1, d.Width >> (int)mip);
+        d.Height = Math.Max(1, d.Height >> (int)mip);
         long zero = 0, full = 0, other = 0, sum = 0;
         unsafe
         {
@@ -136,7 +148,7 @@ static class DeviceProbe
                 }
             }
         }
-        dev.Context.Unmap(st, 0);
+        dev.Context.Unmap(st, mip);
         var n = Math.Max(1, zero + full + other);
         return $"{d.Format} alpha0={zero * 100 / n}% alpha255={full * 100 / n}% other={other * 100 / n}% meanRgb={sum / n / 3}";
     }
