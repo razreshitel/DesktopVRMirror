@@ -30,6 +30,21 @@ static class Program
             return 0;
         }
 
+        var vrs = Array.IndexOf(args, "--vr-setting");
+        if (vrs >= 0 && args.Length > vrs + 2)
+        {
+            File.WriteAllText(Path.Combine(Config.Paths.LogDir, "vr-setting.txt"), Vr.FadeProbe.Setting(args[vrs + 1], args[vrs + 2], args.Length > vrs + 3 ? args[vrs + 3] : null));
+            return 0;
+        }
+
+        var fade = Array.IndexOf(args, "--probe-fade");
+        if (fade >= 0)
+        {
+            var variants = args.Length > fade + 1 ? args[fade + 1].Split(',') : new[] { "raw", "bgra", "rgba", "ignorealpha" };
+            File.WriteAllText(Path.Combine(Config.Paths.LogDir, "probe-fade.txt"), Vr.FadeProbe.Run(variants));
+            return 0;
+        }
+
         if (args.Contains("--probe"))
         {
             var outFile = Path.Combine(Config.Paths.LogDir, "probe.txt");
