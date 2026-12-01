@@ -10,8 +10,9 @@ namespace DesktopVRMirror.Vr;
 // overlay opacity vs distance, from the eye mirror
 static class FadeProbe
 {
-    const int Px = 64, Probe = 9;
-    static readonly float[] Distances = { 0.7f, 1.5f, 3f, 6f };
+    const int Px = 2048, Probe = 9;
+    const float Width = 0.6f;
+    static readonly float[] Distances = { 0.7f, 1.5f, 3f, 6f, 10f };
 
     public static string Run(string[] variants)
     {
@@ -50,19 +51,22 @@ static class FadeProbe
             ulong h = 0;
             Overlay.Check(OpenVR.Overlay.CreateOverlay("dvrm.fadeprobe", "DesktopVRMirror fade probe", ref h), "CreateOverlay");
             OpenVR.Overlay.SetOverlaySortOrder(h, 1000);
-            using var texW = Solid(dev, 255, Format.B8G8R8A8_UNorm);
-            using var texK = Solid(dev, 0, Format.B8G8R8A8_UNorm);
-            using var texWr = Solid(dev, 255, Format.R8G8B8A8_UNorm);
-            using var texKr = Solid(dev, 0, Format.R8G8B8A8_UNorm);
+            using var texW = Solid(dev, 255, Format.B8G8R8A8_UNorm, false);
+            using var texK = Solid(dev, 0, Format.B8G8R8A8_UNorm, false);
+            using var texWr = Solid(dev, 255, Format.R8G8B8A8_UNorm, false);
+            using var texKr = Solid(dev, 0, Format.R8G8B8A8_UNorm, false);
+            using var texWm = Solid(dev, 255, Format.B8G8R8A8_UNorm, true);
+            using var texKm = Solid(dev, 0, Format.B8G8R8A8_UNorm, true);
             try
             {
                 foreach (var v in variants)
                 {
                     OpenVR.Overlay.SetOverlayFlag(h, VROverlayFlags.IgnoreTextureAlpha, v == "ignorealpha");
+                    OpenVR.Overlay.SetOverlayFlag(h, VROverlayFlags.IsPremultiplied, v == "premul");
                     var line = new StringBuilder($"{v,-12}");
                     foreach (var d in Distances)
                     {
-                        OpenVR.Overlay.SetOverlayWidthInMeters(h, d * 0.35f);
+                        OpenVR.Overlay.SetOverlayWidthInMeters(h, Width);
                         var m = VrMath.ToHmd(Matrix4x4.CreateTranslation(0, 0, -d));
                         if (v.StartsWith("world")) World(h, d);
                         else OpenVR.Overlay.SetOverlayTransformTrackedDeviceRelative(h, OpenVR.k_unTrackedDeviceIndex_Hmd, ref m);
@@ -70,9 +74,9 @@ static class FadeProbe
                         float sum = 0;
                         for (int rep = 0; rep < 2; rep++)
                         {
-                            Set(h, v, true, texW, texWr);
+                            Set(h, v, true, v == "mips" ? texWm : texW, texWr);
                             var w = Read(dev, mirror, stage, md.Format, cx, cy);
-                            Set(h, v, false, texK, texKr);
+                            Set(h, v, false, v == "mips" ? texKm : texK, texKr);
                             var k = Read(dev, mirror, stage, md.Format, cx, cy);
                             sum += w - k;
                         }
@@ -124,19 +128,28 @@ static class FadeProbe
         OpenVR.Overlay.SetOverlayTransformAbsolute(h, ETrackingUniverseOrigin.TrackingUniverseStanding, ref m);
     }
 
-    static ID3D11Texture2D Solid(D3DDevice dev, byte v, Format f)
+    static ID3D11Texture2D Solid(D3DDevice dev, byte v, Format f, bool mips)
     {
         var px = new byte[Px * Px * 4];
         for (int i = 0; i < px.Length; i += 4) { px[i] = px[i + 1] = px[i + 2] = v; px[i + 3] = 255; }
         var pin = System.Runtime.InteropServices.GCHandle.Alloc(px, System.Runtime.InteropServices.GCHandleType.Pinned);
         try
         {
-            return dev.Device.CreateTexture2D(new Texture2DDescription
+            var tex = dev.Device.CreateTexture2D(new Texture2DDescription
             {
-                Width = Px, Height = Px, MipLevels = 1, ArraySize = 1, Format = f,
+                Width = Px, Height = Px, MipLevels = mips ? 0u : 1u, ArraySize = 1, Format = f,
                 SampleDescription = new SampleDescription(1, 0), Usage = ResourceUsage.Default,
-                BindFlags = BindFlags.ShaderResource, MiscFlags = ResourceOptionFlags.Shared,
-            }, new SubresourceData(pin.AddrOfPinnedObject(), Px * 4));
+                BindFlags = BindFlags.ShaderResource | BindFlags.RenderTarget,
+                MiscFlags = ResourceOptionFlags.Shared | (mips ? ResourceOptionFlags.GenerateMips : 0),
+            });
+            dev.Context.UpdateSubresource(tex, 0, null, pin.AddrOfPinnedObject(), Px * 4, 0);
+            if (mips)
+            {
+                using var srv = dev.Device.CreateShaderResourceView(tex);
+                dev.Context.GenerateMips(srv);
+            }
+            dev.Context.Flush();
+            return tex;
         }
         finally { pin.Free(); }
     }
