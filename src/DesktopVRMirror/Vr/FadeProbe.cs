@@ -106,12 +106,14 @@ static class FadeProbe
         try
         {
             var se = EVRSettingsError.None;
-            var before = OpenVR.Settings.GetInt32(section, key, ref se);
-            var s = $"{section}/{key} = {before} ({se})";
+            var real = value?.Contains('.') == true || key.Contains("bias", StringComparison.OrdinalIgnoreCase);
+            string Get() => real ? OpenVR.Settings.GetFloat(section, key, ref se).ToString(System.Globalization.CultureInfo.InvariantCulture) : OpenVR.Settings.GetInt32(section, key, ref se).ToString();
+            var s = $"{section}/{key} = {Get()} ({se})";
             if (value != null)
             {
-                OpenVR.Settings.SetInt32(section, key, int.Parse(value), ref se);
-                s += $" -> {OpenVR.Settings.GetInt32(section, key, ref se)} ({se})";
+                if (real) OpenVR.Settings.SetFloat(section, key, float.Parse(value, System.Globalization.CultureInfo.InvariantCulture), ref se);
+                else OpenVR.Settings.SetInt32(section, key, int.Parse(value), ref se);
+                s += $" -> {Get()} ({se})";
             }
             return s;
         }
@@ -169,7 +171,7 @@ static class FadeProbe
             var t = new Texture_t { handle = (v == "rgba" ? rgba : bgra).NativePointer, eType = ETextureType.DirectX, eColorSpace = EColorSpace.Auto };
             OpenVR.Overlay.SetOverlayTexture(h, ref t);
         }
-        Thread.Sleep(120);
+        Thread.Sleep(v.Contains("slow") ? 2000 : 120);
     }
 
     // mean linear luminance near center
