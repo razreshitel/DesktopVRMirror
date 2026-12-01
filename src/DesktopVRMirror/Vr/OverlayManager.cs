@@ -49,10 +49,6 @@ sealed class MirrorOverlay : IDisposable
     public Matrix4x4? Grid;
     public float Gaze = 1f;
 
-    // submitted mip, far = smaller
-    public int Lod, SubmittedLod;
-    public OverlayTexture? Reduced;
-
     // depth layer, higher is in front
     public int Layer;
     public float GridWidth;
@@ -67,7 +63,6 @@ sealed class MirrorOverlay : IDisposable
         Back?.Dispose();
         Overlay.Dispose();
         Texture.Dispose();
-        Reduced?.Dispose();
     }
 }
 
@@ -264,7 +259,7 @@ sealed class OverlayManager : IDisposable
 
     public void Update(Devices devices, float dt, bool allClickThrough, bool allHidden)
     {
-        var hmdOk = devices.TryHmd(out var hmd);
+        devices.TryHmd(out var hmd);
         var ctx = _dev.Context;
         _brightness += (Brightness - _brightness) * Math.Min(1f, dt * 5f);
         if (MathF.Abs(_brightness - Brightness) < 0.01f) _brightness = Brightness;
@@ -279,7 +274,6 @@ sealed class OverlayManager : IDisposable
                 o.AppliedCursor = Quality.ShowCursor;
             }
             UpdateInput(o, allClickThrough);
-            UpdateLod(o, devices, hmdOk ? hmd : null);
             CopyFrame(o, ctx, allHidden);
             UpdateVisibility(o, devices, hmd, dt, allHidden);
         }
@@ -306,25 +300,20 @@ sealed class OverlayManager : IDisposable
         if (limit && now < o.NextCopyMs) return;
         var t0 = System.Diagnostics.Stopwatch.GetTimestamp();
         using var frame = o.Capture.TryGetFrame();
-        if (frame == null)
-        {
-            // static source, distance changed
-            if (o.HasFrame && o.SubmittedLod != o.Lod && (o.Lod == 0 || o.Texture.Mips)) o.Overlay.SetTexture(Submit(o, ctx));
-            return;
-        }
+        if (frame == null) return;
         var t1 = System.Diagnostics.Stopwatch.GetTimestamp();
         if (limit)
         {
             var interval = 1000.0 / Quality.CaptureFps;
             o.NextCopyMs = Math.Max(o.NextCopyMs + interval, now - interval);
         }
-        var resized = o.Texture.Ensure(frame.Width, frame.Height, Quality.Mipmaps || o.Lod > 0);
+        var resized = o.Texture.Ensure(frame.Width, frame.Height, Quality.Mipmaps);
         var box = new Vortice.Mathematics.Box(0, 0, 0, frame.Width, frame.Height, 1);
         ctx.CopySubresourceRegion(o.Texture.Texture!, 0, 0, 0, 0, frame.Texture, 0, box);
         var t2 = System.Diagnostics.Stopwatch.GetTimestamp();
         if (o.Texture.Mips) o.Texture.GenerateMips();
         var t3 = System.Diagnostics.Stopwatch.GetTimestamp();
-        o.Overlay.SetTexture(Submit(o, ctx));
+        o.Overlay.SetTexture(o.Texture.Texture!.NativePointer);
         var t4 = System.Diagnostics.Stopwatch.GetTimestamp();
         double Ms(long a, long b) => (b - a) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
         if (Ms(t0, t4) > 10)
@@ -494,63 +483,6 @@ sealed class OverlayManager : IDisposable
     }
 
     // current world pose of an overlay
-    // eye pixels per radian
-    float _pxPerRad;
-    // texture px per eye px
-    const float MaxTexelRatio = 1.5f;
-
-    float PxPerRad()
-    {
-        if (_pxPerRad > 0) return _pxPerRad;
-        uint w = 0, h = 0;
-        OpenVR.System.GetRecommendedRenderTargetSize(ref w, ref h);
-        float l = 0, r = 0, t = 0, b = 0;
-        OpenVR.System.GetProjectionRaw(EVREye.Eye_Left, ref l, ref r, ref t, ref b);
-        if (w > 0 && r > l)
-        {
-            _pxPerRad = w / (r - l);
-            Log.Info($"Overlay lod: eye {w}x{h}, {_pxPerRad:0} px/rad");
-        }
-        return _pxPerRad;
-    }
-
-    // far: submit a smaller mip, SteamVR 2.19 mips are broken
-    void UpdateLod(MirrorOverlay o, Devices devices, Matrix4x4? hmd)
-    {
-        if (hmd is not { } eye || !o.HasFrame || o.Texture.Width == 0) return;
-        var ppr = PxPerRad();
-        if (ppr <= 0) return;
-        Matrix4x4 world;
-        if (o.Grid is { } g) world = g;
-        else if (!TryWorldPose(o.S, devices, out world)) return;
-        var width = o.Grid != null ? o.GridWidth : o.S.Width;
-        var d = Vector3.Distance(world.Translation, eye.Translation) + width / 2;
-        var screen = width * ppr / MathF.Max(d, 0.05f);
-        var c = o.S.Crop;
-        var tex = o.Texture.Width * MathF.Max(0.01f, c.U1 - c.U0);
-        var raw = MathF.Log2(tex / (screen * MaxTexelRatio));
-        var max = Math.Max(0, (int)MathF.Log2(Math.Min(o.Texture.Width, o.Texture.Height)) - 3);
-        var need = Math.Clamp((int)MathF.Ceiling(raw), 0, max);
-        // shrink at once, grow with margin
-        if (need > o.Lod || (need < o.Lod && raw < o.Lod - 1.25f))
-        {
-            Log.Info($"{o.Id} lod {o.Lod} -> {need} ({d:0.0} m)");
-            o.Lod = need;
-        }
-    }
-
-    IntPtr Submit(MirrorOverlay o, Vortice.Direct3D11.ID3D11DeviceContext ctx)
-    {
-        var k = o.Texture.Mips ? o.Lod : 0;
-        o.SubmittedLod = k;
-        if (k == 0) return o.Texture.Texture!.NativePointer;
-        int w = Math.Max(1, o.Texture.Width >> k), h = Math.Max(1, o.Texture.Height >> k);
-        o.Reduced ??= new OverlayTexture(_dev);
-        o.Reduced.Ensure(w, h);
-        ctx.CopySubresourceRegion(o.Reduced.Texture!, 0, 0, 0, 0, o.Texture.Texture!, (uint)k, null);
-        return o.Reduced.Texture!.NativePointer;
-    }
-
     public static bool TryWorldPose(OverlaySettings s, Devices devices, out Matrix4x4 world)
     {
         world = s.Transform;
