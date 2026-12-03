@@ -22,6 +22,7 @@ sealed class RoomBounds : IDisposable
 
     readonly D3DDevice _dev;
     readonly List<Overlay> _pool = new();
+    readonly List<OverlayTexture> _tex = new();
     // <0 unknown, 0 hidden
     readonly List<float> _shown = new();
     readonly List<(Vector2 A, Vector2 B)> _walls = new();
@@ -82,7 +83,7 @@ sealed class RoomBounds : IDisposable
     public void Configure(RoomSettings s)
     {
         if (s == _s) return;
-        if (s.Walls != _s.Walls || s.Height != _s.Height || (s.Visibility == RoomVisibility.Near) != (_s.Visibility == RoomVisibility.Near))
+        if (s.Height != _s.Height || (s.Visibility == RoomVisibility.Near) != (_s.Visibility == RoomVisibility.Near))
             _wallsDirty = true;
         if (s.Color != _s.Color || s.Opacity != _s.Opacity) _tintDirty = true;
         _s = s;
@@ -266,33 +267,53 @@ sealed class RoomBounds : IDisposable
             var o = new Overlay($"dvrm.room.{_pool.Count}", $"DesktopVRMirror room {_pool.Count}");
             o.SortOrder = WallOrder;
             _pool.Add(o);
+            _tex.Add(new OverlayTexture(_dev));
             _shown.Add(-1);
         }
+        for (int i = 0; i < _walls.Count; i++) Upload(i, _walls[i]);
+        _dev.Context.Flush();
         for (int i = 0; i < _walls.Count; i++)
         {
-            Texture(_pool[i], _walls[i]);
+            Texture(i, _walls[i]);
             _shown[i] = _shown[i] == 0 ? 0 : -1;
         }
         for (int i = _walls.Count; i < _pool.Count; i++) SetAlpha(i, 0);
         _placeDirty = _tintDirty = true;
     }
 
-    void Texture(Overlay o, (Vector2 A, Vector2 B) w)
+    static float Len((Vector2 A, Vector2 B) w) => MathF.Max(Vector2.Distance(w.A, w.B), 0.01f);
+
+    (int W, int H) GridSize(float len) =>
+        (Math.Clamp((int)MathF.Round(len * PxPerM), 8, 2048), Math.Clamp((int)MathF.Round(_s.Height * PxPerM), 8, 512));
+
+    // own texture, raw uploads fail
+    void Upload(int i, (Vector2 A, Vector2 B) w)
     {
-        var len = MathF.Max(Vector2.Distance(w.A, w.B), 0.01f);
-        if (!_s.Walls)
+        var len = Len(w);
+        var (tw, th) = _s.IsLine ? (StripW, StripH) : GridSize(len);
+        var px = _s.IsLine ? StripPx : Grid(tw, th, len, _s.Height);
+        var t = _tex[i];
+        t.Ensure(tw, th);
+        var pin = GCHandle.Alloc(px, GCHandleType.Pinned);
+        try { _dev.Context.UpdateSubresource(t.Texture!, 0, null, pin.AddrOfPinnedObject(), (uint)(tw * 4), 0); }
+        finally { pin.Free(); }
+    }
+
+    void Texture(int i, (Vector2 A, Vector2 B) w)
+    {
+        var o = _pool[i];
+        o.SetTexture(_tex[i].Texture!.NativePointer);
+        var len = Len(w);
+        if (_s.IsLine)
         {
-            o.SetRaw(StripPx, StripW, StripH);
             var width = len + LineW;
             o.WidthMeters = width;
             o.TexelAspect = width * StripH / (StripW * LineW);
             return;
         }
-        var h = _s.Height;
-        int tw = Math.Clamp((int)MathF.Round(len * PxPerM), 8, 2048), th = Math.Clamp((int)MathF.Round(h * PxPerM), 8, 512);
-        o.SetRaw(Grid(tw, th, len, h), (uint)tw, (uint)th);
+        var (tw, th) = GridSize(len);
         o.WidthMeters = len;
-        o.TexelAspect = len / tw / (h / th);
+        o.TexelAspect = len / tw / (_s.Height / th);
     }
 
     void Place(float floor)
@@ -307,7 +328,7 @@ sealed class RoomBounds : IDisposable
         var d = w.B - w.A;
         var x = d.LengthSquared() > 1e-8f ? Vector3.Normalize(new Vector3(d.X, 0, d.Y)) : Vector3.UnitX;
         var mid = (w.A + w.B) / 2;
-        if (!_s.Walls) return Flat(x, new Vector3(mid.X, floor + 0.003f, mid.Y));
+        if (_s.IsLine) return Flat(x, new Vector3(mid.X, floor + 0.003f, mid.Y));
         var y = Vector3.UnitY;
         return Basis(x, y, Vector3.Cross(x, y), new Vector3(mid.X, floor + _s.Height / 2, mid.Y));
     }
@@ -335,7 +356,7 @@ sealed class RoomBounds : IDisposable
     void Visibility(Devices devices)
     {
         var tool = Tool != RoomTool.None;
-        var opacity = tool ? MathF.Max(_s.Opacity, 0.35f) : _s.Opacity;
+        var opacity = _s.Opacity;
         var near = _s.Visibility == RoomVisibility.Near && !tool;
         var off = _s.Visibility == RoomVisibility.Off && !tool;
         Span<Vector2> probes = stackalloc Vector2[3];
@@ -584,6 +605,8 @@ sealed class RoomBounds : IDisposable
     {
         foreach (var o in _pool) o.Dispose();
         _pool.Clear();
+        foreach (var t in _tex) t.Dispose();
+        _tex.Clear();
         _dots?.Dispose();
         _canvas?.Dispose();
         _canvasTex?.Dispose();

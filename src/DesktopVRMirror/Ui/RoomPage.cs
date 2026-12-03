@@ -8,7 +8,6 @@ namespace DesktopVRMirror.Ui;
 public sealed class RoomPage
 {
     static readonly string[] ShowNames = { "Всегда", "Рядом", "Выключены" };
-    static readonly string[] KindNames = { "Линия", "Стена" };
     static readonly uint[] Palette = { 0xFFFFFF, 0x9CC8FF, 0x7EE0B5, 0xFFE27A, 0xFFB066, 0xFF7A7A, 0xD39BFF };
 
     public void Draw(UiContext c)
@@ -128,22 +127,16 @@ public sealed class RoomPage
         if (Widgets.BeginPanel(c, "##rlook"))
         {
             Widgets.SectionLabel(c, "ВИД");
-            var pick = Widgets.Segmented(c, "kind", KindNames, r.Walls ? 1 : 0);
-            if (pick >= 0) Set(c, r with { Walls = pick == 1 });
-            Widgets.Space(c, 0.5f);
-            if (r.Walls)
-            {
-                var h = r.Height;
-                if (Widgets.StepSliderRow(c, "height", "Высота", ref h, 0.1f, 3f, 0.05f, "%.2f м")) Set(c, r with { Height = h });
-            }
+            var h = r.Height;
+            if (Widgets.StepSliderRow(c, "height", "Высота", ref h, 0f, RoomSettings.MaxHeight, 0.05f, r.IsLine ? "0 (линия)" : "%.2f м")) Set(c, r with { Height = h });
             var t = MathF.Round((1 - r.Opacity) * 100f);
             if (Widgets.StepSliderRow(c, "transp", "Прозрачность", ref t, 0, 95, 5, "%.0f%%")) Set(c, r with { Opacity = 1 - t / 100f });
             Widgets.Space(c, 0.5f);
             Swatches(c, r);
             Widgets.Space(c, 0.5f);
-            Hint(c, r.Walls
-                ? "Стена из сетки, рядов в ней тем больше, чем выше стена."
-                : "Тонкая линия по контуру на уровне пола.");
+            Hint(c, r.IsLine
+                ? "Высота 0: тонкая линия по контуру на уровне пола."
+                : "Стена из сетки, рядов в ней тем больше, чем выше стена. Высота 0 даёт линию по полу.");
         }
         Widgets.EndPanel();
     }

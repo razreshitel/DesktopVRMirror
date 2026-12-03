@@ -8,10 +8,12 @@ public sealed record RoomSettings(
     float NearDistance,
     uint Color,
     float Opacity,
-    bool Walls,
     float Height)
 {
-    public static readonly RoomSettings Default = new(RoomVisibility.Always, 0.6f, 0xFFFFFF, 0.45f, false, 2f);
+    public const float MaxHeight = 3f;
+    public static readonly RoomSettings Default = new(RoomVisibility.Always, 0.6f, 0xFFFFFF, 0.45f, 0f);
+    // height 0: floor line
+    public bool IsLine => Height < 0.01f;
 }
 
 public enum RoomTool { None, Floor, Draw }

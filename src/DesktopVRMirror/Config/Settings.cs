@@ -120,7 +120,14 @@ sealed class SettingsStore
         try
         {
             if (File.Exists(Paths.SettingsFile))
-                Value = JsonSerializer.Deserialize<Settings>(File.ReadAllText(Paths.SettingsFile), Json) ?? new();
+            {
+                var text = File.ReadAllText(Paths.SettingsFile);
+                Value = JsonSerializer.Deserialize<Settings>(text, Json) ?? new();
+                // old line mode: height 0
+                using var doc = JsonDocument.Parse(text);
+                if (doc.RootElement.TryGetProperty("Room", out var room) && room.TryGetProperty("Walls", out var walls) && walls.ValueKind == JsonValueKind.False)
+                    Value.Room = Value.Room with { Height = 0 };
+            }
         }
         catch (Exception ex)
         {

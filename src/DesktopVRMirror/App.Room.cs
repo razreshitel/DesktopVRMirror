@@ -18,6 +18,7 @@ sealed partial class App
 
     void StopRoom()
     {
+        DrawToast(false);
         _room?.Dispose();
         _room = null;
     }
@@ -29,6 +30,7 @@ sealed partial class App
         {
             _room.Configure(_settings.Value.Room);
             _room.Update(_devices);
+            DrawToast(_room.Tool == RoomTool.Draw);
         }
         catch (Exception ex)
         {
@@ -36,6 +38,18 @@ sealed partial class App
             StopRoom();
             if (_interaction != null) _interaction.Room = null;
         }
+    }
+
+    bool _drawToast;
+
+    // shown while drawing
+    void DrawToast(bool drawing)
+    {
+        if (drawing == _drawToast) return;
+        _drawToast = drawing;
+        _toasts.RemoveAll(t => t.Source == "room");
+        if (drawing)
+            AddToast(new Toast(0, "Рисование стен", "Триггер по полу рисует обводку. Луч на окне кликает по окну.", ToastLevel.Info, DateTime.MaxValue) { Icon = "info", Source = "room" });
     }
 
     void SaveRoom()
@@ -52,7 +66,7 @@ sealed partial class App
         {
             NearDistance = Math.Clamp(room.NearDistance, 0.2f, 3f),
             Opacity = Math.Clamp(room.Opacity, 0.05f, 1f),
-            Height = Math.Clamp(room.Height, 0.1f, 3f),
+            Height = Math.Clamp(room.Height, 0f, RoomSettings.MaxHeight),
             Color = room.Color & 0xFFFFFF,
         };
         _settings.MarkDirty();
