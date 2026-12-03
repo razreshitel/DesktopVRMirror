@@ -18,7 +18,7 @@ public sealed class SettingsUi : IUiFrontend
         (Page.Watch, "Часы"),
         (Page.Monitor, "Мониторинг"),
         (Page.Slime, "SlimeVR"),
-        (Page.Room, "Разметка"),
+        (Page.Room, "Комната"),
         (Page.Keyboard, "Клавиатура"),
         (Page.Input, "Ввод"),
         (Page.Quality, "Качество"),

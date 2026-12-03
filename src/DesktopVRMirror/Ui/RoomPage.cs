@@ -14,7 +14,7 @@ public sealed class RoomPage
     {
         var r = c.State.Room;
         var st = c.State.RoomStatus;
-        Widgets.Heading(c, "Разметка комнаты");
+        Widgets.Heading(c, "Комната");
         Widgets.Space(c, 0.5f);
 
         var avail = ImGui.GetContentRegionAvail();
@@ -128,15 +128,13 @@ public sealed class RoomPage
         {
             Widgets.SectionLabel(c, "ВИД");
             var h = r.Height;
-            if (Widgets.StepSliderRow(c, "height", "Высота", ref h, 0f, RoomSettings.MaxHeight, 0.05f, r.IsLine ? "0 (линия)" : "%.2f м")) Set(c, r with { Height = h });
+            if (Widgets.StepSliderRow(c, "height", "Высота стены", ref h, 0f, RoomSettings.MaxHeight, 0.05f, "%.2f м")) Set(c, r with { Height = h });
             var t = MathF.Round((1 - r.Opacity) * 100f);
             if (Widgets.StepSliderRow(c, "transp", "Прозрачность", ref t, 0, 95, 5, "%.0f%%")) Set(c, r with { Opacity = 1 - t / 100f });
             Widgets.Space(c, 0.5f);
             Swatches(c, r);
             Widgets.Space(c, 0.5f);
-            Hint(c, r.IsLine
-                ? "Высота 0: тонкая линия по контуру на уровне пола."
-                : "Стена из сетки, рядов в ней тем больше, чем выше стена. Высота 0 даёт линию по полу.");
+            Hint(c, "Стена из сетки, рядов в ней тем больше, чем выше стена.");
         }
         Widgets.EndPanel();
     }
