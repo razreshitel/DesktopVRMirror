@@ -59,6 +59,23 @@ static class RoomTest
         }
         bmp.Save(png, System.Drawing.Imaging.ImageFormat.Png);
         File.WriteAllLines(Path.ChangeExtension(png, ".txt"), lines);
+        Outline(Path.ChangeExtension(png, ".outline.png"), cases[^1].Strokes);
         return 0;
+    }
+
+    // floor line texture on dark
+    static void Outline(string png, List<List<Vector2>> strokes)
+    {
+        var r = RoomShape.Build(strokes, 48);
+        var segs = r.Loops.SelectMany(l => l.Select((v, i) => (v, l[(i + 1) % l.Count]))).ToList();
+        var (px, w, h, _, _) = RoomBounds.OutlinePixels(segs);
+        using var bmp = new Bitmap(w, h);
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+            {
+                var a = px[(y * w + x) * 4 + 3];
+                bmp.SetPixel(x, y, Color.FromArgb(24 + a * 231 / 255, 26 + a * 229 / 255, 32 + a * 223 / 255));
+            }
+        bmp.Save(png, System.Drawing.Imaging.ImageFormat.Png);
     }
 }

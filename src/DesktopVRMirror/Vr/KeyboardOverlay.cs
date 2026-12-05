@@ -91,6 +91,14 @@ sealed class KeyboardOverlay : IMovable, IDisposable
         if (_s.PositionSaved) Commit();
     }
 
+    // standing space moved
+    public void Shift(Matrix4x4 delta)
+    {
+        if (_s.RememberPosition && _s.PositionSaved) return;
+        _world *= delta;
+        _dirty = true;
+    }
+
     public float Height => _width * _s.AspectHW;
 
     // above the watch, level

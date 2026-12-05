@@ -142,6 +142,7 @@ sealed partial class App : IBackend, IDisposable
                     _vr.PollEvents();
                     if (_stop.IsSet) break;
                     _devices.Update();
+                    KeepWorldInRoom();
                     _perf.Mark("vr", _clock.Elapsed.TotalMilliseconds);
                     _overlays!.Sync(_settings.Value, _monitors, _bound);
                     _overlays.Quality = _settings.Value.Quality;

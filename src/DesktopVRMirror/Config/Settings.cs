@@ -81,6 +81,8 @@ sealed class Settings
 
     // recenter frame: yaw rad, x, z
     public float[]? SpaceOrigin { get; set; }
+    // raw to standing when world poses saved
+    public float[]? WorldFrame { get; set; }
     public InputOptions Input { get; set; } = InputOptions.Default;
     public bool InteractMode { get; set; }
     public WatchSettings Watch { get; set; } = WatchSettings.Default;
